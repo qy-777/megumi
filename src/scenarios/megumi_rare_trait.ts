@@ -206,9 +206,31 @@ function buildScenarioWithPoolSize(poolSize: number): ScenarioConfig {
     policyId: fixedTrueState === 2 ? 'smart_megumi' : isPoliteTrap ? 'polite_trap' : 'cold_bystander',
     policyFn: makeSmartTargetPolicy(isPoliteTrap),
     objective: {
-      description: 'U_T = w_sync·N_recip - ΣC',
-      successCondition: () => false,
-      utilityFn: (_h: readonly FullHistoryRecord[], f: { budgetSpent: number }) => -f.budgetSpent,
+      description:
+        fixedTrueState === 2
+          ? 'U_Megumi = 100·ξ_partner + 15·N_deep - 10·N_misread - ΣC（追求高稀缺内核伴侣 + 平稳深度互馈 - 错频内耗 - 自身成本）'
+          : 'U_Other = 15·N_shallow - ΣC（普通/客套对象不愿为高成本深度互动付费）',
+      rationale:
+        fixedTrueState === 2
+          ? '把“情绪平稳、不功利、能接住平淡日常”正式翻译进加藤惠的效用函数：选错无 ξ 伴侣收益归零，反复错频产生内耗惩罚，唯有高 ξ 伴侣 + 稳定深度互馈带来高长期效用。'
+          : '客套陷阱与路人缺乏长期深度互馈激励，因此面对高成本 focused_date 时选择退回 idle。',
+      successCondition: (h, f) => {
+        if (fixedTrueState !== 2) return false;
+        const bKey = Math.round(f.budgetSpent * 100);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const xiA = (f as any)._xiA ?? 0.75;
+        const w = findMegumiWinner(h, id, 2, xiA, f.peerTrueStates, bKey);
+        return w !== null;
+      },
+      utilityFn: (h: readonly FullHistoryRecord[], f: { id: string; budgetSpent: number; peerTrueStates: Record<string, number> }) => {
+        if (fixedTrueState !== 2) return -f.budgetSpent;
+        const deepRecip = h.filter((r) => r.toId === f.id && r.observedActionIdx >= 3).length;
+        const misread = h.filter((r) => r.toId === f.id && r.intendedActionIdx !== r.observedActionIdx).length;
+        const bKey = Math.round(f.budgetSpent * 100);
+        const winner = findMegumiWinner(h, f.id, 2, 0.75, f.peerTrueStates, bKey);
+        const partnerXi = winner === 'player_A' ? 0.75 : winner ? (f.peerTrueStates[winner] ?? 0) : 0;
+        return 100 * partnerXi + 15 * deepRecip - 10 * misread - f.budgetSpent;
+      },
     },
   });
 
@@ -310,7 +332,7 @@ export const MEGUMI_RARE_TRAIT_TEMPLATE: ScenarioTemplate = {
   name: '★ 旗舰2：稀缺内生特质、聪明加藤惠防伪筛选与等待窗口',
   displayMode: 'focal_policy_phase',
   envRationale: '采用“确定实体集合 + 无放回匿名洗牌 + 主动塌缩”：圈子里确定存在 N_cand 名候选人（仅 1 位聪明真·加藤惠，先验自然为 1/N_cand），路人之间无利害关系的交互主动塌缩跳过，避免多人博弈算力爆炸。',
-  sceneContext: '【稀缺特质与防伪背景】加藤惠真正心动的不可锻造稀缺特质 ξ，在现实中对应“情绪极度平稳、不功利、能接住她平淡日常的内敛内核”——靠短期刷话术/修炼表达（self_improve）只能提高表达清晰度 β_out，无法伪造 ξ；人群中也只有比例为 p_rare 的极少数情敌天生具备。 【防伪机制】在浅层一般社交（casual_social）中，高颜值客套陷阱反而显得更热情；但一旦升级到高成本真诚约会（focused_date），客套陷阱因不愿付出高成本会退回 idle 露馅，而高解码的聪明加藤惠则会稳定回馈 focused_date。',
+  sceneContext: '【加藤惠在追求什么？（效用函数翻译）】加藤惠的效用函数正式定义为：U_Megumi = 100·ξ_partner + 15·N_deep − 10·N_misread − ΣC。她追求的是长期伴侣的不可锻造内敛内核 ξ（情绪极度平稳、不功利、能接住平淡日常）与持续平稳的深度互馈（N_deep），同时厌恶高噪声错频带来的内耗（N_misread）与无谓精力消耗（ΣC）。 【防伪机制】浅层社交（casual_social）中客套陷阱显得更热情；但升级到高成本真诚约会（focused_date）时，客套陷阱不愿付高成本而退回 idle 露馅，聪明加藤惠则会稳定回馈 focused_date。',
   coreConclusion: '请切换上方「最优策略图 / 纯胜率热力图 / 被截胡率热力图」三图层，调节候选规模 N_cand、特质 ξ_A、稀缺度 p_rare、表达 β_out 与精力 κ，直接点击任意格点查看 0ms 策略排行与翻车归因。',
   participants: {
     activePlayer: '你（player_A）：携带不可被 self_improve 伪造的内生稀缺特质 ξ_A ∈ [0, 1]（连续匹配概率）。',
