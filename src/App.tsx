@@ -726,9 +726,11 @@ export default function App() {
                           </span>
                         </div>
                         <div className="col-span-5 font-mono text-[11px] text-slate-600 text-right">
-                          净值 <strong className="text-slate-900">{m.meanScore.toFixed(1)}</strong> ± {m.seScore.toFixed(1)}
-                          {' ｜ '}翻车 {(m.ruinRate * 100).toFixed(0)}%
-                          {' ｜ '}均耗 {m.meanBudgetSpent.toFixed(1)}
+                          {Object.entries(m.ruinReasons)
+                            .sort((a, b) => b[1] - a[1])
+                            .map(([reason, ratio]) => `${reason} ${(ratio * 100).toFixed(0)}%`)
+                            .join(' · ') || '零失利'}
+                          {' ｜ '}主观效用 <strong className="text-slate-900">{m.meanScore.toFixed(1)}</strong>
                         </div>
                       </div>
                     );

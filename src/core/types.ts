@@ -175,6 +175,8 @@ export interface AgentObjective {
   utilityFn: (history: readonly FullHistoryRecord[], finalState: AgentFinalState) => number;
   /** Optional ruin condition for reporting ruinRate */
   ruinCondition?: (history: readonly FullHistoryRecord[], finalState: AgentFinalState) => boolean;
+  /** Optional failure-reason classifier (e.g. '被情敌截胡' | '时间/预算耗尽') for transparent breakdown */
+  ruinReason?: (history: readonly FullHistoryRecord[], finalState: AgentFinalState) => string | null;
 }
 
 export interface PopulationVariant {
@@ -267,6 +269,7 @@ export interface AgentSettlementResult {
   score: number;
   won: boolean;
   ruined: boolean;
+  ruinReason: string | null;
   budgetSpent: number;
   stepsActive: number;
 }

@@ -248,7 +248,6 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
               return wonId !== null && (f.peerTrueStates[wonId] ?? 0) >= 1;
             },
             ruinCondition: (h, f) => {
-              // Explicitly tracks whether a rival preempted a high-value target before player_A!
               const r1Won = findWonTarget(h, 'rival_1');
               const r2Won = findWonTarget(h, 'rival_2');
               const myWon = findWonTarget(h, f.id);
@@ -257,6 +256,18 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
                 (r1Won && (f.peerTrueStates[r1Won] ?? 0) >= 1) ||
                 (r2Won && (f.peerTrueStates[r2Won] ?? 0) >= 1)
               );
+            },
+            ruinReason: (h, f) => {
+              const r1Won = findWonTarget(h, 'rival_1');
+              const r2Won = findWonTarget(h, 'rival_2');
+              const preempted = Boolean(
+                (r1Won && (f.peerTrueStates[r1Won] ?? 0) >= 1) ||
+                (r2Won && (f.peerTrueStates[r2Won] ?? 0) >= 1)
+              );
+              if (preempted) return '被情敌截胡';
+              const myWon = findWonTarget(h, f.id);
+              if (myWon && (f.peerTrueStates[myWon] ?? 0) === 0) return '误投客套/无感对象';
+              return '时间/预算耗尽';
             },
             utilityFn: (h, f) => {
               const wonId = findWonTarget(h, f.id);

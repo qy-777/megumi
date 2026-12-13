@@ -454,12 +454,20 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
     const ruined = agCfg.objective.ruinCondition
       ? agCfg.objective.ruinCondition(fullHistory, finalState)
       : false;
+    const ruinReason = won
+      ? null
+      : agCfg.objective.ruinReason
+      ? agCfg.objective.ruinReason(fullHistory, finalState)
+      : ruined
+      ? '翻车失败'
+      : '时间/预算耗尽';
 
     settlements[st.id] = {
       agentId: st.id,
       score,
       won,
       ruined,
+      ruinReason,
       budgetSpent: st.budgetSpent,
       stepsActive: st.stepsActive,
     };

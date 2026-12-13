@@ -33,10 +33,14 @@ function applyAxisValue(scenario: ScenarioConfig, axis: SweepAxisConfig, value: 
 export interface PolicyMetrics {
   policyId: string;
   shortCode: string;
+  /** Subjective utility mean (policy-maker's internal utilityFn) */
   meanScore: number;
   seScore: number;
+  /** Objective ground-truth win rate */
   winRate: number;
   ruinRate: number;
+  /** Failure reason breakdown ratios summing to (1 - winRate), e.g. { '被情敌截胡': 0.35, '时间/预算耗尽': 0.25 } */
+  ruinReasons: Record<string, number>;
   meanBudgetSpent: number;
   /** Mean score of EVERY agent in the system under this policy */
   agentMeanScores: Record<string, number>;
@@ -172,6 +176,7 @@ export function evaluateCell(
     let sumBudget = 0;
     const trialScores = new Array<number>(monteCarloRuns);
     const trialWins = new Array<number>(monteCarloRuns);
+    const reasonCounts: Record<string, number> = {};
     const sumAgentScores: Record<string, number> = {};
     for (const ag of scenarioForPolicy.agents) sumAgentScores[ag.id] = 0;
 
@@ -184,10 +189,18 @@ export function evaluateCell(
       sumScoreSq += res.score * res.score;
       if (res.won) sumWins += 1;
       if (res.ruined) sumRuins += 1;
+      if (res.ruinReason) {
+        reasonCounts[res.ruinReason] = (reasonCounts[res.ruinReason] ?? 0) + 1;
+      }
       sumBudget += res.budgetSpent;
       for (const ag of scenarioForPolicy.agents) {
         sumAgentScores[ag.id] += ep.settlements[ag.id].score;
       }
+    }
+
+    const ruinReasons: Record<string, number> = {};
+    for (const [k, cnt] of Object.entries(reasonCounts)) {
+      ruinReasons[k] = cnt / monteCarloRuns;
     }
 
     trialScoresByPolicy[entry.id] = trialScores;
@@ -215,6 +228,7 @@ export function evaluateCell(
       seScore,
       winRate: sumWins / monteCarloRuns,
       ruinRate: sumRuins / monteCarloRuns,
+      ruinReasons,
       meanBudgetSpent: sumBudget / monteCarloRuns,
       agentMeanScores,
       groupWelfare,
