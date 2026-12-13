@@ -29,12 +29,25 @@ export interface AssumptionNote {
   realityMeaning: string;
 }
 
+export interface ParticipantSpec {
+  /** Who is the focal decision-maker being optimized / evaluated */
+  activePlayer: string;
+  /** Who are the opponents / background agents and how do they behave */
+  opponents: string;
+  /** Which dimensions of the general theory are collapsed/disabled in this template */
+  collapsedDimensions: string[];
+}
+
 export interface ScenarioTemplate {
   id: string;
   shortLabel: string;
   name: string;
   /** Clear, grounded description of the real-world occasion/scenario */
   sceneContext: string;
+  /** Core takeaway conclusion shown upfront alongside the refuted wrong attribution */
+  coreConclusion: string;
+  /** Explicit game-setup: who is playing, who is background, what theory dimensions are collapsed */
+  participants: ParticipantSpec;
   /** Explicit scope statement telling the reader: "These conclusions hold ONLY within this scope" */
   applicableScope: string;
   /** Explains the reality meaning of ALL exposed knobs and key fixed numeric assumptions */

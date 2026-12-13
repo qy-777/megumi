@@ -133,15 +133,29 @@ export default function App() {
       </header>
 
       <main className="max-w-7xl mx-auto px-6 py-5 space-y-5">
-        {/* Priority 1: Scene Hero Banner (What occasion is this?) */}
-        <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
-          <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div className="space-y-1.5 max-w-4xl">
-              <h2 className="text-base font-bold text-slate-900">{template.name}</h2>
-              <p className="text-sm text-slate-700 leading-relaxed">{template.sceneContext}</p>
+        {/* Priority 1: Scene Hero Banner + Upfront Core Conclusion & Refuted Attribution */}
+        <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+          <div className="space-y-1.5">
+            <h2 className="text-base font-bold text-slate-900">{template.name}</h2>
+            <p className="text-sm text-slate-700 leading-relaxed">{template.sceneContext}</p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div className="p-3.5 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
+              <div className="font-bold text-emerald-900 mb-1">核心结论（适用范围内）</div>
+              <p className="text-emerald-900/90 leading-relaxed">{template.coreConclusion}</p>
+            </div>
+            <div className="p-3.5 rounded-lg bg-amber-50/70 border border-amber-200/80">
+              <div className="font-bold text-amber-900 mb-1">日常直觉常见错误归因（陷阱警示）</div>
+              <p className="text-amber-900/90 leading-relaxed">
+                {template.meta.refutedAttribution.wrongAttribution}。
+                <span className="font-semibold"> 陷阱动作：</span>
+                {template.meta.refutedAttribution.trapAction}。
+              </p>
             </div>
           </div>
-          <div className="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-600 flex items-center gap-2">
+
+          <div className="pt-2.5 border-t border-slate-100 text-xs text-slate-600 flex items-center gap-2">
             <span className="inline-block px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold shrink-0">
               适用范围
             </span>
@@ -360,8 +374,32 @@ export default function App() {
           </section>
         </div>
 
-        {/* Priority 3: Collapsible Deep-Dive Panels (Assumptions & Limitations) */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Priority 3: Collapsible Deep-Dive Panels (Participants/Collapse, Assumptions, Limitations) */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <details className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+            <summary className="text-sm font-bold text-slate-800 cursor-pointer select-none">
+              博弈对象、背景板与理论塌缩说明（点击展开）
+            </summary>
+            <div className="mt-3 space-y-2.5 text-xs">
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                <div className="font-semibold text-slate-900 mb-1">决策参与者</div>
+                <p className="text-slate-600 leading-relaxed">{template.participants.activePlayer}</p>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                <div className="font-semibold text-slate-900 mb-1">博弈对手 / 背景板</div>
+                <p className="text-slate-600 leading-relaxed">{template.participants.opponents}</p>
+              </div>
+              <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                <div className="font-semibold text-slate-900 mb-1">本模板塌缩/关闭的理论维度</div>
+                <ul className="list-disc pl-4 space-y-1 text-slate-600 leading-relaxed">
+                  {template.participants.collapsedDimensions.map((dim, idx) => (
+                    <li key={idx}>{dim}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </details>
+
           <details className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
             <summary className="text-sm font-bold text-slate-800 cursor-pointer select-none">
               全部可调参数与现实假设对照表（点击展开）
@@ -383,26 +421,17 @@ export default function App() {
 
           <details className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
             <summary className="text-sm font-bold text-slate-800 cursor-pointer select-none">
-              常见误区与本模板不适用哪些情况（点击展开）
+              本模板不适用哪些情况（结论失效边界，点击展开）
             </summary>
-            <div className="mt-3 space-y-3 text-xs">
-              <div className="p-3 rounded-lg bg-amber-50/70 border border-amber-200/70">
-                <div className="font-semibold text-amber-900 mb-1">日常直觉常见错误归因</div>
-                <p className="text-amber-800 leading-relaxed">
-                  {template.meta.refutedAttribution.wrongAttribution}（陷阱动作：
-                  {template.meta.refutedAttribution.trapAction}）
-                </p>
+            <div className="mt-3 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+              <div className="font-semibold text-slate-900 mb-1.5">
+                超出以下现实边界，上方相图结论将失效：
               </div>
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                <div className="font-semibold text-slate-900 mb-1.5">
-                  本模板不适用哪些情况（超出以下边界，上方相图结论将失效）
-                </div>
-                <ul className="list-disc pl-4 space-y-1.5 text-slate-600 leading-relaxed">
-                  {template.limitations.map((lim, idx) => (
-                    <li key={idx}>{lim}</li>
-                  ))}
-                </ul>
-              </div>
+              <ul className="list-disc pl-4 space-y-1.5 text-slate-600 leading-relaxed">
+                {template.limitations.map((lim, idx) => (
+                  <li key={idx}>{lim}</li>
+                ))}
+              </ul>
             </div>
           </details>
         </div>
