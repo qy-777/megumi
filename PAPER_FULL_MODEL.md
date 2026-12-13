@@ -98,7 +98,7 @@
 因此，合法的策略映射严格定义为：
 
 $$
-\pi_i\bigl(\mathcal{H}_t^{(i)}\bigr) \longrightarrow \bigl\{(j,\; a_t^{(i \to j)})\bigr\}
+\pi_i\left(\mathcal{H}_t^{(i)}\right) \longrightarrow \left\lbrace (j,\; a_t^{(i \to j)}) \right\rbrace
 $$
 
 若策略内部使用贝叶斯后验信念 $P_t^{(i)}(s_j = 1)$ 作为辅助压缩统计量，该更新仅能基于参与者自身持有的**主观假设核** $M_{\text{assumed}}^{(i)}$ 与收到的外部反馈 $\hat{a}_\tau^{(j \to i)}$ 完成，并引入极小平滑项 $\varepsilon > 0$ 防止零似然事件导致数值奇异。
