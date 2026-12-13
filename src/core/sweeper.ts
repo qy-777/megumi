@@ -216,9 +216,15 @@ export function evaluateCell(
     ranked.push(pm);
   }
 
-  ranked.sort((a, b) => b.meanScore - a.meanScore);
-  const best = ranked[0];
-  const second = ranked[1];
+  // Only executable human/solver policies (NOT omniscient oracle benchmarks) compete for 2D phase-diagram territory!
+  const phaseCompetitors = ranked.filter((pm) => {
+    const entry = baseScenario.policyPool.find((p) => p.id === pm.policyId);
+    return entry?.category !== 'oracle';
+  });
+  const poolToRank = phaseCompetitors.length > 0 ? phaseCompetitors : ranked;
+  poolToRank.sort((a, b) => b.meanScore - a.meanScore);
+  const best = poolToRank[0];
+  const second = poolToRank[1];
 
   // Paired Difference Standard Error (CRN Paired SE):
   // Since policies share the exact same Monte Carlo seed per trial r, compute SE(diff_r) directly!

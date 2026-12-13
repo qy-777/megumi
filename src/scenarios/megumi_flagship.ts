@@ -289,7 +289,7 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
             return { targetId: 'target', actionId: 'idle' };
           },
         },
-        { id: 'O', shortCode: 'O', name: '全知上帝理论上限 (Oracle)', category: 'oracle', visibility: 'omniscient', policyFn: oracleBenchmarkPolicy },
+        { id: 'O', shortCode: 'O', name: '信息全知对照 (不参与相图)', category: 'oracle', visibility: 'omniscient', policyFn: oracleBenchmarkPolicy },
       ],
     };
 
