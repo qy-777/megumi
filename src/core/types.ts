@@ -30,6 +30,8 @@ export interface ActionSpec {
   /** Scalar applies uniformly to out/base/in; object specifies per-layer penetration (omitted defaults to 0) */
   penetration: PenetrationSpec;
   isTerminal?: boolean;   // Natural terminal/disengage action rule (default false; no hardcoded STOP)
+  /** Explains WHY this action's cost & penetration are set to these values */
+  rationale?: string;
 }
 
 /**
@@ -126,6 +128,8 @@ export interface AgentFinalState {
 }
 
 export interface AgentObjective {
+  /** Human-readable formula/rationale for this agent's utility & success condition */
+  description?: string;
   /** Independent success condition per agent (natively supports goal misalignment!) */
   successCondition: (history: readonly FullHistoryRecord[], finalState: AgentFinalState) => boolean;
   /** Pluggable utility function returning scalar score */
@@ -137,6 +141,10 @@ export interface AgentObjective {
 export interface AgentConfig {
   id: string;
   name: string;
+  /** Explains WHY this agent's prior, budget, and kernels are configured this way */
+  rationale?: string;
+  /** Human-readable description of this agent's bound policy logic */
+  policyDescription?: string;
   /** Prior probability P_0(trueState = 1) when trueState is sampled per trial */
   priorState1: number;
   /** Optional fixed trueState (0 or 1); if omitted, sampled from priorState1 each trial */

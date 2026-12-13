@@ -28,6 +28,17 @@ function buildAxisValues(min: number, max: number, step: number, preset?: number
   return vals;
 }
 
+function formatPenetration(p: number | { out?: number; base?: number; in?: number }): string {
+  if (typeof p === 'number') return `统一 ${p}`;
+  return `out:${p.out ?? 0} / base:${p.base ?? 0} / in:${p.in ?? 0}`;
+}
+
+function formatKernel(k?: { enabled?: boolean; beta?: number; gamma?: number; h?: number[] }): string {
+  if (!k || !k.enabled) return '关闭（直通 I）';
+  const hStr = k.h ? `[${k.h.join(',')}]` : '[0,0,0,0]';
+  return `启用 | β=${k.beta ?? 0}, γ=${k.gamma ?? 0}, h=${hStr}`;
+}
+
 export default function App() {
   const [selectedId, setSelectedId] = useState<string>(ORTHOGONAL_TEMPLATES[0].id);
   const template: ScenarioTemplate = useMemo(
@@ -56,6 +67,16 @@ export default function App() {
     setYPath(next.defaultAxes.yPath);
     setHoveredCell(null);
   };
+
+  const currentScenarioSnapshot = useMemo(() => {
+    const scenario = template.buildScenario();
+    for (const [p, v] of Object.entries(knobValues)) {
+      if (p !== xPath && p !== yPath) {
+        setByDotPath(scenario, p, v);
+      }
+    }
+    return scenario;
+  }, [template, knobValues, xPath, yPath]);
 
   const sweepResult: Sweep2DResult = useMemo(() => {
     const scenario = template.buildScenario();
@@ -355,12 +376,24 @@ export default function App() {
                     {Object.values(activeCell.metrics).map((m) => (
                       <div
                         key={m.policyId}
-                        className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700"
+                        className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 space-y-1"
                       >
-                        <strong className="text-slate-900">[{m.shortCode}]</strong> 均值{' '}
-                        <span className="font-mono font-semibold">{m.meanScore.toFixed(1)}</span> ±{' '}
-                        <span className="font-mono text-slate-500">{m.seScore.toFixed(1)}</span> ｜ 胜率{' '}
-                        {(m.winRate * 100).toFixed(0)}% ｜ 翻车 {(m.ruinRate * 100).toFixed(0)}%
+                        <div>
+                          <strong className="text-slate-900">[{m.shortCode}]</strong> 个体均值{' '}
+                          <span className="font-mono font-semibold">{m.meanScore.toFixed(1)}</span> ±{' '}
+                          <span className="font-mono text-slate-500">{m.seScore.toFixed(1)}</span> ｜ 胜率{' '}
+                          {(m.winRate * 100).toFixed(0)}% ｜ 翻车 {(m.ruinRate * 100).toFixed(0)}%
+                        </div>
+                        {template.displayMode === 'group_welfare' && (
+                          <div className="text-[11px] text-indigo-700 border-t border-slate-200/70 pt-1">
+                            <strong>群体总福利 ΣU：</strong>
+                            <span className="font-mono font-semibold">{m.groupWelfare.toFixed(1)}</span>
+                            {' ｜ '}
+                            {Object.entries(m.agentMeanScores)
+                              .map(([aid, sc]) => `${aid}:${sc.toFixed(1)}`)
+                              .join(' · ')}
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -435,6 +468,102 @@ export default function App() {
             </div>
           </details>
         </div>
+
+        {/* Priority 4: Auto-Generated Full Chapter 2 Parameter Ledger (with Rationale Boxes) */}
+        <details className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <summary className="text-sm font-bold text-slate-900 cursor-pointer select-none">
+            第 2 章全量变量显式账本（自动生成 · 含每项参数设定原因，点击展开）
+          </summary>
+          <div className="mt-4 space-y-5 text-xs">
+            {/* Table 1: Global Environment */}
+            <div>
+              <div className="font-bold text-slate-800 mb-2">1. 全局环境与时间窗口</div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 rounded-lg bg-slate-50 border border-slate-200">
+                <div className="space-y-1 font-mono text-slate-700">
+                  <div>规划轮次 T = {currentScenarioSnapshot.horizonT}</div>
+                  <div>环境底噪核 M_base = {formatKernel(currentScenarioSnapshot.environment.baseKernel)}</div>
+                </div>
+                <div className="bg-white p-2.5 rounded border border-slate-200 text-slate-600">
+                  <span className="font-semibold text-slate-800">设定原因：</span>
+                  {template.envRationale ?? template.applicableScope}
+                </div>
+              </div>
+            </div>
+
+            {/* Table 2: Generalized K-Action Space */}
+            <div>
+              <div className="font-bold text-slate-800 mb-2">
+                2. 广义动作空间（共 {currentScenarioSnapshot.agents[0].actionSpace.length} 档，与观测空间同构）
+              </div>
+              <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                <table className="w-full text-left border-collapse">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="py-2 px-3">档位 / 动作</th>
+                      <th className="py-2 px-3">成本 C(a)</th>
+                      <th className="py-2 px-3">分渠道穿透 δ(a)</th>
+                      <th className="py-2 px-3">终态脱战</th>
+                      <th className="py-2 px-3">参数设定原因</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {currentScenarioSnapshot.agents[0].actionSpace.map((act) => (
+                      <tr key={act.id}>
+                        <td className="py-2 px-3 font-mono font-semibold text-slate-800">
+                          [{act.index}] {act.name} ({act.id})
+                        </td>
+                        <td className="py-2 px-3 font-mono">{act.cost}</td>
+                        <td className="py-2 px-3 font-mono">{formatPenetration(act.penetration)}</td>
+                        <td className="py-2 px-3">{act.isTerminal ? '是 (isTerminal)' : '否'}</td>
+                        <td className="py-2 px-3 text-slate-600">
+                          {act.rationale ?? '遵循广义完备动作空间默认定义。'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Table 3: All Agents Profile */}
+            <div>
+              <div className="font-bold text-slate-800 mb-2">
+                3. 全体参与者完整档案（共 N = {currentScenarioSnapshot.agents.length} 个实体）
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {currentScenarioSnapshot.agents.map((ag) => (
+                  <div key={ag.id} className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+                    <div className="font-bold text-slate-900">
+                      {ag.name} <span className="font-mono font-normal text-slate-500">({ag.id})</span>
+                    </div>
+                    <div className="font-mono text-[11px] text-slate-700 space-y-0.5">
+                      <div>先验 P₀(s=1) = {ag.priorState1} ｜ 总预算 B = {ag.budgetMax}</div>
+                      <div>输出核 M_out = {formatKernel(ag.outKernel)}</div>
+                      <div>输入核 M_in = {formatKernel(ag.inKernel)}</div>
+                      <div>主观假设核 M_assumed = {formatKernel(ag.assumedKernel)}</div>
+                    </div>
+                    <div className="bg-white p-2 rounded border border-slate-200 text-slate-600 space-y-1">
+                      <div>
+                        <span className="font-semibold text-slate-800">效用函数：</span>
+                        {ag.objective.description ?? '独立结算成功收益与累计预算消耗。'}
+                      </div>
+                      <div>
+                        <span className="font-semibold text-slate-800">绑定策略：</span>
+                        {ag.policyDescription ?? `策略 ID: ${ag.policyId}`}
+                      </div>
+                      {ag.rationale && (
+                        <div>
+                          <span className="font-semibold text-slate-800">设定原因：</span>
+                          {ag.rationale}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </details>
       </main>
     </div>
   );

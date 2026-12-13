@@ -15,10 +15,10 @@ import { createNeutralObjective } from '../utilities/presets.js';
 
 function makeBaseActions(probeCost = 6, commitCost = 30, commitPen: ActionSpec['penetration'] = 6): ActionSpec[] {
   return [
-    { id: 'withdraw', index: 0, name: '撤退止损', cost: 0, penetration: 0, isTerminal: true },
-    { id: 'idle', index: 1, name: '观望不作为', cost: 0, penetration: 0, isTerminal: false },
-    { id: 'probe', index: 2, name: '低成本试探', cost: probeCost, penetration: 0, isTerminal: false },
-    { id: 'commit', index: 3, name: '高成本穿透', cost: commitCost, penetration: commitPen, isTerminal: true },
+    { id: 'withdraw', index: 0, name: '撤退止损', cost: 0, penetration: 0, isTerminal: true, rationale: '零后续成本自然脱战（终态动作），用于保底止损。' },
+    { id: 'idle', index: 1, name: '观望不作为', cost: 0, penetration: 0, isTerminal: false, rationale: '零成本观望；也是低价值对象默认发出的基线信号档位。' },
+    { id: 'probe', index: 2, name: '低成本试探', cost: probeCost, penetration: 0, isTerminal: false, rationale: '付出较小验证成本换取一轮信息观测，无额外穿透力。' },
+    { id: 'commit', index: 3, name: '高成本穿透', cost: commitCost, penetration: commitPen, isTerminal: true, rationale: '付出高额实质成本换取强信号穿透，直接推动合作达成。' },
   ];
 }
 
@@ -706,6 +706,117 @@ export const O7_TEMPLATE: ScenarioTemplate = {
   },
 };
 
+/** O8: True N=3 Symmetric Active Multi-Agent Game (Zero Background Dummies) */
+export const O8_TEMPLATE: ScenarioTemplate = {
+  id: 'O8_symmetric_multi_agent',
+  shortLabel: 'O8 三人对称博弈',
+  name: 'O8：三人对称活跃博弈（N=3，个体收益与群体总福利）',
+  displayMode: 'group_welfare',
+  envRationale: 'T=6 轮给予 3 位对称活跃玩家充足的互相试探与双向奔赴空间；环境底噪 β_base 与重注成本 C(commit) 作为全局可调参数，同时观察个体策略选择与整个群体的总福利演化。',
+  sceneContext: '【情境】一个 3 人小圈子（如 3 位潜在合伙人或 3 个平行部门）自由寻找双向靠谱的搭档，每个人都有自己的预算、真实实力和独立筛选策略，没有任何人是静态背景板。 【冲突】每个人都想找到靠谱搭档，但环境噪声让彼此容易误判：太保守大家一起冷场，太激进又怕单方面重注被坑。 【问题】环境清晰度与重注成本变化时，主体 A 选什么策略对自己最有利？整个 3 人群体的总福利又会如何变化？',
+  coreConclusion: '在真正的多人对称活跃博弈中，环境清晰度提升不仅提高个体收益，还会通过双向正反馈大幅放大群体总福利；当环境极度混沌时，个体激进重注（D）虽偶有单边成交，但群体总成本损耗剧增，及时止损（W）或谨慎试探（P）更稳健。',
+  participants: {
+    activePlayer: '玩家 A（焦点观察个体）：在撤退（W）、对称试探（P）与直接重注（D）中切换，观察自身收益及对 3 人群体总福利的影响。',
+    opponents: '玩家 B 与玩家 C（完全对称的活跃玩家，非背景板）：同样拥有独立预算（B=80）、独立先验（P₀=0.60）、独立效用函数，并各自运行活跃的对称筛选策略（主动试探并向释放积极信号的同伴 commit）。',
+    collapsedDimensions: [
+      '三名玩家共享同构的 K=4 动作空间与对称效用结构；',
+      'M_out 与 M_in 关闭，聚焦环境底噪 β_base 与动作成本 C(commit) 对对称多人格局的影响。',
+    ],
+  },
+  applicableScope: 'N=3 全对称活跃多主体博弈（零被动背景板），同时结算每个个体的独立收益与群体总福利（Σ U_i）。',
+  assumptions: [
+    { parameter: '环境底噪清晰度 β_base（可调）', valueSummary: '0.0（全员混沌）→ 4.0（高度透明）', realityMeaning: '整个 3 人小圈子的公共沟通透明度。' },
+    { parameter: '重注穿透成本 C(commit)（可调）', valueSummary: '10 → 50（默认 25）', realityMeaning: '玩家 A 发起高穿透承诺的成本，用于观察个体成本变化对个体与群体格局的影响。' },
+    { parameter: '对称先验与预算（固定）', valueSummary: 'A/B/C 三人预算均为 80，先验 P₀=0.60', realityMeaning: '三人地位完全对称，均需独立承担试探与重注成本，成功向真实靠谱同伴 commit 得 +100。' },
+  ],
+  limitations: [
+    '本模板中玩家 B 与 C 固定运行对称试探策略，不随玩家 A 的策略切换而动态演化（遵循公理 4 固定策略动力学）。',
+    '未引入排他性名额限制（允许 3 人两两达成合作）。',
+  ],
+  meta: {
+    id: 'O8_symmetric_multi_agent',
+    name: 'O8：三人对称活跃博弈',
+    orthogonalAxis: '全对称 N=3 活跃多主体交互下的个体收益与群体总福利',
+    refutedAttribution: {
+      wrongAttribution: '把多人合作冷场归咎于“别人不主动”，忽视环境信噪比对双向筛选的放大效应',
+      trapAction: '在极度混沌环境中盲目单边重注，拉低自身与群体总福利',
+      phaseVariable: 'environment.baseKernel.beta 与 commit.cost',
+    },
+    blindSpots: ['未包含动态策略演化与排他性名额竞争。'],
+  },
+  knobs: [
+    { path: 'environment.baseKernel.beta', label: '群体环境清晰度 β_base', min: 0, max: 4, step: 0.8, defaultValue: 1.6, sweepValues: [0.0, 0.8, 1.6, 2.4, 3.2, 4.0] },
+    { path: 'agents[0].actionSpace[3].cost', label: '玩家 A 重注成本 C(commit)', min: 10, max: 50, step: 10, defaultValue: 25, sweepValues: [10, 20, 30, 40, 50] },
+  ],
+  defaultAxes: { xPath: 'environment.baseKernel.beta', yPath: 'agents[0].actionSpace[3].cost' },
+  buildScenario: (): ScenarioConfig => {
+    const actions = makeBaseActions(6, 25, 6);
+
+    const makeSymmetricObjective = () => {
+      const successFn = (h: readonly FullHistoryRecord[], f: { id: string; peerTrueStates: Record<string, number> }) =>
+        h.some((r) => r.fromId === f.id && r.intendedActionId === 'commit' && r.observedActionId === 'commit' && f.peerTrueStates[r.toId] === 1);
+      return {
+        description: '成功向真实靠谱同伴（s=1）送达 commit 得 +100，减去自身累计消耗预算。',
+        successCondition: successFn,
+        utilityFn: (h: readonly FullHistoryRecord[], f: { id: string; budgetSpent: number; peerTrueStates: Record<string, number> }) =>
+          (successFn(h, f) ? 100 : 0) - f.budgetSpent,
+      };
+    };
+
+    // Active symmetric peer policy: probes peers in round-robin, commits to first peer who sends positive signal (idx >= 2)
+    const symmetricProbePolicy: PolicyFn = (selfState, history, context) => {
+      for (const pid of context.peerIds) {
+        const gotPos = history.some((h) => h.direction === 'incoming' && h.peerId === pid && (h.observedOpponentActionIdx ?? 0) >= 2);
+        if (gotPos) return { targetId: pid, actionId: 'commit' };
+      }
+      if (selfState.t >= 4) return { targetId: context.peerIds[0], actionId: 'withdraw' };
+      const targetId = context.peerIds[selfState.t % context.peerIds.length];
+      return { targetId, actionId: 'probe' };
+    };
+
+    return {
+      meta: O8_TEMPLATE.meta,
+      horizonT: 6,
+      environment: { baseKernel: { enabled: true, beta: 1.6, gamma: 1.0, h: [0, 0, 0, 0] } },
+      agents: [
+        {
+          id: 'player_A', name: '玩家 A（焦点个体）', priorState1: 0.60, budgetMax: 80,
+          rationale: '对称参与者之一，预算 80、先验 0.60，用于对比个体策略对自身与群体福利的影响。',
+          policyDescription: '可在 W（撤退）/ P（对称试探）/ D（直接重注）之间切换。',
+          actionSpace: actions.map((a) => ({ ...a })),
+          outKernel: { enabled: false }, inKernel: { enabled: false },
+          policyId: 'P', policyFn: symmetricProbePolicy,
+          objective: makeSymmetricObjective(),
+        },
+        {
+          id: 'player_B', name: '玩家 B（对称活跃）', priorState1: 0.60, budgetMax: 80,
+          rationale: '完全对称的活跃玩家，独立持有预算 80 与先验 0.60。',
+          policyDescription: '轮询试探同伴，收到积极信号即发起 commit，第 4 轮无果则撤退。',
+          actionSpace: actions.map((a) => ({ ...a })),
+          outKernel: { enabled: false }, inKernel: { enabled: false },
+          policyId: 'P', policyFn: symmetricProbePolicy,
+          objective: makeSymmetricObjective(),
+        },
+        {
+          id: 'player_C', name: '玩家 C（对称活跃）', priorState1: 0.60, budgetMax: 80,
+          rationale: '完全对称的活跃玩家，独立持有预算 80 与先验 0.60。',
+          policyDescription: '轮询试探同伴，收到积极信号即发起 commit，第 4 轮无果则撤退。',
+          actionSpace: actions.map((a) => ({ ...a })),
+          outKernel: { enabled: false }, inKernel: { enabled: false },
+          policyId: 'P', policyFn: symmetricProbePolicy,
+          objective: makeSymmetricObjective(),
+        },
+      ],
+      focalAgentIndex: 0,
+      policyPool: [
+        { id: 'W', shortCode: 'W', name: '撤退 (W)', policyFn: createImmediateWithdrawPolicy() },
+        { id: 'P', shortCode: 'P', name: '对称试探 (P)', policyFn: symmetricProbePolicy },
+        { id: 'D', shortCode: 'D', name: '直接重注 (D)', policyFn: createDirectCommitPolicy() },
+      ],
+    };
+  },
+};
+
 export const ORTHOGONAL_TEMPLATES: ScenarioTemplate[] = [
   O1_TEMPLATE,
   O2_TEMPLATE,
@@ -714,4 +825,5 @@ export const ORTHOGONAL_TEMPLATES: ScenarioTemplate[] = [
   O5_TEMPLATE,
   O6_TEMPLATE,
   O7_TEMPLATE,
+  O8_TEMPLATE,
 ];

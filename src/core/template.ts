@@ -38,10 +38,16 @@ export interface ParticipantSpec {
   collapsedDimensions: string[];
 }
 
+export type TemplateDisplayMode = 'focal_policy_phase' | 'group_welfare';
+
 export interface ScenarioTemplate {
   id: string;
   shortLabel: string;
   name: string;
+  /** Template declares how to display sweep results (individual policy phase vs group welfare) */
+  displayMode?: TemplateDisplayMode;
+  /** Explains WHY the global horizonT and environment baseKernel are configured this way */
+  envRationale?: string;
   /** Clear, grounded description of the real-world occasion/scenario */
   sceneContext: string;
   /** Core takeaway conclusion shown upfront alongside the refuted wrong attribution */

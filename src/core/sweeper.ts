@@ -26,6 +26,10 @@ export interface PolicyMetrics {
   winRate: number;
   ruinRate: number;
   meanBudgetSpent: number;
+  /** Mean score of EVERY agent in the system under this policy */
+  agentMeanScores: Record<string, number>;
+  /** Sum of mean scores across all agents (group social welfare) */
+  groupWelfare: number;
 }
 
 export interface SweepCellResult {
@@ -146,6 +150,8 @@ export function evaluateCell(
     let sumWins = 0;
     let sumRuins = 0;
     let sumBudget = 0;
+    const sumAgentScores: Record<string, number> = {};
+    for (const ag of scenarioForPolicy.agents) sumAgentScores[ag.id] = 0;
 
     for (let r = 0; r < monteCarloRuns; r++) {
       const ep = runEpisode(scenarioForPolicy, baseSeed + r * 9973);
@@ -155,6 +161,9 @@ export function evaluateCell(
       if (res.won) sumWins += 1;
       if (res.ruined) sumRuins += 1;
       sumBudget += res.budgetSpent;
+      for (const ag of scenarioForPolicy.agents) {
+        sumAgentScores[ag.id] += ep.settlements[ag.id].score;
+      }
     }
 
     const meanScore = sumScore / monteCarloRuns;
@@ -164,6 +173,14 @@ export function evaluateCell(
         : 0;
     const seScore = Math.sqrt(variance / monteCarloRuns);
 
+    const agentMeanScores: Record<string, number> = {};
+    let groupWelfare = 0;
+    for (const ag of scenarioForPolicy.agents) {
+      const avg = sumAgentScores[ag.id] / monteCarloRuns;
+      agentMeanScores[ag.id] = avg;
+      groupWelfare += avg;
+    }
+
     const pm: PolicyMetrics = {
       policyId: entry.id,
       shortCode: entry.shortCode,
@@ -172,6 +189,8 @@ export function evaluateCell(
       winRate: sumWins / monteCarloRuns,
       ruinRate: sumRuins / monteCarloRuns,
       meanBudgetSpent: sumBudget / monteCarloRuns,
+      agentMeanScores,
+      groupWelfare,
     };
     metrics[entry.id] = pm;
     ranked.push(pm);
