@@ -225,8 +225,10 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
               weight: 0.15, label: '理想真·加藤惠 (U=100)',
               variant: {
                 fixedTrueState: 2,
+                // 严格遵守原则 1：加藤惠洞察力强，接收端为低噪声解码（inKernel 关闭直通）；
+                // 她只是在输出端性格平淡（outKernel），且在效用上偏爱私下真诚、反感浮夸大场面！
                 outKernel: { enabled: true, beta: 0.8, gamma: 0, h: [0, 2.5, -1.0, -2.0, -2.0] },
-                inKernel: { enabled: true, beta: 0.6, gamma: 1.0, h: [0, 2.0, 0, -2.5, 0] },
+                inKernel: { enabled: false },
                 objective: {
                   description: '加藤惠独立效用：收到私下真诚破冰（sincere_private）得 +100；遭遇浮夸大场面（grand_confess）产生尴尬扣 -30；减去自身社交消耗。',
                   successCondition: (h) => h.some((r) => r.toId === 'target' && r.observedActionId === 'sincere_private'),
