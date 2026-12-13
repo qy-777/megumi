@@ -1,7 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { runSweep2D, setByDotPath, Sweep2DResult } from './core/sweeper';
 import { ScenarioTemplate } from './core/template';
-import { V2_TEMPLATES as ORTHOGONAL_TEMPLATES } from './scenarios/v2_orthogonal_suite';
+import {
+  createBlankTemplateJSON,
+  hydrateJSONToTemplate,
+  SerializableTemplateJSON,
+  templateToEditableJSON,
+} from './core/templateSerialization';
+import { V2_TEMPLATES } from './scenarios/v2_orthogonal_suite';
 
 const POLICY_COLORS: Record<string, string> = {
   W: '#64748b', // Slate (Withdraw)
@@ -52,33 +58,144 @@ function applyKnob(scenario: ReturnType<ScenarioTemplate['buildScenario']>, knob
   for (const p of paths) setByDotPath(scenario, p, value);
 }
 
+const STORAGE_KEY = 'noisy_screening_custom_templates_v1';
+
+function loadSavedTemplates(): ScenarioTemplate[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw) as SerializableTemplateJSON[];
+    return Array.isArray(arr) ? arr.map(hydrateJSONToTemplate) : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function App() {
-  const [selectedId, setSelectedId] = useState<string>(ORTHOGONAL_TEMPLATES[0].id);
+  const [templates, setTemplates] = useState<ScenarioTemplate[]>(() => [
+    ...V2_TEMPLATES,
+    ...loadSavedTemplates(),
+  ]);
+  const [selectedId, setSelectedId] = useState<string>(V2_TEMPLATES[0].id);
   const template: ScenarioTemplate = useMemo(
-    () => ORTHOGONAL_TEMPLATES.find((t) => t.id === selectedId) ?? ORTHOGONAL_TEMPLATES[0],
-    [selectedId]
+    () => templates.find((t) => t.id === selectedId) ?? templates[0],
+    [templates, selectedId]
   );
+
+  // Template Workbench Modal state (Create / Open / Edit / Import / Export)
+  const [editorOpen, setEditorOpen] = useState<boolean>(false);
+  const [editorJsonText, setEditorJsonText] = useState<string>('');
+  const [editorError, setEditorError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [knobValues, setKnobValues] = useState<Record<string, number>>(() => {
     const init: Record<string, number> = {};
-    for (const k of ORTHOGONAL_TEMPLATES[0].knobs) init[knobKey(k.path)] = k.defaultValue;
+    for (const k of V2_TEMPLATES[0].knobs) init[knobKey(k.path)] = k.defaultValue;
     return init;
   });
-  const [xPath, setXPath] = useState<string>(ORTHOGONAL_TEMPLATES[0].defaultAxes.xPath);
-  const [yPath, setYPath] = useState<string>(ORTHOGONAL_TEMPLATES[0].defaultAxes.yPath);
+  const [xPath, setXPath] = useState<string>(V2_TEMPLATES[0].defaultAxes.xPath);
+  const [yPath, setYPath] = useState<string>(V2_TEMPLATES[0].defaultAxes.yPath);
   const [mcRuns, setMcRuns] = useState<number>(300);
   const [zThreshold, setZThreshold] = useState<number>(1.96);
   const [hoveredCell, setHoveredCell] = useState<{ yIdx: number; xIdx: number } | null>(null);
 
-  const handleTemplateChange = (newId: string) => {
-    const next = ORTHOGONAL_TEMPLATES.find((t) => t.id === newId)!;
-    setSelectedId(newId);
+  const persistCustomTemplates = (all: ScenarioTemplate[]) => {
+    const builtInIds = new Set(V2_TEMPLATES.map((t) => t.id));
+    const customs = all.filter((t) => !builtInIds.has(t.id)).map(templateToEditableJSON);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(customs));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const selectTemplateObj = (next: ScenarioTemplate) => {
+    setSelectedId(next.id);
     const init: Record<string, number> = {};
     for (const k of next.knobs) init[knobKey(k.path)] = k.defaultValue;
     setKnobValues(init);
     setXPath(next.defaultAxes.xPath);
     setYPath(next.defaultAxes.yPath);
     setHoveredCell(null);
+  };
+
+  const handleTemplateChange = (newId: string) => {
+    const next = templates.find((t) => t.id === newId);
+    if (next) selectTemplateObj(next);
+  };
+
+  const handleOpenEditorForCurrent = () => {
+    setEditorJsonText(JSON.stringify(templateToEditableJSON(template), null, 2));
+    setEditorError(null);
+    setEditorOpen(true);
+  };
+
+  const handleCreateNewTemplate = () => {
+    setEditorJsonText(JSON.stringify(createBlankTemplateJSON(), null, 2));
+    setEditorError(null);
+    setEditorOpen(true);
+  };
+
+  const handleSaveEditorTemplate = (asNewCopy = false) => {
+    try {
+      const parsed = JSON.parse(editorJsonText) as SerializableTemplateJSON;
+      if (!parsed.id || !parsed.name || !Array.isArray(parsed.agents) || parsed.agents.length < 2) {
+        throw new Error('模板 JSON 必须包含 id、name 以及至少 2 个 agents。');
+      }
+      if (asNewCopy) {
+        parsed.id = `${parsed.id}_${Date.now().toString().slice(-4)}`;
+        parsed.shortLabel = `${parsed.shortLabel}(改)`;
+      }
+      const hydrated = hydrateJSONToTemplate(parsed);
+      setTemplates((prev) => {
+        const exists = prev.some((t) => t.id === hydrated.id);
+        const nextList = exists
+          ? prev.map((t) => (t.id === hydrated.id ? hydrated : t))
+          : [...prev, hydrated];
+        persistCustomTemplates(nextList);
+        return nextList;
+      });
+      selectTemplateObj(hydrated);
+      setEditorOpen(false);
+    } catch (err) {
+      setEditorError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleExportCurrentJSON = () => {
+    const json = JSON.stringify(templateToEditableJSON(template), null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${template.id}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as SerializableTemplateJSON;
+        const hydrated = hydrateJSONToTemplate(parsed);
+        setTemplates((prev) => {
+          const exists = prev.some((t) => t.id === hydrated.id);
+          const nextList = exists
+            ? prev.map((t) => (t.id === hydrated.id ? hydrated : t))
+            : [...prev, hydrated];
+          persistCustomTemplates(nextList);
+          return nextList;
+        });
+        selectTemplateObj(hydrated);
+      } catch (err) {
+        alert(`导入模板失败：${err instanceof Error ? err.message : String(err)}`);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
   };
 
   const currentScenarioSnapshot = useMemo(() => {
@@ -143,14 +260,47 @@ export default function App() {
                 统一底座（能量场 Softmax 三段核 · 分渠道穿透 · 信息集白名单 · SE 临界带）
               </p>
             </div>
-            <span className="text-xs text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
-              计算耗时 {sweepResult.elapsedMs.toFixed(0)} ms
-            </span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                onClick={handleCreateNewTemplate}
+                className="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-900 text-white hover:bg-slate-700"
+              >
+                + 新建模板
+              </button>
+              <button
+                onClick={handleOpenEditorForCurrent}
+                className="px-2.5 py-1 rounded-lg text-xs font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-100"
+              >
+                打开/修改当前模板
+              </button>
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="px-2.5 py-1 rounded-lg text-xs font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-100"
+              >
+                加载本地 JSON
+              </button>
+              <button
+                onClick={handleExportCurrentJSON}
+                className="px-2.5 py-1 rounded-lg text-xs font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-100"
+              >
+                导出 JSON
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleImportFile}
+                className="hidden"
+              />
+              <span className="text-xs text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
+                耗时 {sweepResult.elapsedMs.toFixed(0)} ms
+              </span>
+            </div>
           </div>
 
           {/* Template Tabs */}
           <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-            {ORTHOGONAL_TEMPLATES.map((t) => {
+            {templates.map((t) => {
               const active = t.id === selectedId;
               return (
                 <button
@@ -631,6 +781,61 @@ export default function App() {
           </div>
         </details>
       </main>
+
+      {/* Template Workbench Modal (Create / Open / Edit Template JSON) */}
+      {editorOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">模板工作台（创建 / 打开 / 修改模板）</h3>
+                <p className="text-xs text-slate-500">
+                  可自由修改轮次 T、环境核、动作成本与分渠道穿透、增删参与者、信息权限（standard/omniscient）及开放旋钮
+                </p>
+              </div>
+              <button
+                onClick={() => setEditorOpen(false)}
+                className="text-slate-400 hover:text-slate-700 text-sm font-bold px-2 py-1"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-4 flex-1 overflow-auto">
+              {editorError && (
+                <div className="mb-3 p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                  解析错误：{editorError}
+                </div>
+              )}
+              <textarea
+                value={editorJsonText}
+                onChange={(e) => setEditorJsonText(e.target.value)}
+                spellCheck={false}
+                className="w-full h-[55vh] font-mono text-xs p-3 rounded-lg border border-slate-300 bg-slate-50 text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900"
+              />
+            </div>
+            <div className="px-5 py-3 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                onClick={() => setEditorOpen(false)}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-100"
+              >
+                取消
+              </button>
+              <button
+                onClick={() => handleSaveEditorTemplate(true)}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 border border-slate-300 text-slate-800 hover:bg-slate-200"
+              >
+                另存为新模板
+              </button>
+              <button
+                onClick={() => handleSaveEditorTemplate(false)}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-slate-900 text-white hover:bg-slate-700"
+              >
+                保存并应用到相图
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
