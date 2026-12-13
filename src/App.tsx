@@ -104,6 +104,10 @@ export default function App() {
   const [yPath, setYPath] = useState<string>(ALL_BUILTIN_TEMPLATES[0].defaultAxes.yPath);
   const [mcRuns, setMcRuns] = useState<number>(300);
   const [zThreshold, setZThreshold] = useState<number>(1.96);
+  // Global live utility-function weights (default 1.0 / 1.0 / 0 => exact identity with template utilityFn)
+  const [utilWinWeight, setUtilWinWeight] = useState<number>(1.0);
+  const [utilCostLambda, setUtilCostLambda] = useState<number>(1.0);
+  const [utilExtraRuin, setUtilExtraRuin] = useState<number>(0);
   const [hoveredCell, setHoveredCell] = useState<{ yIdx: number; xIdx: number } | null>(null);
 
   const persistCustomTemplates = (all: ScenarioTemplate[]) => {
@@ -226,6 +230,24 @@ export default function App() {
     }
     const xKnob = template.knobs.find((k) => knobKey(k.path) === xPath) ?? template.knobs[0];
     const yKnob = template.knobs.find((k) => knobKey(k.path) === yPath) ?? template.knobs[1] ?? template.knobs[0];
+
+    // Apply live UI utility-function weights cleanly onto the focal agent's objective
+    if (utilWinWeight !== 1.0 || utilCostLambda !== 1.0 || utilExtraRuin !== 0) {
+      const fIdx = scenario.focalAgentIndex ?? 0;
+      const origObj = scenario.agents[fIdx].objective;
+      const origUtil = origObj.utilityFn;
+      const origRuin = origObj.ruinCondition;
+      scenario.agents[fIdx].objective = {
+        ...origObj,
+        utilityFn: (h, f) => {
+          const base = origUtil(h, f);
+          const gross = base + f.budgetSpent;
+          const ruined = origRuin ? origRuin(h, f) : false;
+          return utilWinWeight * gross - utilCostLambda * f.budgetSpent - (ruined ? utilExtraRuin : 0);
+        },
+      };
+    }
+
     return runSweep2D(
       scenario,
       {
@@ -242,7 +264,7 @@ export default function App() {
       },
       { monteCarloRuns: mcRuns, baseSeed: 2026, zThreshold, criticalSymbol: '.' }
     );
-  }, [template, knobValues, xPath, yPath, mcRuns, zThreshold]);
+  }, [template, knobValues, xPath, yPath, mcRuns, zThreshold, utilWinWeight, utilCostLambda, utilExtraRuin]);
 
   const activeCell =
     hoveredCell &&
@@ -421,6 +443,70 @@ export default function App() {
                 })}
               </div>
             )}
+
+            {/* Live Utility-Function Weight Controls */}
+            <div className="pt-3 border-t border-slate-100 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-800">效用函数权重（实时调参）</span>
+                {(utilWinWeight !== 1 || utilCostLambda !== 1 || utilExtraRuin !== 0) && (
+                  <button
+                    onClick={() => {
+                      setUtilWinWeight(1.0);
+                      setUtilCostLambda(1.0);
+                      setUtilExtraRuin(0);
+                    }}
+                    className="text-[11px] text-blue-600 hover:underline"
+                  >
+                    重置默认
+                  </button>
+                )}
+              </div>
+              <div>
+                <div className="flex justify-between text-xs mb-1">
+                  <span className="text-slate-700">成功收益权重 w_win</span>
+                  <span className="font-mono font-semibold text-slate-900">{utilWinWeight.toFixed(2)}x</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={2.0}
+                  step={0.1}
+                  value={utilWinWeight}
+                  onChange={(e) => setUtilWinWeight(Number(e.target.value))}
+                  className="w-full accent-indigo-600"
+                />
+              </div>
+              <div>
+                <div className="flex justify-between text-xs mb-1">
+                  <span className="text-slate-700">成本敏感度 λ (0=只看成功率)</span>
+                  <span className="font-mono font-semibold text-slate-900">{utilCostLambda.toFixed(2)}</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={2.0}
+                  step={0.1}
+                  value={utilCostLambda}
+                  onChange={(e) => setUtilCostLambda(Number(e.target.value))}
+                  className="w-full accent-indigo-600"
+                />
+              </div>
+              <div>
+                <div className="flex justify-between text-xs mb-1">
+                  <span className="text-slate-700">额外翻车惩罚 L_ruin</span>
+                  <span className="font-mono font-semibold text-slate-900">-{utilExtraRuin}</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={10}
+                  value={utilExtraRuin}
+                  onChange={(e) => setUtilExtraRuin(Number(e.target.value))}
+                  className="w-full accent-indigo-600"
+                />
+              </div>
+            </div>
 
             {/* Collapsible Technical Simulation Settings */}
             <details className="pt-3 border-t border-slate-100 group">
