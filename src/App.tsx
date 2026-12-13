@@ -9,10 +9,12 @@ import {
   templateToEditableJSON,
 } from './core/templateSerialization';
 import { MEGUMI_FLAGSHIP_TEMPLATE } from './scenarios/megumi_flagship';
+import { MEGUMI_RARE_TRAIT_TEMPLATE } from './scenarios/megumi_rare_trait';
 import { V2_TEMPLATES } from './scenarios/v2_orthogonal_suite';
 
 const ALL_BUILTIN_TEMPLATES: ScenarioTemplate[] = [
   MEGUMI_FLAGSHIP_TEMPLATE,
+  MEGUMI_RARE_TRAIT_TEMPLATE,
   ...V2_TEMPLATES,
 ];
 
@@ -121,6 +123,7 @@ export default function App() {
   const [phaseRankBy, setPhaseRankBy] = useState<'score' | 'winRate'>('score');
   const [solverResult, setSolverResult] = useState<DualSolverResult | null>(null);
   const [hoveredCell, setHoveredCell] = useState<{ yIdx: number; xIdx: number } | null>(null);
+  const [selectedCell, setSelectedCell] = useState<{ yIdx: number; xIdx: number } | null>(null);
 
   const persistCustomTemplates = (all: ScenarioTemplate[]) => {
     const builtInIds = new Set(ALL_BUILTIN_TEMPLATES.map((t) => t.id));
@@ -141,6 +144,7 @@ export default function App() {
     setYPath(next.defaultAxes.yPath);
     setSolverResult(null);
     setHoveredCell(null);
+    setSelectedCell(null);
   };
 
   const handleRunConstrainedSolver = () => {
@@ -755,12 +759,21 @@ export default function App() {
                             <td
                               key={xIdx}
                               onMouseEnter={() => setHoveredCell({ yIdx, xIdx })}
+                              onClick={() => {
+                                setSelectedCell({ yIdx, xIdx });
+                                setKnobValues((prev) => ({
+                                  ...prev,
+                                  [xPath]: cell.x,
+                                  ...(cell.y !== undefined ? { [yPath]: cell.y } : {}),
+                                }));
+                                setSolverResult(null);
+                              }}
                               style={{
                                 background: bg,
                                 color: cell.isCriticalBand ? '#475569' : '#ffffff',
                               }}
                               className={`py-2.5 px-1 font-bold cursor-pointer transition-transform ${
-                                isHovered
+                                isHovered || (selectedCell?.yIdx === yIdx && selectedCell?.xIdx === xIdx)
                                   ? 'ring-2 ring-slate-900 ring-inset scale-[1.03]'
                                   : 'border border-white/80'
                               }`}
