@@ -78,7 +78,7 @@ function applyKnob(scenario: ReturnType<ScenarioTemplate['buildScenario']>, knob
 }
 
 const STORAGE_KEY = 'noisy_screening_custom_templates_v1';
-const CACHE_STORAGE_KEY = 'noisy_lab_compute_cache_v6';
+const CACHE_STORAGE_KEY = 'noisy_lab_compute_cache_v7';
 
 const SWEEP_MEM_CACHE = new Map<string, { grid: Sweep2DResult['grid']; elapsedMs: number }>();
 const SOLVER_MEM_CACHE = new Map<string, DualSolverResult>();
@@ -135,7 +135,7 @@ export default function App() {
   });
   const [xPath, setXPath] = useState<string>(ALL_BUILTIN_TEMPLATES[0].defaultAxes.xPath);
   const [yPath, setYPath] = useState<string>(ALL_BUILTIN_TEMPLATES[0].defaultAxes.yPath);
-  const [mcRuns, setMcRuns] = useState<number>(300);
+  const [mcRuns, setMcRuns] = useState<number>(150);
   const [zThreshold, setZThreshold] = useState<number>(1.96);
   // Global live utility-function weights (default 1.0 / 1.0 / 0 => exact identity with template utilityFn)
   const [utilWinWeight, setUtilWinWeight] = useState<number>(1.0);

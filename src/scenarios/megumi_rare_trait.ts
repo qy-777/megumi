@@ -134,9 +134,14 @@ function makeSmartTargetPolicy(isPoliteTrap: boolean, etaLearn: number): PolicyF
   const assumedBase = { enabled: true, beta: BASELINE_HUMAN.betaC, gamma: 1.0, S: S_BANDED };
 
   return (s, h) => {
-    const suitors = ['player_A', 'rival_1', 'rival_2'];
+    // True Active Collapse: only respond to suitors who actually initiated contact (zero wasted bystander channel calls!)
+    const activeSuitors = ['player_A', 'rival_1', 'rival_2'].filter((sid) =>
+      h.some((r) => r.direction === 'incoming' && r.peerId === sid)
+    );
+    if (activeSuitors.length === 0) return [];
+
     if (s.selfTrueState === 2) {
-      const scored = suitors.map((sid) => {
+      const scored = activeSuitors.map((sid) => {
         const incoming = h.filter((r) => r.direction === 'incoming' && r.peerId === sid);
         const obsSeq = incoming.map((r) => r.observedOpponentActionIdx ?? 1);
         const dynOut = calibrateAssumedOutKernel(obsSeq, priorOut, 6, etaLearn);
@@ -157,13 +162,13 @@ function makeSmartTargetPolicy(isPoliteTrap: boolean, etaLearn: number): PolicyF
       }));
     }
     if (isPoliteTrap) {
-      return suitors.map((sid) => {
+      return activeSuitors.map((sid) => {
         const deepCount = h.filter((r) => r.direction === 'incoming' && r.peerId === sid && (r.observedOpponentActionIdx ?? 0) >= 3).length;
         const shallowCount = h.filter((r) => r.direction === 'incoming' && r.peerId === sid && (r.observedOpponentActionIdx ?? 0) === 2).length;
         return { targetId: sid, actionId: deepCount >= 1 ? 'idle' : shallowCount >= 1 ? 'casual_social' : 'idle' };
       });
     }
-    return suitors.map((sid) => ({ targetId: sid, actionId: 'idle' }));
+    return [];
   };
 }
 

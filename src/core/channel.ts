@@ -125,6 +125,19 @@ function softmaxRow(logits: number[]): ProbVector {
  * - If `!config?.enabled`: Identity Bypass (returns exact I_K)
  * - If `betaEff === Infinity`: Ideal Penetration Bypass (returns exact I_K, no NaN)
  */
+const KERNEL_MAT_CACHE = new Map<string, Matrix>();
+const S_ID_MAP = new WeakMap<Matrix, number>();
+let nextSId = 1;
+function getSId(S?: Matrix): number {
+  if (!S) return 0;
+  let id = S_ID_MAP.get(S);
+  if (id === undefined) {
+    id = nextSId++;
+    S_ID_MAP.set(S, id);
+  }
+  return id;
+}
+
 export function buildEffectiveKernelMatrix(
   config: KernelConfig | undefined,
   delta: number,
@@ -138,6 +151,11 @@ export function buildEffectiveKernelMatrix(
   if (betaEff === Infinity) {
     return identityMatrix(K);
   }
+
+  const hKey = config.h ? config.h.map((v) => v.toFixed(3)).join(',') : '';
+  const cacheKey = `${K}|${betaEff.toFixed(4)}|${getSId(config.S)}|${hKey}`;
+  const cached = KERNEL_MAT_CACHE.get(cacheKey);
+  if (cached) return cached;
 
   const S = config.S ?? identityMatrix(K);
   const h = config.h ?? new Array<number>(K).fill(0);
@@ -158,6 +176,8 @@ export function buildEffectiveKernelMatrix(
   }
 
   validateRowStochastic(M);
+  if (KERNEL_MAT_CACHE.size > 512) KERNEL_MAT_CACHE.clear();
+  KERNEL_MAT_CACHE.set(cacheKey, M);
   return M;
 }
 
@@ -355,9 +375,44 @@ export function sequentialBayesianInvert(
   penetrations?: PenetrationSpec[],
   epsilon = 1e-12
 ): ProbVector {
-  let post = initialPrior ? [...initialPrior] : new Array<number>(K).fill(1 / K);
-  for (const obsIdx of observedIndices) {
-    post = bayesianInvertAction(obsIdx, assumedOutKernel, assumedBaseKernel, K, post, penetrations, epsilon);
+  const post = initialPrior ? [...initialPrior] : new Array<number>(K).fill(1 / K);
+  if (observedIndices.length === 0) return post;
+
+  // Precompute P(a_hat | a) table ONCE (K rows) instead of rebuilding Softmax matrices on every observation!
+  // Cuts Math.exp() calls by ~50x-100x in multi-round simulations.
+  const likelihoodTable: ProbVector[] = new Array(K);
+  if (!penetrations) {
+    // Fast path: penetration = 0 for all actions -> build M_out & M_base ONCE each!
+    const mOut = buildEffectiveKernelMatrix(assumedOutKernel, 0, K);
+    const mBase = buildEffectiveKernelMatrix(assumedBaseKernel, 0, K);
+    for (let a = 0; a < K; a++) {
+      likelihoodTable[a] = vecMatMul(mOut[a], mBase);
+    }
+  } else {
+    for (let a = 0; a < K; a++) {
+      likelihoodTable[a] = computeEffectiveObservationDist(
+        a,
+        penetrations[a] ?? 0,
+        assumedOutKernel,
+        assumedBaseKernel,
+        undefined,
+        K
+      );
+    }
+  }
+
+  for (let t = 0; t < observedIndices.length; t++) {
+    const obsIdx = observedIndices[t];
+    let total = 0;
+    for (let a = 0; a < K; a++) {
+      const p = post[a] * (Math.max(0, likelihoodTable[a][obsIdx] ?? 0) + epsilon);
+      post[a] = p;
+      total += p;
+    }
+    if (Number.isFinite(total) && total > 0) {
+      const inv = 1 / total;
+      for (let a = 0; a < K; a++) post[a] *= inv;
+    }
   }
   return post;
 }
