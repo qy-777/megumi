@@ -179,7 +179,7 @@ $$
 
 为验证上述理论的数值稳定性与相变预测能力，我们在无头 TypeScript 仿真引擎（`src/core/`）中实现了能量场 Softmax 三段核、分渠道穿透与运行期信息集白名单，并在正交基底场景 `base2_penetration` 上执行了二维参数扫频。
 
-在 `base2_penetration` 中，设定 $K = 4$ 广义动作空间（`withdraw`、`idle`、`probe`、`commit`），对手先验 $P_0(s=1) = 0.45$，成功基准收益 $U_{\text{win}} = 100$。扫描 X 轴（环境底噪基础清晰度 $\beta_{\text{base}} \in [0.0, 4.0]$）与 Y 轴（高穿透动作成本 $C(\text{commit}) \in [10, 66]$），每个格点运行 250 次蒙特卡洛仿真，并引入标准误临界带判据（当第一名与第二名均值差小于 $1.96 \cdot \sqrt{\text{SE}_1^2 + \text{SE}_2^2}$ 时输出临界符号 `.`），总耗时约 0.53 秒：
+在 `base2_penetration` 中，设定 $K = 4$ 广义动作空间（`withdraw`、`idle`、`probe`、`commit`），对手先验 $P_0(s=1) = 0.45$，成功基准收益 $U_{\text{win}} = 100$。扫描 X 轴（环境底噪基础清晰度 $\beta_{\text{base}} \in [0.0, 4.0]$）与 Y 轴（高穿透动作成本 $C(\text{commit}) \in [10, 66]$），每个格点运行 500 次同种子蒙特卡洛仿真，并引入**成对差分标准误临界带判据**（基于同一随机种子下的逐局得分差 $\Delta_r = s_1^{(r)} - s_2^{(r)}$ 计算 $\text{SE}(\Delta)$，当第一名与第二名均值差小于 $1.96 \cdot \text{SE}(\Delta)$ 时输出临界符号 `.`）：
 
 ```text
 C=  66 | W  W  W  W  .  P  P  .  P  P  P 

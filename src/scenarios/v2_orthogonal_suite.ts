@@ -47,7 +47,7 @@ export const V2_1_TEMPLATE: ScenarioTemplate = {
   name: 'V2-1：四类不可知异质人群池——假阳性客套陷阱 vs 沉默优质者误杀',
   envRationale: '对手槽位每局按权重从 4 类异质人群中随机抽样（直率优质、冷淡防备优质、强客套低质、冷淡低质），决策者在运行期完全不知道眼前抽中了哪一类人。',
   sceneContext: '【情境】你在开放市场中随机对接一位合作方，市场里混杂着四类人：直率靠谱的、慢热冷淡但靠谱的、满嘴客套却没实力的、以及直接敷衍的。 【冲突】你不知道眼前这位属于哪一类；门槛定松了会被客套骗子坑，门槛定严了又会误杀慢热优质者。 【问题】当市场里“客套骗子占比”和“环境清晰度”变化时，该怎么选策略？',
-  coreConclusion: '当市场中强客套低质人群占比升高时，宽松 1 次确认（L）会率先掉入假阳性陷阱而亏损，带负向止损的严格筛选（S）或直接撤退（W）成为稳健解；只有在客套骗子极少且环境清晰时，筛选策略才稳定产生正收益。',
+  coreConclusion: '在四类异质人群池中，当强客套低质人群权重较低（w_fake ≤ 0.2）且环境低清时，直接重注（D）占优；当强客套权重升高（w_fake ≥ 0.4）时，盲目重注与宽松试探均转为亏损，及时撤退（W）成为唯一止损防线。',
   participants: {
     activePlayer: '主体 A（决策者）：在撤退（W）、宽松 1 次确认（L）、严格 2 次确认+负向止损（S）与盲目重注（D）中择优。',
     opponents: '对手 B（4 类异质总体分布池）：每局按权重抽样——直率优质(s=1)、冷淡优质(s=1, h_out=[0,2,0,-1])、强客套低质(s=0, h_out=[0,-1,3,0])、冷淡低质(s=0)。',
@@ -237,25 +237,25 @@ export const V2_3_TEMPLATE: ScenarioTemplate = {
   applicableScope: '共享预算下、外围具备有限耐心的多人并发博弈。',
   assumptions: [
     { parameter: '中心共享总预算 B₀（可调）', valueSummary: '30 → 150', realityMeaning: '决定能否负担同轮并发保活 + 多单签约。' },
-    { parameter: '环境底噪清晰度 β_base（可调）', valueSummary: '0.8 → 3.2', realityMeaning: '影响外围是否准确收到保活信号及中心是否准确筛选。' },
+    { parameter: '单次试探保活成本 C(probe)（可调）', valueSummary: '6 → 24', realityMeaning: '每保活一名外围对象所需付出的验证成本；越高则并发广撒网越容易抽干预算。' },
   ],
   limitations: ['未包含外围之间的横向排他竞争。'],
   meta: {
     id: 'V2_3_polymatrix_concurrent',
     name: 'V2-3：共享预算 Polymatrix 并发博弈',
-    orthogonalAxis: '共享总预算 B₀ vs 环境清晰度 β_base',
+    orthogonalAxis: '共享总预算 B₀ vs 单次试探保活成本 C(probe)',
     refutedAttribution: {
-      wrongAttribution: '笼统争论“该专一还是该多线并行”，忽视预算阈值与对方耐心窗口的耦合',
-      trapAction: '预算紧张时盲目并发广撒网，或预算充裕时死板串行导致优质对象流失',
-      phaseVariable: 'agents[0].budgetMax 与 environment.baseKernel.beta',
+      wrongAttribution: '笼统争论“该专一还是该多线并行”，忽视预算阈值与保活验证成本的二维耦合',
+      trapAction: '预算紧张或保活成本高时盲目并发广撒网，或预算充裕时死板串行导致优质对象流失',
+      phaseVariable: 'agents[0].budgetMax 与 probe.cost',
     },
     blindSpots: ['未包含排他名额限制。'],
   },
   knobs: [
     { path: 'agents[0].budgetMax', label: '中心共享总预算 B₀', min: 30, max: 150, step: 30, defaultValue: 90, sweepValues: [30, 60, 90, 120, 150] },
-    { path: 'environment.baseKernel.beta', label: '环境清晰度 β_base', min: 0.8, max: 3.2, step: 0.8, defaultValue: 2.0, sweepValues: [0.8, 1.6, 2.4, 3.2] },
+    { path: 'agents[0].actionSpace[2].cost', label: '单次试探保活成本 C(probe)', min: 6, max: 24, step: 6, defaultValue: 12, sweepValues: [6, 12, 18, 24] },
   ],
-  defaultAxes: { xPath: 'agents[0].budgetMax', yPath: 'environment.baseKernel.beta' },
+  defaultAxes: { xPath: 'agents[0].budgetMax', yPath: 'agents[0].actionSpace[2].cost' },
   buildScenario: (): ScenarioConfig => {
     const actions: ActionSpec[] = [
       { id: 'withdraw', index: 0, name: '撤退', cost: 0, penetration: 0, isTerminal: true },
@@ -366,7 +366,7 @@ export const V2_4_TEMPLATE: ScenarioTemplate = {
   displayMode: 'group_welfare',
   envRationale: 'N=4（2 位对称竞争筛选者 A/B 争夺 2 位异质目标 T1/T2，目标名额先到先得），检验个体最优与群体总福利（groupWelfare）的背离。',
   sceneContext: '【情境】两位实力相当的竞争者（A 与 B）同时争夺两位稀缺合作目标，目标先到先得。 【冲突】如果大家理性试探，群体总浪费最少；但如果一方为了抢跑直接盲目重注，虽然可能先抢下名额，却把全系统的内卷成本拉高了。 【问题】在什么成本与清晰度下，个体抢跑（A）会赢了个人却拖垮群体总福利？',
-  coreConclusion: '在中低重注成本区，激进抢跑（A）凭借先手优势在个体得分上占优或持平，但同时拉高了无效投入，导致全系统群体总福利 ΣU 低于理性试探（P）。',
+  coreConclusion: '在排他名额竞争下，当环境清晰度足够（β ≥ 2.0）时，理性试探（P）凭借精准识别优质目标严格占优于激进抢跑（A）；而当环境极度混沌（β = 0.4）时，试探失灵，激进抢跑（A）反超 P。',
   participants: {
     activePlayer: '竞争者 A（焦点个体）：在理性试探（P）、激进抢跑（A）与撤退（W）中择优。',
     opponents: '竞争者 B（对称活跃竞争者）+ 目标 T1/T2（从异质池抽样，名额排他先到先得）。',
@@ -524,7 +524,7 @@ export const V2_5_TEMPLATE: ScenarioTemplate = {
     return {
       meta: V2_5_TEMPLATE.meta,
       horizonT: 5,
-      environment: { baseKernel: { enabled: true, beta: 1.2, gamma: 1.0, h: [0, 0, 1.5, 0] } },
+      environment: { baseKernel: { enabled: true, beta: 1.2, gamma: 1.0, h: [0, 0, 0.8, 0] } },
       agents: [
         {
           id: 'focal', name: '主体 A', priorState1: 0.5, fixedTrueState: 1, budgetMax: 100,
@@ -532,19 +532,19 @@ export const V2_5_TEMPLATE: ScenarioTemplate = {
           assumedKernel: { enabled: true, beta: 3.0, gamma: 0, h: [0, 0, 0, 0] },
           policyId: 'N', policyFn: naivePolicy,
           objective: {
-            description: '对 s=1 成功 commit 得 +100，误投扣 -45，减成本。',
+            description: '对 s=1 成功 commit 得 +100，误投扣 -15，减成本。',
             successCondition: successFn, ruinCondition: ruinFn,
-            utilityFn: (h, f) => (successFn(h, f) ? 100 : 0) - (ruinFn(h, f) ? 45 : 0) - f.budgetSpent,
+            utilityFn: (h, f) => (successFn(h, f) ? 100 : 0) - (ruinFn(h, f) ? 15 : 0) - f.budgetSpent,
           },
         },
         {
-          id: 'peer_1', name: '异质对手 1', priorState1: 0.35, budgetMax: 100,
+          id: 'peer_1', name: '异质对手 1', priorState1: 0.45, budgetMax: 100,
           actionSpace: actions.map((a) => ({ ...a })), outKernel: { enabled: false }, inKernel: { enabled: false },
           policyId: 'passive', policyFn: () => ({ targetId: 'focal', actionId: 'probe' }),
           objective: createNeutralObjective(),
           populationPool: [
-            { weight: 0.35, label: '优质对象', variant: { fixedTrueState: 1, policyFn: createDummyPassivePolicy('probe', 'idle') } },
-            { weight: 0.35, label: '客套低质', variant: { fixedTrueState: 0, outKernel: { enabled: true, beta: 1.0, gamma: 0, h: [0, 0, 2.5, 0] }, policyFn: createDummyPassivePolicy('probe', 'idle') } },
+            { weight: 0.45, label: '优质对象', variant: { fixedTrueState: 1, policyFn: createDummyPassivePolicy('probe', 'idle') } },
+            { weight: 0.25, label: '客套低质', variant: { fixedTrueState: 0, outKernel: { enabled: true, beta: 1.0, gamma: 0, h: [0, 0, 2.0, 0] }, policyFn: createDummyPassivePolicy('probe', 'idle') } },
             { weight: 0.30, label: '冷淡低质', variant: { fixedTrueState: 0, policyFn: createDummyPassivePolicy('probe', 'idle') } },
           ],
         },
