@@ -120,40 +120,12 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
       { id: 'self_improve', index: 7, name: '修炼自身表达', cost: { time: 10, money: 3, emotion: 3 }, penetration: 0, isTerminal: false, bypassChannel: true, selfEffects: { deltaOutBeta: 1.5 }, rationale: '不送鸡汤分，纯粹提升自身 β_out (+1.5)，代价是消耗时间窗口与被情敌抢先的风险。' },
     ];
 
-    // Solver Policy (O): dynamic decision using current belief, remaining 3D budget, remaining T-t, and incoming invites
-    const solverPolicy: PolicyFn = (selfState, history, context) => {
-      const remTime = selfState.budgetVecRem?.time ?? selfState.budgetRem;
-      const remMoney = selfState.budgetVecRem?.money ?? selfState.budgetRem;
-      const remSteps = context.horizonT - selfState.t;
-      const inc = history.filter((h) => h.direction === 'incoming' && h.peerId === 'target');
-      const lastInc = inc[inc.length - 1];
-      const posCount = inc.filter((h) => (h.observedOpponentActionIdx ?? 0) >= 3).length;
-      const negCount = inc.filter((h) => (h.observedOpponentActionIdx ?? 0) <= 2).length;
-      const belief = selfState.beliefs['target'] ?? 0.4;
-
-      // 1. If we already have strong evidence or belief, go for sincere_deep if time allows, else grand_confess
-      if (posCount >= 2 || belief >= 0.65) {
-        if (remTime >= 14 && remMoney >= 6) return { targetId: 'target', actionId: 'sincere_deep' };
-        if (remMoney >= 28) return { targetId: 'target', actionId: 'grand_confess' };
-        return { targetId: 'target', actionId: 'withdraw' };
-      }
-      // 2. If target actively invited us (idx 4) and belief isn't terrible, accept!
-      if (lastInc && lastInc.observedOpponentActionIdx === 4 && belief >= 0.3 && remTime >= 18) {
-        return { targetId: 'target', actionId: 'accept' };
-      }
-      // 3. Early self-improvement ONLY if plenty of time & horizon remain
-      if (selfState.t === 0 && remTime >= 35 && remSteps >= 6) {
-        return { targetId: 'target', actionId: 'self_improve' };
-      }
-      // 4. Cut losses if repeated negative feedback and low belief
-      if (negCount >= 3 && belief < 0.25) {
-        return { targetId: 'target', actionId: 'withdraw' };
-      }
-      // 5. Final window push if moderate belief
-      if (remSteps <= 2 && belief >= 0.35 && remTime >= 14) {
-        return { targetId: 'target', actionId: 'sincere_deep' };
-      }
-      if (remTime >= 19 && remMoney >= 11) return { targetId: 'target', actionId: 'invite' };
+    // True Omniscient Oracle Benchmark (uses visibility: 'omniscient' to quantify theoretical upper bound & VoI)
+    const oracleBenchmarkPolicy: PolicyFn = (selfState) => {
+      const tState = selfState.oraclePeerTrueStates?.['target'] ?? 0;
+      if (tState === 0) return { targetId: 'target', actionId: 'withdraw' };
+      // For s=2 (Megumi) or s=1 (Normal Reliable), immediately execute optimal sincere_deep
+      if (selfState.t === 0) return { targetId: 'target', actionId: 'sincere_deep' };
       return { targetId: 'target', actionId: 'withdraw' };
     };
 
@@ -172,8 +144,8 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
           outKernel: { enabled: true, beta: 1.6, gamma: 1.0, h: [0, 1.2, 0, 0, 0, -0.5, -0.5, 0] },
           inKernel: { enabled: false },
           assumedSignalMap: { highIdx: 4, lowIdx: 1 },
-          policyId: 'O',
-          policyFn: solverPolicy,
+          policyId: 'E',
+          policyFn: (s) => (s.t >= 1 ? { targetId: 'target', actionId: 'sincere_deep' } : { targetId: 'target', actionId: 'invite' }),
           objective: {
             description: 'U_A = (V_face[30]+V_gentle[70])·I(win∧s=2) + U_normal·I(win∧s=1) - λ·[ΣC + 15·I(ruin)]',
             rationale: '显性颜值与隐性温柔正交；普通靠谱对象收益 U_normal 可调至 0；λ 控制成本敏感度。',
@@ -298,18 +270,17 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
       ],
       focalAgentIndex: 0,
       policyPool: [
-        { id: 'O', shortCode: 'O', name: '求解器动态最优 (O)', policyFn: solverPolicy },
-        { id: 'W', shortCode: 'W', name: '佛系撤退 (W)', policyFn: () => ({ targetId: 'target', actionId: 'withdraw' }) },
+        { id: 'W', shortCode: 'W', name: '佛系撤退策略 (W)', category: 'human', policyFn: () => ({ targetId: 'target', actionId: 'withdraw' }) },
         {
-          id: 'E', shortCode: 'E', name: '早切入抢先手 (E)',
+          id: 'E', shortCode: 'E', name: '早切入抢先手策略 (E)', category: 'human',
           policyFn: (s) => (s.t >= 1 ? { targetId: 'target', actionId: 'sincere_deep' } : { targetId: 'target', actionId: 'invite' }),
         },
         {
-          id: 'D', shortCode: 'D', name: '延迟发育后发 (D)',
+          id: 'D', shortCode: 'D', name: '延迟发育后发策略 (D)', category: 'human',
           policyFn: (s) => (s.t <= 1 ? { targetId: 'target', actionId: 'self_improve' } : s.t === 2 ? { targetId: 'target', actionId: 'sincere_deep' } : { targetId: 'target', actionId: 'withdraw' }),
         },
         {
-          id: 'R', shortCode: 'R', name: '守株待兔接招 (R)',
+          id: 'R', shortCode: 'R', name: '守株待兔接招策略 (R)', category: 'human',
           policyFn: (s, h) => {
             const inc = h.filter((r) => r.direction === 'incoming' && r.peerId === 'target');
             const invited = inc.some((r) => r.observedOpponentActionIdx === 4);
@@ -318,6 +289,7 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
             return { targetId: 'target', actionId: 'idle' };
           },
         },
+        { id: 'O', shortCode: 'O', name: '全知上帝理论上限 (Oracle)', category: 'oracle', visibility: 'omniscient', policyFn: oracleBenchmarkPolicy },
       ],
     };
 

@@ -157,6 +157,9 @@ export function evaluateCell(
     const scenarioForPolicy = cloneScenario(baseScenario) as ScenarioConfig;
     scenarioForPolicy.agents[focalIdx].policyId = entry.id;
     scenarioForPolicy.agents[focalIdx].policyFn = entry.policyFn;
+    if (entry.visibility) {
+      scenarioForPolicy.agents[focalIdx].visibility = entry.visibility;
+    }
 
     let sumScore = 0;
     let sumScoreSq = 0;

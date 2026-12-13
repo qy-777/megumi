@@ -620,36 +620,49 @@ export default function App() {
               <div className="space-y-2">
                 {Object.values(currentPointBenchmark.metrics)
                   .sort((a, b) => b.winRate - a.winRate)
-                  .map((m) => (
-                    <div key={m.policyId} className="grid grid-cols-12 gap-2 items-center text-xs">
-                      <div className="col-span-3 font-semibold text-slate-800 truncate">
-                        <span
-                          className="inline-block w-2.5 h-2.5 rounded-sm mr-1.5"
-                          style={{ background: POLICY_COLORS[m.shortCode] ?? '#334155' }}
-                        />
-                        [{m.shortCode}] {m.policyId}
-                      </div>
-                      <div className="col-span-4 flex items-center gap-2">
-                        <div className="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
-                          <div
-                            className="h-full rounded-full"
-                            style={{
-                              width: `${Math.min(100, Math.max(0, m.winRate * 100))}%`,
-                              background: POLICY_COLORS[m.shortCode] ?? '#334155',
-                            }}
+                  .map((m) => {
+                    const entry = sweepResult.policyPool.find((p) => p.id === m.policyId);
+                    const isOracle = entry?.category === 'oracle' || entry?.category === 'solver';
+                    return (
+                      <div key={m.policyId} className="grid grid-cols-12 gap-2 items-center text-xs">
+                        <div className="col-span-4 font-semibold text-slate-800 flex items-center gap-1.5 truncate">
+                          <span
+                            className="inline-block w-2.5 h-2.5 rounded-sm shrink-0"
+                            style={{ background: POLICY_COLORS[m.shortCode] ?? '#334155' }}
                           />
+                          <span className="truncate">{entry?.name ?? m.policyId}</span>
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
+                              isOracle
+                                ? 'bg-purple-100 text-purple-800'
+                                : 'bg-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {isOracle ? '理论上限' : '人类可执行'}
+                          </span>
                         </div>
-                        <span className="font-mono font-bold text-slate-800 w-11 text-right">
-                          {(m.winRate * 100).toFixed(1)}%
-                        </span>
+                        <div className="col-span-3 flex items-center gap-2">
+                          <div className="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${Math.min(100, Math.max(0, m.winRate * 100))}%`,
+                                background: POLICY_COLORS[m.shortCode] ?? '#334155',
+                              }}
+                            />
+                          </div>
+                          <span className="font-mono font-bold text-slate-800 w-11 text-right">
+                            {(m.winRate * 100).toFixed(1)}%
+                          </span>
+                        </div>
+                        <div className="col-span-5 font-mono text-[11px] text-slate-600 text-right">
+                          净值 <strong className="text-slate-900">{m.meanScore.toFixed(1)}</strong> ± {m.seScore.toFixed(1)}
+                          {' ｜ '}翻车 {(m.ruinRate * 100).toFixed(0)}%
+                          {' ｜ '}均耗 {m.meanBudgetSpent.toFixed(1)}
+                        </div>
                       </div>
-                      <div className="col-span-5 font-mono text-[11px] text-slate-600 text-right">
-                        净值 <strong className="text-slate-900">{m.meanScore.toFixed(1)}</strong> ± {m.seScore.toFixed(1)}
-                        {' ｜ '}翻车 {(m.ruinRate * 100).toFixed(0)}%
-                        {' ｜ '}均耗 {m.meanBudgetSpent.toFixed(1)}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
               </div>
             </div>
 

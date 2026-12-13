@@ -240,6 +240,10 @@ export interface NamedPolicyEntry {
   id: string;
   shortCode: string; // Single letter for compact 2D ASCII phase diagram (e.g. 'P', 'D', 'W')
   name: string;
+  /** Distinguishes executable human heuristics from theoretical solver / omniscient oracle benchmarks */
+  category?: 'human' | 'solver' | 'oracle';
+  /** Optional visibility override when evaluating this policy (e.g. 'omniscient' for Oracle benchmark) */
+  visibility?: VisibilityLevel;
   policyFn: PolicyFn;
 }
 
