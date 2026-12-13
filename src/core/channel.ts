@@ -342,6 +342,27 @@ export function bayesianInvertAction(
 }
 
 /**
+ * Multiplicative Sequential Bayesian Inversion over a multi-round observation sequence:
+ *   P_t(a) ∝ P_{t-1}(a) * P(a_hat_t | a; assumedOutKernel, assumedBaseKernel)
+ * Properly compounds evidence multiplicatively across rounds (always normalized to sum to 1).
+ */
+export function sequentialBayesianInvert(
+  observedIndices: readonly number[],
+  assumedOutKernel: KernelConfig | undefined,
+  assumedBaseKernel: KernelConfig | undefined,
+  K: number,
+  initialPrior?: ProbVector,
+  penetrations?: PenetrationSpec[],
+  epsilon = 1e-12
+): ProbVector {
+  let post = initialPrior ? [...initialPrior] : new Array<number>(K).fill(1 / K);
+  for (const obsIdx of observedIndices) {
+    post = bayesianInvertAction(obsIdx, assumedOutKernel, assumedBaseKernel, K, post, penetrations, epsilon);
+  }
+  return post;
+}
+
+/**
  * Online Dynamic Calibration of Receiver's Assumed Sender Kernel M_hat_out^(t)(i):
  * Strictly uses ONLY the receiver's own observed history of peer i (zero God-view peeking!).
  * - Starts from population prior `priorOutKernel` at t = 0.

@@ -443,6 +443,30 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         senderState.terminated = true;
       }
 
+      // Smooth similarity-attenuated delivered value: V_delivered = S[a][a_hat] * V_sender(a)
+      // Prevents noise from creating value out of thin air (idle -> 0) while preserving smooth boundary attenuation
+      let deliveredVal: number | Record<string, number> | undefined = undefined;
+      if (actionSpec.outputValue !== undefined) {
+        const simMatrix =
+          scenario.environment.baseKernel.S ??
+          senderCfg.outKernel?.S ??
+          receiverCfg.inKernel?.S;
+        const atten = simMatrix
+          ? (simMatrix[actionSpec.index]?.[observedIdx] ?? 0)
+          : observedIdx === actionSpec.index
+          ? 1
+          : 0;
+        if (typeof actionSpec.outputValue === 'number') {
+          deliveredVal = actionSpec.outputValue * atten;
+        } else {
+          const scaled: Record<string, number> = {};
+          for (const [k, v] of Object.entries(actionSpec.outputValue)) {
+            scaled[k] = v * atten;
+          }
+          deliveredVal = scaled;
+        }
+      }
+
       fullHistory.push({
         t,
         fromId: senderCfg.id,
@@ -452,7 +476,7 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         observedActionId: observedSpec.id,
         observedActionIdx: observedIdx,
         costPaidBySender: paidScalar,
-        ...(observedSpec.outputValue !== undefined ? { deliveredValue: observedSpec.outputValue } : {}),
+        ...(deliveredVal !== undefined ? { deliveredValue: deliveredVal } : {}),
       });
 
       // Subjective Bayesian update using ONLY receiver's own assumedKernel & assumedSignalMap
