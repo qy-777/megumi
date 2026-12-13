@@ -93,15 +93,27 @@ function parseDotPath(path: string): Array<string | number> {
   return segments;
 }
 
-/** Set a numeric value at a dot-path inside an object */
+/**
+ * Set a numeric value at a dot-path inside an object.
+ * Safely expands scalar `penetration` into `{ out: oldVal, base: oldVal, in: oldVal }`
+ * when a sweep path targets a sub-property (e.g. `agents[0].actionSpace[1].penetration.in`).
+ */
 export function setByDotPath(target: unknown, path: string, value: number): void {
   const segments = parseDotPath(path);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let cur: any = target;
   for (let i = 0; i < segments.length - 1; i++) {
     const seg = segments[i];
-    if (cur[seg] === undefined || cur[seg] === null) {
-      cur[seg] = typeof segments[i + 1] === 'number' ? [] : {};
+    const nextSeg = segments[i + 1];
+    if (
+      seg === 'penetration' &&
+      typeof cur[seg] === 'number' &&
+      (nextSeg === 'out' || nextSeg === 'base' || nextSeg === 'in')
+    ) {
+      const oldVal = cur[seg];
+      cur[seg] = { out: oldVal, base: oldVal, in: oldVal };
+    } else if (cur[seg] === undefined || cur[seg] === null) {
+      cur[seg] = typeof nextSeg === 'number' ? [] : {};
     }
     cur = cur[seg];
   }

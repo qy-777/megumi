@@ -21,7 +21,7 @@ import {
   validateRowStochastic,
 } from './core/channel.js';
 import { buildRuntimeHistoryWhitelist } from './core/engine.js';
-import { runSweep2D } from './core/sweeper.js';
+import { cloneScenario, runSweep2D, setByDotPath } from './core/sweeper.js';
 import { FullHistoryRecord } from './core/types.js';
 import { createBase2PenetrationScenario } from './scenarios/base2_penetration.js';
 
@@ -109,7 +109,54 @@ function runUnitChecks(): void {
   const argmaxIdx = dist.indexOf(Math.max(...dist));
   assert.ok(N_SAMPLES - counts[argmaxIdx] > 100, 'Sampling must be genuinely probabilistic (not argmax)');
 
-  console.log('[PASS] All Energy-Field Softmax, Fog-of-War, and Bayesian unit checks passed.');
+  // 6. Per-Layer Penetration: Backward compatibility (scalar 5 === { out: 5, base: 5, in: 5 })
+  const kOut = { enabled: true, beta: 1.0, gamma: 0.5, h: [0, 0.2, 0, 0] };
+  const kBase = { enabled: true, beta: 1.0, gamma: 1.0, h: [0, 0, 0.3, 0] };
+  const kIn = { enabled: true, beta: 1.0, gamma: 0.4, h: [0.2, 0, 0, -0.5] };
+  const dScalar = computeEffectiveObservationDist(2, 5, kOut, kBase, kIn, K);
+  const dObj = computeEffectiveObservationDist(2, { out: 5, base: 5, in: 5 }, kOut, kBase, kIn, K);
+  for (let i = 0; i < K; i++) {
+    assert.ok(
+      Math.abs(dScalar[i] - dObj[i]) < 1e-12,
+      `Scalar penetration=5 must match {out:5,base:5,in:5} at idx ${i}`
+    );
+  }
+
+  // 7. Per-Layer Penetration: Independence ({ out: 0, base: 10, in: 0 } only sharpens M_base^eff)
+  const dZero = computeEffectiveObservationDist(2, { out: 0, base: 0, in: 0 }, kOut, kBase, kIn, K);
+  const dBaseOnly = computeEffectiveObservationDist(2, { out: 0, base: 10, in: 0 }, kOut, kBase, kIn, K);
+  const dAll10 = computeEffectiveObservationDist(2, { out: 10, base: 10, in: 10 }, kOut, kBase, kIn, K);
+  assert.ok(dBaseOnly[2] > dZero[2], '{base:10} must increase self-preservation over {0,0,0}');
+  assert.ok(dAll10[2] > dBaseOnly[2], '{10,10,10} must be sharper than {0,10,0} because out/in remain unpenetrated');
+
+  // 8. Per-Layer Penetration: Single-layer Infinity isolation ({ base: Infinity, in: 0 })
+  const dBaseInf = computeEffectiveObservationDist(2, { out: 0, base: Infinity, in: 0 }, { enabled: false }, kBase, kIn, K);
+  const dOnlyIn = computeEffectiveObservationDist(2, 0, { enabled: false }, { enabled: false }, kIn, K);
+  for (let i = 0; i < K; i++) {
+    assert.ok(Number.isFinite(dBaseInf[i]), 'Single-layer Infinity must not produce NaN');
+    assert.ok(
+      Math.abs(dBaseInf[i] - dOnlyIn[i]) < 1e-12,
+      '{base:Infinity, in:0} must reduce ONLY M_base to I while keeping M_in distortion intact'
+    );
+  }
+
+  // 9. Sweeper dot-path override on penetration.in preserves penetration.base (both object & scalar expansion)
+  const scObj = cloneScenario(createBase2PenetrationScenario()) as ReturnType<typeof createBase2PenetrationScenario>;
+  scObj.agents[0].actionSpace[3].penetration = { out: 1, base: 8, in: 2 };
+  setByDotPath(scObj, 'agents[0].actionSpace[3].penetration.in', 6);
+  const pObj = scObj.agents[0].actionSpace[3].penetration as { out?: number; base?: number; in?: number };
+  assert.equal(pObj.base, 8, 'Sweeping penetration.in must preserve penetration.base');
+  assert.equal(pObj.in, 6, 'Sweeping penetration.in must update in to 6');
+
+  const scScalar = cloneScenario(createBase2PenetrationScenario()) as ReturnType<typeof createBase2PenetrationScenario>;
+  scScalar.agents[0].actionSpace[3].penetration = 5;
+  setByDotPath(scScalar, 'agents[0].actionSpace[3].penetration.in', 0);
+  const pExp = scScalar.agents[0].actionSpace[3].penetration as { out?: number; base?: number; in?: number };
+  assert.equal(pExp.out, 5, 'Scalar expansion must preserve out=5');
+  assert.equal(pExp.base, 5, 'Scalar expansion must preserve base=5');
+  assert.equal(pExp.in, 0, 'Scalar expansion must set in=0');
+
+  console.log('[PASS] All Energy-Field Softmax, Per-Layer Penetration, Fog-of-War, and Bayesian unit checks passed.');
 }
 
 function runBase2AsciiSweep(): void {

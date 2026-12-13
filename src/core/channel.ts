@@ -13,7 +13,19 @@
  * - Subjective Bayesian posterior update using agent's own `assumedKernel` + epsilon=1e-12 smoothing
  */
 
-import { KernelConfig, Matrix, ProbVector } from './types.js';
+import { ChannelLayer, KernelConfig, Matrix, PenetrationSpec, ProbVector } from './types.js';
+
+/**
+ * Resolve per-layer penetration delta_k(a) for layer k in {'out', 'base', 'in'}.
+ * - Scalar spec applies uniformly to all 3 layers.
+ * - Object spec returns spec[layer] ?? 0.
+ */
+export function resolvePenetration(spec: PenetrationSpec, layer: ChannelLayer): number {
+  if (typeof spec === 'number') {
+    return spec;
+  }
+  return spec[layer] ?? 0;
+}
 
 /** Deterministic Mulberry32 PRNG */
 export function createSeededRng(seed: number): () => number {
@@ -204,7 +216,7 @@ export function vecMatMul(vec: ProbVector, M: Matrix): ProbVector {
  */
 export function computeEffectiveObservationDist(
   actionIdx: number,
-  delta: number,
+  penetration: PenetrationSpec,
   outKernel: KernelConfig | undefined,
   baseKernel: KernelConfig | undefined,
   inKernel: KernelConfig | undefined,
@@ -214,18 +226,22 @@ export function computeEffectiveObservationDist(
     throw new Error(`actionIdx ${actionIdx} out of bounds [0, ${K - 1}].`);
   }
 
-  // Step 1: p1 = e_a * M_out^eff(a)
-  let p = computeKernelRow(outKernel, delta, actionIdx, K);
+  const deltaOut = resolvePenetration(penetration, 'out');
+  const deltaBase = resolvePenetration(penetration, 'base');
+  const deltaIn = resolvePenetration(penetration, 'in');
 
-  // Step 2: p2 = p1 * M_base^eff(a) (bypass if disabled)
+  // Step 1: p1 = e_a * M_out^eff(a) (isolated layer 'out')
+  let p = computeKernelRow(outKernel, deltaOut, actionIdx, K);
+
+  // Step 2: p2 = p1 * M_base^eff(a) (isolated layer 'base'; bypass only this layer if disabled or betaEff===Infinity)
   if (baseKernel?.enabled) {
-    const M_base = buildEffectiveKernelMatrix(baseKernel, delta, K);
+    const M_base = buildEffectiveKernelMatrix(baseKernel, deltaBase, K);
     p = vecMatMul(p, M_base);
   }
 
-  // Step 3: pFinal = p2 * M_in^eff(a) (bypass if disabled)
+  // Step 3: pFinal = p2 * M_in^eff(a) (isolated layer 'in'; bypass only this layer if disabled or betaEff===Infinity)
   if (inKernel?.enabled) {
-    const M_in = buildEffectiveKernelMatrix(inKernel, delta, K);
+    const M_in = buildEffectiveKernelMatrix(inKernel, deltaIn, K);
     p = vecMatMul(p, M_in);
   }
 

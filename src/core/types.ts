@@ -12,12 +12,23 @@
 export type Matrix = number[][];
 export type ProbVector = number[];
 
+export type ChannelLayer = 'out' | 'base' | 'in';
+
+export type PenetrationSpec =
+  | number
+  | {
+      out?: number;
+      base?: number;
+      in?: number;
+    };
+
 export interface ActionSpec {
   id: string;
   index: number;          // 0..K-1 isomorphic index in the generalized K-action space
   name: string;
   cost: number;           // Objective resource cost C(a) >= 0
-  penetration: number;    // Action-side scalar penetration delta(a) >= 0 (Infinity allowed for ideal control)
+  /** Scalar applies uniformly to out/base/in; object specifies per-layer penetration (omitted defaults to 0) */
+  penetration: PenetrationSpec;
   isTerminal?: boolean;   // Natural terminal/disengage action rule (default false; no hardcoded STOP)
 }
 
