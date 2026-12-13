@@ -9,7 +9,7 @@
  * - Protagonist and both rival types go through the EXACT same symmetric `outputValue` & `commit_push` mechanism.
  */
 
-import { calibrateAssumedOutKernel, sequentialBayesianInvert } from '../core/channel.js';
+import { bayesianInvertAction } from '../core/channel.js';
 import { ScenarioTemplate } from '../core/template.js';
 import { ActionSpec, FullHistoryRecord, Matrix, PolicyFn, ScenarioConfig } from '../core/types.js';
 
@@ -96,19 +96,36 @@ function bindRareTraitObjectives(sc: ScenarioConfig, xiA: number, pRare: number)
   }
 
   const targetIds = getTargetIds(sc);
+  const checkRealCompatibility = (h: readonly FullHistoryRecord[], suitorId: string, megumiId: string): boolean => {
+    const totalVal = h
+      .filter((r) => r.fromId === suitorId && r.toId === megumiId)
+      .reduce((s, r) => s + dotValue(r.deliveredValue, MEGUMI_PREF_WEIGHTS), 0);
+    return totalVal >= 10;
+  };
+
   sc.agents[0].objective = {
-    description: '纯对称胜率：真·加藤惠（s=2）通过自身决策函数亲自向你发出 commit_push 确立关系',
-    rationale: '彻底删除外部上帝视角裁判与数组顺序偏置：主角与情敌走 100% 相同的含噪产出与加藤惠自主选人流程。',
-    successCondition: (h, f) => findMegumiChosenPartner(h, f.peerTrueStates) === 'player_A',
+    description: '纯对称胜率：真·加藤惠亲自发 commit_push 选择你，且事后真实客观产出达标（效用与得分严格分离）',
+    rationale: '执行期加藤惠严格只看含噪观测 â（零侧信道）；事后结算严格检验真实落地产出，主角与情敌 100% 同规则。',
+    successCondition: (h, f) => {
+      const chosen = findMegumiChosenPartner(h, f.peerTrueStates);
+      if (chosen !== 'player_A') return false;
+      const megumiId = targetIds.find((tid) => (f.peerTrueStates[tid] ?? 0) === 2);
+      return megumiId ? checkRealCompatibility(h, 'player_A', megumiId) : false;
+    },
     ruinCondition: (h, f) => {
       const chosen = findMegumiChosenPartner(h, f.peerTrueStates);
-      return chosen !== null && chosen !== 'player_A';
+      if (chosen === null || chosen === 'player_A') return false;
+      const megumiId = targetIds.find((tid) => (f.peerTrueStates[tid] ?? 0) === 2);
+      return megumiId ? checkRealCompatibility(h, chosen, megumiId) : false;
     },
     ruinReason: (h, f) => {
       const chosen = findMegumiChosenPartner(h, f.peerTrueStates);
-      if (chosen !== null && chosen !== 'player_A') return '被具备稀缺特质的情敌截胡';
       const megumiId = targetIds.find((tid) => (f.peerTrueStates[tid] ?? 0) === 2);
+      if (chosen !== null && chosen !== 'player_A' && megumiId && checkRealCompatibility(h, chosen, megumiId)) {
+        return '被具备稀缺特质的情敌截胡';
+      }
       if (!megumiId) return '时间/预算耗尽';
+      if (chosen === 'player_A') return '确立关系但事后内核不契合（ξ_A不足）';
       const myActionsToMegumi = h.filter((r) => r.fromId === 'player_A' && r.toId === megumiId);
       if (myActionsToMegumi.length === 0) return '从未接触过加藤惠（没遇见）';
       const hadDeep = myActionsToMegumi.some((r) => r.intendedActionIdx >= 3);
@@ -116,7 +133,9 @@ function bindRareTraitObjectives(sc: ScenarioConfig, xiA: number, pRare: number)
       return '深度互动未打动或预算耗尽';
     },
     utilityFn: (h, f) => {
-      const won = findMegumiChosenPartner(h, f.peerTrueStates) === 'player_A';
+      const chosen = findMegumiChosenPartner(h, f.peerTrueStates);
+      const megumiId = targetIds.find((tid) => (f.peerTrueStates[tid] ?? 0) === 2);
+      const won = chosen === 'player_A' && !!megumiId && checkRealCompatibility(h, 'player_A', megumiId);
       return (won ? 100 : 0) - f.budgetSpent;
     },
   };
@@ -129,36 +148,50 @@ function bindRareTraitObjectives(sc: ScenarioConfig, xiA: number, pRare: number)
  * - Personally chooses the top suitor by emitting terminal `commit_push` once cumulative
  *   pure-observable experience `deliveredExp` and Bayesian-restored sincerity both mature!
  */
-function makeSmartTargetPolicy(isPoliteTrap: boolean, etaLearn: number): PolicyFn {
-  const priorOut = { enabled: true, beta: BASELINE_HUMAN.betaC, gamma: 1.0, S: S_BANDED };
+function makeSmartTargetPolicy(isPoliteTrap: boolean): PolicyFn {
+  const assumedOut = { enabled: true, beta: BASELINE_HUMAN.betaC, gamma: 1.0, S: S_BANDED };
   const assumedBase = { enabled: true, beta: BASELINE_HUMAN.betaC, gamma: 1.0, S: S_BANDED };
+  const actionPens = [
+    0,
+    0,
+    { out: 0.3, base: 0.5, in: 0.3 },
+    { out: 1.2, base: 3.0, in: 2.5 },
+    { out: 1.5, base: 3.0, in: 3.0 },
+    0,
+  ];
 
   return (s, h) => {
-    // True Active Collapse: only respond to suitors who actually initiated contact (zero wasted bystander channel calls!)
     const activeSuitors = ['player_A', 'rival_1', 'rival_2'].filter((sid) =>
       h.some((r) => r.direction === 'incoming' && r.peerId === sid)
     );
     if (activeSuitors.length === 0) return [];
 
     if (s.selfTrueState === 2) {
+      // Strictly Fog-of-War: reads ONLY observedOpponentActionIdx (never deliveredValue!)
+      // Per-round Bayesian inversion with exact action penetrations (no static-a misspecification!)
       const scored = activeSuitors.map((sid) => {
         const incoming = h.filter((r) => r.direction === 'incoming' && r.peerId === sid);
-        const obsSeq = incoming.map((r) => r.observedOpponentActionIdx ?? 1);
-        const dynOut = calibrateAssumedOutKernel(obsSeq, priorOut, 6, etaLearn);
-        const postA = obsSeq.length > 0 ? sequentialBayesianInvert(obsSeq, dynOut, assumedBase, 6) : new Array(6).fill(1 / 6);
-        const restoredDeepProb = (postA[3] ?? 0) + (postA[4] ?? 0);
-        const deliveredExp = incoming.reduce((acc, r) => acc + dotValue(r.deliveredValue, MEGUMI_PREF_WEIGHTS), 0);
-        return { sid, score: deliveredExp + restoredDeepProb * 6, deliveredExp, restoredDeepProb };
+        let restoredDeepSum = 0;
+        let lastDeepProb = 0;
+        for (const r of incoming) {
+          const obsIdx = r.observedOpponentActionIdx ?? 1;
+          const postA = bayesianInvertAction(obsIdx, assumedOut, assumedBase, 6, undefined, actionPens);
+          const pDeep = (postA[3] ?? 0) + (postA[4] ?? 0);
+          restoredDeepSum += pDeep;
+          lastDeepProb = pDeep;
+        }
+        // Symmetric tie-breaker (rotates by round t so player_A has zero array-order bias)
+        const tieBreak = ((s.t + sid.charCodeAt(sid.length - 1)) % 3) * 1e-6;
+        return { sid, score: restoredDeepSum + tieBreak, restoredDeepSum, lastDeepProb };
       });
       scored.sort((a, b) => b.score - a.score);
       const top = scored[0];
-      // Megumi personally commits (isTerminal: true) to the top suitor once pure-observable experience matures!
-      if (top && top.deliveredExp >= 12 && top.restoredDeepProb >= 0.45) {
+      if (top && top.restoredDeepSum >= 1.55) {
         return { targetId: top.sid, actionId: 'commit_push' };
       }
       return scored.map((item, idx) => ({
         targetId: item.sid,
-        actionId: item.restoredDeepProb >= 0.45 && idx === 0 ? 'focused_date' : item.restoredDeepProb >= 0.2 ? 'casual_social' : 'idle',
+        actionId: item.lastDeepProb >= 0.45 && idx === 0 ? 'focused_date' : item.lastDeepProb >= 0.2 ? 'casual_social' : 'idle',
       }));
     }
     if (isPoliteTrap) {
@@ -191,7 +224,7 @@ function buildScenarioWithPoolSize(poolSize: number): ScenarioConfig {
     outKernel,
     inKernel,
     policyId: fixedTrueState === 2 ? 'smart_megumi' : isPoliteTrap ? 'polite_trap' : 'cold_bystander',
-    policyFn: makeSmartTargetPolicy(isPoliteTrap, etaLearn),
+    policyFn: makeSmartTargetPolicy(isPoliteTrap),
     objective: {
       description:
         fixedTrueState === 2
@@ -229,19 +262,36 @@ function buildScenarioWithPoolSize(poolSize: number): ScenarioConfig {
     targetAgents.push(makeConcreteTarget(`target_${i}`, `普通冷淡路人 ${i}（一般人基准）`, 0, false, BASELINE_HUMAN.etaLearn));
   }
 
-  const makeRival = (id: string, name: string) => ({
+  // Adaptive rivals with lock-on (no longer blind round-robin!) and distinct starting offsets
+  const makeRival = (id: string, name: string, offset: number) => ({
     id, name, priorState1: 0.15,
-    budgetMax: { time: 1.2 * BASELINE_HUMAN.cPathTime, emotion: 1.5 * BASELINE_HUMAN.cPathEmo },
-    rationale: '与主角完全对称的 outputValue 机制：稀缺内敛型情敌稳定产出 {10,5}，功利型情敌产出 {1,10}。',
+    budgetMax: { time: 1.5 * BASELINE_HUMAN.cPathTime, emotion: 1.5 * BASELINE_HUMAN.cPathEmo },
+    rationale: '与主角完全对称预算与自适应锁定策略：收到积极回应即锁定深挖，消除大池盲扫伪影。',
     actionSpace: makeSuitorActions(0.1, 10),
-    outKernel: { enabled: true, beta: BASELINE_HUMAN.betaC * 1.1, gamma: 1.0, S: S_BANDED },
+    outKernel: { enabled: true, beta: BASELINE_HUMAN.betaC, gamma: 1.0, S: S_BANDED },
     inKernel: { enabled: true, beta: BASELINE_HUMAN.betaC, gamma: 1.0, S: S_BANDED },
-    policyId: 'rival',
-    policyFn: ((s: { t: number }) => ({ targetId: targetIds[s.t % N], actionId: s.t >= 2 ? 'focused_date' : 'casual_social' })) as PolicyFn,
+    policyId: 'rival_adaptive',
+    policyFn: ((s: { t: number }, h: readonly { direction: string; peerId: string; observedOpponentActionIdx?: number }[]) => {
+      const locked = targetIds.find((tid) =>
+        h.some((r) => r.direction === 'incoming' && r.peerId === tid && (r.observedOpponentActionIdx ?? 0) >= 2)
+      );
+      if (locked) return { targetId: locked, actionId: 'focused_date' };
+      return { targetId: targetIds[(s.t + offset) % N], actionId: 'focused_date' };
+    }) as PolicyFn,
     objective: { description: 'U_R', successCondition: () => false, utilityFn: (_h: readonly FullHistoryRecord[], f: { budgetSpent: number }) => -f.budgetSpent },
   });
 
-  const focusPolicy: PolicyFn = () => ({ targetId: 'target_1', actionId: 'focused_date' });
+  // Upgraded F: Sequential Deep-Probe WITH Stop-Loss (switches target if no >=3 response after probing! No longer a strawman!)
+  const focusStopLossPolicy: PolicyFn = (_s, h) => {
+    const deepVerified = targetIds.find((tid) =>
+      h.some((r) => r.direction === 'incoming' && r.peerId === tid && (r.observedOpponentActionIdx ?? 0) >= 3)
+    );
+    if (deepVerified) return { targetId: deepVerified, actionId: 'focused_date' };
+    const probed = new Set(h.filter((r) => r.direction === 'outgoing').map((r) => r.peerId));
+    const nextTarget = targetIds.find((tid) => !probed.has(tid));
+    if (nextTarget) return { targetId: nextTarget, actionId: 'focused_date' };
+    return { targetId: targetIds[0], actionId: 'focused_date' };
+  };
 
   const funnelPolicy: PolicyFn = (_s, h) => {
     const deepVerified = targetIds.find((tid) =>
@@ -297,14 +347,14 @@ function buildScenarioWithPoolSize(poolSize: number): ScenarioConfig {
         objective: { description: '', successCondition: () => false, utilityFn: () => 0 },
       },
       ...targetAgents,
-      makeRival('rival_1', '情敌 1'),
-      makeRival('rival_2', '情敌 2'),
+      makeRival('rival_1', '情敌 1', 1),
+      makeRival('rival_2', '情敌 2', 3),
     ],
     shuffleGroupIds: targetIds,
     focalAgentIndex: 0,
     policyPool: [
       { id: 'W', shortCode: 'W', name: '佛系撤退对照 (W)', category: 'human', policyFn: () => ({ targetId: 'target_1', actionId: 'withdraw' }) },
-      { id: 'F', shortCode: 'F', name: '单点深挖策略 (F)', category: 'human', policyFn: focusPolicy },
+      { id: 'F', shortCode: 'F', name: '止损换人序贯深挖 (F)', category: 'human', policyFn: focusStopLossPolicy },
       { id: 'S', shortCode: 'S', name: '两阶段漏斗防伪筛查 (S)', category: 'human', policyFn: funnelPolicy },
       { id: 'D', shortCode: 'D', name: '先修炼再漏斗筛查 (D)', category: 'human', policyFn: improveThenFunnelPolicy },
       { id: 'P', shortCode: 'P', name: '双线并行深度推进 (P)', category: 'human', policyFn: parallelPushPolicy },
@@ -400,9 +450,16 @@ export const MEGUMI_RARE_TRAIT_TEMPLATE: ScenarioTemplate = {
         const xiA = (sc as any)._xiA ?? 0.75;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const pRare = (sc as any)._pRare ?? 0.15;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const megumiInBeta = (sc as any)._megumiInBeta;
         sc.agents = rebuilt.agents;
         sc.shuffleGroupIds = rebuilt.shuffleGroupIds;
         sc.policyPool = rebuilt.policyPool;
+        if (megumiInBeta !== undefined) {
+          for (const ag of sc.agents) {
+            if (ag.fixedTrueState === 2 && ag.inKernel) ag.inKernel.beta = megumiInBeta;
+          }
+        }
         bindRareTraitObjectives(sc, xiA, pRare);
       },
     },
@@ -412,6 +469,8 @@ export const MEGUMI_RARE_TRAIT_TEMPLATE: ScenarioTemplate = {
       min: 1.2, max: 5.0, step: 0.95, defaultValue: Number((BASELINE_HUMAN.betaC * 1.6).toFixed(2)),
       sweepValues: [1.2, 2.35, 3.76, 5.0],
       apply: (sc, val) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (sc as any)._megumiInBeta = val;
         for (const ag of sc.agents) {
           if (ag.fixedTrueState === 2 && ag.inKernel) {
             ag.inKernel.beta = val;

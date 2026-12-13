@@ -114,7 +114,7 @@ export function buildRuntimeHistoryWhitelist(
         peerId: rec.fromId,
         observedOpponentActionId: rec.observedActionId,
         observedOpponentActionIdx: rec.observedActionIdx,
-        ...(rec.deliveredValue !== undefined ? { deliveredValue: rec.deliveredValue } : {}),
+        // Strictly Fog-of-War: deliveredValue is post-episode Ground-Truth ONLY (never leaked to runtime policy!)
         ...(isOmniscient ? { oracleOpponentIntendedActionId: rec.intendedActionId } : {}),
       });
     }
@@ -209,6 +209,9 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         priorState1: agents[idx].priorState1,
         outKernel: agents[idx].outKernel,
         inKernel: agents[idx].inKernel,
+        policyId: agents[idx].policyId,
+        policyFn: agents[idx].policyFn,
+        objective: agents[idx].objective,
       }));
       for (let i = payloads.length - 1; i > 0; i--) {
         const j = Math.floor(rng() * (i + 1));
@@ -224,6 +227,9 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
           priorState1: payloads[k].priorState1,
           outKernel: payloads[k].outKernel,
           inKernel: payloads[k].inKernel,
+          policyId: payloads[k].policyId,
+          policyFn: payloads[k].policyFn,
+          objective: payloads[k].objective,
         };
       }
     }
