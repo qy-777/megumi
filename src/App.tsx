@@ -121,6 +121,7 @@ export default function App() {
   const [utilCostLambda, setUtilCostLambda] = useState<number>(1.0);
   const [utilExtraRuin, setUtilExtraRuin] = useState<number>(0);
   const [phaseRankBy, setPhaseRankBy] = useState<'score' | 'winRate'>('winRate');
+  const [mapLayer, setMapLayer] = useState<'strategy' | 'winRate' | 'preemption'>('strategy');
   const [solverResult, setSolverResult] = useState<DualSolverResult | null>(null);
   const [hoveredCell, setHoveredCell] = useState<{ yIdx: number; xIdx: number } | null>(null);
   const [selectedCell, setSelectedCell] = useState<{ yIdx: number; xIdx: number } | null>(null);
@@ -152,6 +153,13 @@ export default function App() {
     for (const k of template.knobs) {
       const key = knobKey(k.path);
       if (knobValues[key] !== undefined) applyKnob(scenario, k, knobValues[key]);
+    }
+    if (selectedCell && sweepResult.grid[selectedCell.yIdx]?.[selectedCell.xIdx]) {
+      const scCell = sweepResult.grid[selectedCell.yIdx][selectedCell.xIdx];
+      const xK = template.knobs.find((k) => knobKey(k.path) === xPath);
+      const yK = template.knobs.find((k) => knobKey(k.path) === yPath);
+      if (xK) applyKnob(scenario, xK, scCell.x);
+      if (yK && scCell.y !== undefined) applyKnob(scenario, yK, scCell.y);
     }
     if (utilWinWeight !== 1.0 || utilCostLambda !== 1.0 || utilExtraRuin !== 0) {
       const fIdx = scenario.focalAgentIndex ?? 0;
@@ -331,12 +339,34 @@ export default function App() {
     );
   }, [template, knobValues, xPath, yPath, mcRuns, zThreshold, utilWinWeight, utilCostLambda, utilExtraRuin, phaseRankBy]);
 
+  const selectedGridCell =
+    selectedCell &&
+    sweepResult.grid[selectedCell.yIdx] &&
+    sweepResult.grid[selectedCell.yIdx][selectedCell.xIdx]
+      ? sweepResult.grid[selectedCell.yIdx][selectedCell.xIdx]
+      : null;
+
   const activeCell =
     hoveredCell &&
     sweepResult.grid[hoveredCell.yIdx] &&
     sweepResult.grid[hoveredCell.yIdx][hoveredCell.xIdx]
       ? sweepResult.grid[hoveredCell.yIdx][hoveredCell.xIdx]
-      : null;
+      : selectedGridCell;
+
+  const getCellBestWinRate = (cell: Sweep2DResult['grid'][number][number]): number => {
+    const vals = Object.values(cell.metrics);
+    return vals.length > 0 ? Math.max(...vals.map((m) => m.winRate)) : 0;
+  };
+
+  const getCellPreemptionRate = (cell: Sweep2DResult['grid'][number][number]): number => {
+    const bestM = Object.values(cell.metrics).sort((a, b) => b.winRate - a.winRate)[0];
+    if (!bestM) return 0;
+    let sum = 0;
+    for (const [k, v] of Object.entries(bestM.ruinReasons)) {
+      if (k.includes('截胡')) sum += v;
+    }
+    return sum;
+  };
 
   const nonAxisKnobs = template.knobs.filter((k) => knobKey(k.path) !== xPath && knobKey(k.path) !== yPath);
 
@@ -557,6 +587,26 @@ export default function App() {
                   <h3 className="text-sm font-bold text-slate-900">2D 策略相变图</h3>
                   <div className="inline-flex rounded-md border border-slate-300 overflow-hidden text-[11px]">
                     <button
+                      onClick={() => setMapLayer('strategy')}
+                      className={`px-2 py-0.5 font-medium ${mapLayer === 'strategy' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}`}
+                    >
+                      最优策略图
+                    </button>
+                    <button
+                      onClick={() => setMapLayer('winRate')}
+                      className={`px-2 py-0.5 font-medium ${mapLayer === 'winRate' ? 'bg-emerald-600 text-white' : 'bg-white text-slate-600'}`}
+                    >
+                      纯胜率热力图
+                    </button>
+                    <button
+                      onClick={() => setMapLayer('preemption')}
+                      className={`px-2 py-0.5 font-medium ${mapLayer === 'preemption' ? 'bg-rose-600 text-white' : 'bg-white text-slate-600'}`}
+                    >
+                      被截胡率热力图
+                    </button>
+                  </div>
+                  <div className="inline-flex rounded-md border border-slate-300 overflow-hidden text-[11px]">
+                    <button
                       onClick={() => setPhaseRankBy('winRate')}
                       className={`px-2 py-0.5 font-medium ${phaseRankBy === 'winRate' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'}`}
                     >
@@ -661,7 +711,9 @@ export default function App() {
             <div className="mb-4 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
               <div className="flex items-center justify-between mb-2.5 flex-wrap gap-2">
                 <span className="text-xs font-bold text-slate-900">
-                  当前参数下：策略胜率排行与翻车归因（严格受限信息权限）
+                  {selectedGridCell
+                    ? `已选格点 (X=${selectedGridCell.x}, Y=${selectedGridCell.y})：策略胜率排行与翻车归因`
+                    : '当前默认参数：策略胜率排行与翻车归因（点击下方任意格点 0ms 切换）'}
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -692,7 +744,7 @@ export default function App() {
                 </div>
               )}
               <div className="space-y-2">
-                {Object.values(currentPointBenchmark.metrics)
+                {Object.values((selectedGridCell ?? currentPointBenchmark).metrics)
                   .sort((a, b) => b.winRate - a.winRate)
                   .map((m) => {
                     const entry = sweepResult.policyPool.find((p) => p.id === m.policyId);
@@ -753,32 +805,42 @@ export default function App() {
                           {yVal}
                         </td>
                         {sweepResult.grid[yIdx].map((cell, xIdx) => {
-                          const bg = POLICY_COLORS[cell.dominantShortCode] ?? '#94a3b8';
+                          const bestWin = getCellBestWinRate(cell);
+                          const preempt = getCellPreemptionRate(cell);
+                          let bg = POLICY_COLORS[cell.dominantShortCode] ?? '#94a3b8';
+                          let textColor = cell.isCriticalBand ? '#475569' : '#ffffff';
+                          let cellLabel = `${cell.dominantShortCode} (${(bestWin * 100).toFixed(0)}%)`;
+
+                          if (mapLayer === 'winRate') {
+                            const alpha = Math.min(1, Math.max(0.12, bestWin / 0.65));
+                            bg = `rgba(5, 150, 105, ${alpha.toFixed(2)})`;
+                            textColor = alpha > 0.45 ? '#ffffff' : '#064e3b';
+                            cellLabel = `${(bestWin * 100).toFixed(1)}%`;
+                          } else if (mapLayer === 'preemption') {
+                            const alpha = Math.min(1, Math.max(0.1, preempt / 0.55));
+                            bg = `rgba(225, 29, 72, ${alpha.toFixed(2)})`;
+                            textColor = alpha > 0.45 ? '#ffffff' : '#881337';
+                            cellLabel = `${(preempt * 100).toFixed(1)}%`;
+                          }
+
                           const isHovered = hoveredCell?.yIdx === yIdx && hoveredCell?.xIdx === xIdx;
+                          const isSelected = selectedCell?.yIdx === yIdx && selectedCell?.xIdx === xIdx;
                           return (
                             <td
                               key={xIdx}
                               onMouseEnter={() => setHoveredCell({ yIdx, xIdx })}
                               onClick={() => {
                                 setSelectedCell({ yIdx, xIdx });
-                                setKnobValues((prev) => ({
-                                  ...prev,
-                                  [xPath]: cell.x,
-                                  ...(cell.y !== undefined ? { [yPath]: cell.y } : {}),
-                                }));
                                 setSolverResult(null);
                               }}
-                              style={{
-                                background: bg,
-                                color: cell.isCriticalBand ? '#475569' : '#ffffff',
-                              }}
+                              style={{ background: bg, color: textColor }}
                               className={`py-2.5 px-1 font-bold cursor-pointer transition-transform ${
-                                isHovered || (selectedCell?.yIdx === yIdx && selectedCell?.xIdx === xIdx)
+                                isHovered || isSelected
                                   ? 'ring-2 ring-slate-900 ring-inset scale-[1.03]'
                                   : 'border border-white/80'
                               }`}
                             >
-                              {cell.dominantShortCode}
+                              {cellLabel}
                             </td>
                           );
                         })}
