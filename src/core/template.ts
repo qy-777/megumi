@@ -31,11 +31,16 @@ export interface AssumptionNote {
 
 export interface ScenarioTemplate {
   id: string;
+  shortLabel: string;
   name: string;
+  /** Clear, grounded description of the real-world occasion/scenario */
+  sceneContext: string;
   /** Explicit scope statement telling the reader: "These conclusions hold ONLY within this scope" */
   applicableScope: string;
-  /** Explains the reality meaning of key numeric assumptions */
+  /** Explains the reality meaning of ALL exposed knobs and key fixed numeric assumptions */
   assumptions: AssumptionNote[];
+  /** Plain-language explanation of when this template's conclusions become invalid */
+  limitations: string[];
   meta: ScenarioMeta;
   /** Freedom explicitly granted by the template author to the end user */
   knobs: KnobSpec[];

@@ -53,12 +53,19 @@ function createCountScreenerPolicy(minPos: number, maxProbeRounds = 3): PolicyFn
 /** O1: Base clarity beta_base vs Commit cost C(commit) */
 export const O1_TEMPLATE: ScenarioTemplate = {
   id: 'O1_penetration_cost',
-  name: 'O1：基底相变与成本-穿透轴',
-  applicableScope: '单边被动对手（定理2推论）、out/in 核关闭、仅环境底噪生效的公开市场筛选场景。',
+  shortLabel: 'O1 成本与穿透',
+  name: 'O1：公开市场筛选——低成本试探 vs 高成本直接穿透',
+  sceneContext: '【现实场合】陌生客户开发、公开市场寻源或半陌生人社交。你不知道对方是否真有合作价值，需要在“先花小钱试探（P）”、“直接重金背书击穿噪声（D）”和“直接放弃（W）”之间做选择。',
+  applicableScope: '单边被动对手、仅环境背景噪声生效（双方无个人表达障碍或固有偏见）、单次成功收益锚定为 100 的筛选场景。',
   assumptions: [
-    { parameter: 'U_win = 100', valueSummary: '成功合作基准收益', realityMeaning: '所有成本均按成功收益的百分比无量纲化' },
-    { parameter: 'P_0 = 0.45', valueSummary: '对手高价值先验', realityMeaning: '半陌生人/公开市场中不到一半对象具备真实合作价值' },
-    { parameter: 'penetration(commit) = 6', valueSummary: '高成本动作穿透力', realityMeaning: '实质重注可将信道逆温度提升 +6' },
+    { parameter: '环境底噪清晰度 β_base（可调）', valueSummary: '0.0（完全混沌）→ 4.0（高度清晰）', realityMeaning: '衡量沟通环境的信噪比；β=0 时低成本试探完全沦为随机噪声，β=4 时信号几乎无损传达。' },
+    { parameter: '重注穿透成本 C(commit)（可调）', valueSummary: '10 → 66（占成功收益 10%~66%）', realityMeaning: '直接发起实质承诺/重注所需付出的资源代价（如差旅、样机、声誉押注）。' },
+    { parameter: '对手高价值先验 P₀（可调）', valueSummary: '0.10 → 0.90（默认 0.45）', realityMeaning: '当前接触池中，真正具备合作价值的优质对象所占的客观比例。' },
+    { parameter: '固定基准设定', valueSummary: 'U_win=100, probe成本=6, 穿透力=6, T=4轮', realityMeaning: '所有成本均按成功收益的百分比折算，最多允许 4 轮交互。' },
+  ],
+  limitations: [
+    '本模板假设一次只对接一个对象；如果你同时在多个候选人之间分配有限预算，请切换至 O6 模板。',
+    '本模板假设双方没有个人表达跑偏或固有偏见；若存在“自己说不清”或“对方有防备”，请看 O3 / O4 模板。',
   ],
   meta: {
     id: 'O1_penetration_cost',
@@ -117,11 +124,18 @@ export const O1_TEMPLATE: ScenarioTemplate = {
 /** O2: Asymmetric potential h_base[2] vs prior P_0 */
 export const O2_TEMPLATE: ScenarioTemplate = {
   id: 'O2_asymmetric_potential',
-  name: 'O2：势场非对称偏置（假阳性客套 vs 假阴性冷淡）',
-  applicableScope: '固定基础清晰度 β_base=1.5，考察环境势场 h[2]（客套引力 vs 冷淡斥力）对严格/宽松筛选阈值的非对称驱动。',
+  shortLabel: 'O2 客套与冷淡',
+  name: 'O2：失真方向偏置——假阳性客套 vs 假阴性冷淡',
+  sceneContext: '【现实场合】商务应酬/高水分简历海选（环境爱客套，容易把敷衍误读成积极）vs 发掘内向低调的潜力骨干（环境偏冷淡，容易把积极误读成敷衍）。对比严格 2 次确认（S）、宽松 1 次确认（L）与直接重注（D）。',
+  applicableScope: '固定环境清晰度 β_base=1.5，专门观察“误读偏向哪个方向”对筛选门槛的驱动作用。',
   assumptions: [
-    { parameter: 'h[2] > 0 / < 0', valueSummary: '积极信号势场', realityMeaning: '正值代表客套引力（假阳性），负值代表冷淡斥力（假阴性）' },
-    { parameter: '误投惩罚 = -30', valueSummary: '对 s=0 错误 commit 额外扣 30', realityMeaning: '错误重注不仅损失动作成本，还产生额外沉没/机会损失' },
+    { parameter: '积极信号势场 h[2]（可调）', valueSummary: '-4（极度冷淡）→ 0（无偏）→ +4（极度客套）', realityMeaning: '正值代表客套引力（假阳性，坏对象也显得很热情）；负值代表冷淡斥力（假阴性，好对象也显得很平淡）。' },
+    { parameter: '对手高价值先验 P₀（可调）', valueSummary: '0.15 → 0.90（默认 0.45）', realityMeaning: '接触池中真正靠谱对象的比例。' },
+    { parameter: '固定基准设定', valueSummary: 'U_win=100, 误投惩罚=-30, commit成本=35', realityMeaning: '对不靠谱对象错误重注不仅亏掉 35 成本，还会额外产生 30 的机会/声誉损失。' },
+  ],
+  limitations: [
+    '当假阳性客套极强（h[2] ≥ +3）时，单纯“多看一轮”的严格策略 S 依然会被连续客套骗过，反而多交一轮试探费；此时必须靠外部硬门槛或直接撤退。',
+    '本模板假设策略的确认次数在整局内固定，不包含根据前几轮反馈动态提高门槛的自适应策略。',
   ],
   meta: {
     id: 'O2_asymmetric_potential',
@@ -183,11 +197,18 @@ export const O2_TEMPLATE: ScenarioTemplate = {
 /** O3: Per-layer penetration mismatch (public_push base vs private_proof in) */
 export const O3_TEMPLATE: ScenarioTemplate = {
   id: 'O3_layer_penetration',
-  name: 'O3：分渠道穿透错配（公开高调 vs 私下破冰）',
-  applicableScope: '环境底噪核与接收方认知偏见核同时启用，考察定向分渠道穿透动作在不同瓶颈下的占优翻转。',
+  shortLabel: 'O3 公开vs私下',
+  name: 'O3：分渠道穿透——公开高调背书 vs 私下精准破冰',
+  sceneContext: '【现实场合】项目公关、求职背书或关键说服。你手头有两种同等花费（15）的手段：“公开高调承诺（B）”能压过嘈杂市场环境但撼动不了对方内心防备；“私下精准交付（I）”能融化对方个人偏见但在嘈杂公共场合容易被淹没。',
+  applicableScope: '环境底噪核与对手个人防备核同时生效，且两种手段成本相同的二选一破冰场景。',
   assumptions: [
-    { parameter: 'public_push', valueSummary: 'pen={base:10, in:0}', realityMeaning: '公开高调承诺可击穿嘈杂环境，但撼动不了对方内心偏见' },
-    { parameter: 'private_proof', valueSummary: 'pen={base:0, in:10}', realityMeaning: '私下精准交付可穿透个人防备，但扛不住公共环境底噪' },
+    { parameter: '环境底噪清晰度 β_base（可调）', valueSummary: '0.0（极其嘈杂）→ 4.0（清晰透明）', realityMeaning: '公共沟通渠道的清晰度；越低代表信息越容易在传递途中被环境杂音淹没。' },
+    { parameter: '对手认知清晰度 β_in（可调）', valueSummary: '0.0（极度防备偏见）→ 4.0（客观开放）', realityMeaning: '对方接收端是否容易产生偏见过滤；越低代表对方越容易把你的示好曲解为敷衍。' },
+    { parameter: '固定基准设定', valueSummary: 'B穿透={base:10, in:0}, I穿透={base:0, in:10}, 成本均为15', realityMeaning: '两种手段分别专攻“环境噪声”与“个人偏见”，对手先验 P₀=0.75。' },
+  ],
+  limitations: [
+    '本模板假设两种手段互斥且成本相同；如果现实中你可以花双倍预算同时做公开背书和私下破冰，双低死区（左下角）可以被打破。',
+    '本模板假设你自身表达无障碍（outKernel 关闭）；若你自己容易说错话，请切换至 O4 模板。',
   ],
   meta: {
     id: 'O3_layer_penetration',
@@ -248,10 +269,18 @@ export const O3_TEMPLATE: ScenarioTemplate = {
 /** O4: Sender output distortion M_out vs Receiver input bias M_in */
 export const O4_TEMPLATE: ScenarioTemplate = {
   id: 'O4_out_vs_in_asymmetry',
-  name: 'O4：发送方表达障碍 M_out vs 接收方固有偏见 M_in',
-  applicableScope: '无环境底噪干扰，严格隔离自身输出失真与对手接收偏见的对称博弈。',
+  shortLabel: 'O4 表达vs偏见',
+  name: 'O4：瓶颈诊断——修正自身表达（M_out）vs 破除对方偏见（M_in）',
+  sceneContext: '【现实场合】跨部门汇报、关键谈判或亲密关系沟通受阻。你需要判断：应该花精力把自己的方案写得更结构化清晰（O，修正自身表达），还是花精力去共情迎合对方（I，破除对方偏见）？',
+  applicableScope: '无外部环境杂音，纯粹对比“发送端表达跑偏”与“接收端理解偏见”的级联效应。',
   assumptions: [
-    { parameter: 'h_out = h_in = [0,2.5,0,-2.5]', valueSummary: '双端对称失真势场', realityMeaning: '用于检验主对角线对称性与反直觉归因翻转' },
+    { parameter: '自身表达清晰度 β_out（可调）', valueSummary: '0.0（表达严重跑偏）→ 4.0（表达精准）', realityMeaning: '你自己把内心意图准确传达出来的能力；过低时信号在发出瞬间就会先坍缩成敷衍。' },
+    { parameter: '对手接收清晰度 β_in（可调）', valueSummary: '0.0（偏见极强）→ 4.0（客观理解）', realityMeaning: '对方准确理解你所发信号的能力。' },
+    { parameter: '固定基准设定', valueSummary: '两种修正动作成本均为 18，P₀=0.70', realityMeaning: '由于级联信道前级坍缩不可逆，自身表达不清的破坏力往往大于对方偏见。' },
+  ],
+  limitations: [
+    '本模板假设“规范自身表达”和“共情破除对方偏见”花费的精力成本完全相同（均为 18）；若现实中某一项成本远高于另一项，最优领地边界会发生整体偏移。',
+    '本模板仅考察单次破冰送达，未纳入长期多轮互动中逐步建立信任的过程。',
   ],
   meta: {
     id: 'O4_out_vs_in_asymmetry',
@@ -313,10 +342,18 @@ export const O4_TEMPLATE: ScenarioTemplate = {
 /** O5: Cognitive illusion — assumedKernel.beta vs true baseKernel.beta */
 export const O5_TEMPLATE: ScenarioTemplate = {
   id: 'O5_cognitive_illusion',
-  name: 'O5：主观假设核失配（认知错觉与过度自信灾难）',
-  applicableScope: '真实环境存在客套偏置 h=[0,0,1.5,0]，决策者仅能依据自身 assumedKernel 更新贝叶斯信念。',
+  shortLabel: 'O5 认知错觉',
+  name: 'O5：认知错觉——盲目自信（高估清晰度）vs 真实嘈杂环境',
+  sceneContext: '【现实场合】充满客套话的职场画饼或相亲初期。真实环境存在客套水分，但决策者盲目相信“对方夸我一句就是稳了”（高估信道清晰度），对比朴素贝叶斯（N）、保守 2 次确认（R）与直接撤退（W）。',
+  applicableScope: '真实环境存在未知的客套偏置 h=[0,0,1.5,0]，决策者只能用自己的主观假设核做判断。',
   assumptions: [
-    { parameter: 'P_0 = 0.30, 误投惩罚 = -50', valueSummary: '低先验高误投代价', realityMeaning: '过度自信在单次假阳性下会瞬间过拟合至 >0.75 并提前爆仓' },
+    { parameter: '真实环境清晰度 β_true（可调）', valueSummary: '0.2（极度嘈杂）→ 3.6（真实清晰）', realityMeaning: '外部世界客观的信号清晰度，决策者在执行期无法直接看到。' },
+    { parameter: '主观假设清晰度 β_assumed（可调）', valueSummary: '0.5（极度怀疑）→ 6.0（盲目自信）', realityMeaning: '决策者内心认为环境有多清晰；越高越容易因为一次偶然客套就冲动重注。' },
+    { parameter: '固定基准设定', valueSummary: 'P₀=0.30, 误投惩罚=-50, commit成本=30', realityMeaning: '低先验高代价场景，放大认知错觉导致的误判损失。' },
+  ],
+  limitations: [
+    '本模板假设决策者在单局内不会修正自己的主观假设核；如果现实中你能通过跨项目复盘逐步校准认知，长期表现会优于单局仿真。',
+    '当真实环境存在未知单边客套偏置时，单纯降低主观清晰度仍可能被持续客套耗干试探费，需配合硬成本测试。',
   ],
   meta: {
     id: 'O5_cognitive_illusion',
@@ -390,10 +427,18 @@ export const O5_TEMPLATE: ScenarioTemplate = {
 /** O6: Multi-agent N=4 star topology budget competition */
 export const O6_TEMPLATE: ScenarioTemplate = {
   id: 'O6_multi_agent_budget',
-  name: 'O6：多主体星型拓扑（N=4）有限预算验证税',
-  applicableScope: '1 中心 + 3 外围独立候选人（定理 3），外围互不交互，仅通过中心主体共享总预算 B₀ 竞争。',
+  shortLabel: 'O6 多线预算',
+  name: 'O6：多对象并行海选（N=4）——单点聚焦 vs 广撒网轮询',
+  sceneContext: '【现实场合】招聘筛选、投资看项目或多对象并行接触。你同时面对 3 个候选人，精力总预算有限，需要在“锁定一个查明再换下一个（F）”与“先把 3 个都试探一遍再挑（S）”之间权衡。',
+  applicableScope: '1 对 3 星型拓扑（候选人之间互不串通），所有候选人共享你同一份总预算 B₀。',
   assumptions: [
-    { parameter: 'N = 4, P_0 = 0.40', valueSummary: '3 个独立外围候选人', realityMeaning: '广撒网轮询首轮即消耗 3×C(probe)，紧预算下无力收官' },
+    { parameter: '中心总预算 B₀（可调）', valueSummary: '20 → 140（默认 60）', realityMeaning: '你在本周期内能投入的全部时间/资金上限；低于 30 时连一次签约都负担不起。' },
+    { parameter: '单次试探验证成本 C(probe)（可调）', valueSummary: '4 → 24（默认 10）', realityMeaning: '每试探一个候选人需要支付的“验证税”；越高则广撒网越容易提前耗干预算。' },
+    { parameter: '固定基准设定', valueSummary: '3 个独立候选人（P₀=0.40），签约成本=30，每成 1 单得 +100', realityMeaning: '允许在预算充足时同时签下多名优质候选人。' },
+  ],
+  limitations: [
+    '本模板假设 3 个候选人之间互不知情、没有横向口碑传染；如果现实中你同时接触多人会引发声誉惩罚或排他冲突，广撒网的真实代价会更高。',
+    '本模板假设 3 个候选人的先验质量相同（均为 0.40），未区分“明星高噪组”与“务实低噪组”的异质性对比。',
   ],
   meta: {
     id: 'O6_multi_agent_budget',
@@ -514,10 +559,18 @@ export const O6_TEMPLATE: ScenarioTemplate = {
 /** O7: Horizon T vs Prior P_0 with cliff ruin penalty (-300) and active misaligned peer */
 export const O7_TEMPLATE: ScenarioTemplate = {
   id: 'O7_utility_horizon_misalignment',
-  name: 'O7：长周期容错、断崖风险厌恶与双边目标错位',
-  applicableScope: '断崖破产惩罚（-300）与活跃对手共存，检验定理 1（T=1 静态退化）向长周期序贯筛选的相变。',
+  shortLabel: 'O7 周期与断崖',
+  name: 'O7：高风险断崖合作——时间窗口长度 T vs 误判破产风险',
+  sceneContext: '【现实场合】关键合伙人选择、大额核心投资或高沉没成本承诺。选错坏对象会触发断崖式重创（-300），而好对象如果连续两轮被你冷落也会主动离场。观察时间窗口 T 如何改变最优策略。',
+  applicableScope: '存在剧烈非对称破产惩罚（-300）且好对象具备耐心上限的动态合作场景。',
   assumptions: [
-    { parameter: 'ruinPenalty = -300', valueSummary: '误投断崖惩罚', realityMeaning: 'T=1 时必须 P_0 > 0.8125 才值得直接重注，中先验区必须靠多轮时间窗口消除风险' },
+    { parameter: '规划时间步长 T（可调）', valueSummary: '1 轮（一锤子买卖）→ 8 轮（长周期考察）', realityMeaning: '允许双方互动的最大轮次；T=1 时无法试探，T 过长时无止损的固定计数策略会撞上假阳性膨胀。' },
+    { parameter: '对手高价值先验 P₀（可调）', valueSummary: '0.15 → 0.90（默认 0.45）', realityMeaning: '对手是真正靠谱合伙人的先验概率。' },
+    { parameter: '固定基准设定', valueSummary: '成功 +100，误投断崖 -300，β_base=1.8', realityMeaning: 'T=1 时只有 P₀ > 0.8125 直接重注才划算；中先验区必须靠多轮考察换取安全边际。' },
+  ],
+  limitations: [
+    '在长周期（T ≥ 6）下，本模板中的谨慎策略 C 仅做“累计 2 次积极即重注”而未设负向止损，会因多次抽样累计撞出假阳性而失灵；现实长周期合作必须引入负向止损机制。',
+    '本模板假设对手的真实品质在考察期内恒定不变，未考虑超长周期中对方中途变质或背叛的情形。',
   ],
   meta: {
     id: 'O7_utility_horizon_misalignment',

@@ -16,7 +16,7 @@ const POLICY_COLORS: Record<string, string> = {
   R: '#0d9488', // Teal (Robust)
   F: '#2563eb', // Blue (Focus)
   C: '#16a34a', // Green (Cautious)
-  '.': '#cbd5e1', // Light slate (Critical Band)
+  '.': '#e2e8f0', // Light slate (Critical Band)
 };
 
 function buildAxisValues(min: number, max: number, step: number, preset?: number[]): number[] {
@@ -89,72 +89,110 @@ export default function App() {
       ? sweepResult.grid[hoveredCell.yIdx][hoveredCell.xIdx]
       : null;
 
+  const nonAxisKnobs = template.knobs.filter((k) => k.path !== xPath && k.path !== yPath);
+
   return (
-    <div style={{ fontFamily: 'system-ui, -apple-system, sans-serif', background: '#f8fafc', minHeight: '100vh', color: '#0f172a', padding: '20px 24px' }}>
-      <header style={{ maxWidth: 1280, margin: '0 auto 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>含噪序贯筛选与多主体博弈实验室（统一底座）</h1>
-          <div style={{ fontSize: 13, color: '#475569', marginTop: 4 }}>
-            能量场 Softmax 三段核 · 分渠道穿透 · 信息集白名单 · 标准误临界带（SE）
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      {/* Top Navigation */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-10">
+        <div className="max-w-7xl mx-auto px-6 py-3.5 flex flex-col gap-3">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <h1 className="text-lg font-bold tracking-tight text-slate-900">
+                含噪序贯筛选与多主体博弈实验室
+              </h1>
+              <p className="text-xs text-slate-500">
+                统一底座（能量场 Softmax 三段核 · 分渠道穿透 · 信息集白名单 · SE 临界带）
+              </p>
+            </div>
+            <span className="text-xs text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
+              计算耗时 {sweepResult.elapsedMs.toFixed(0)} ms
+            </span>
           </div>
-        </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {ORTHOGONAL_TEMPLATES.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => handleTemplateChange(t.id)}
-              style={{
-                padding: '6px 12px',
-                borderRadius: 6,
-                border: '1px solid #cbd5e1',
-                background: t.id === selectedId ? '#0f172a' : '#ffffff',
-                color: t.id === selectedId ? '#ffffff' : '#334155',
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              {t.id.split('_')[0]}
-            </button>
-          ))}
+
+          {/* Template Tabs */}
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+            {ORTHOGONAL_TEMPLATES.map((t) => {
+              const active = t.id === selectedId;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => handleTemplateChange(t.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                    active
+                      ? 'bg-slate-900 text-white shadow-sm'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                  }`}
+                >
+                  {t.shortLabel}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </header>
 
-      <main style={{ maxWidth: 1280, margin: '0 auto', display: 'grid', gridTemplateColumns: '320px 1fr', gap: 20, alignItems: 'start' }}>
-        {/* Left Panel: Only the freedom exposed by the active template */}
-        <aside style={{ background: '#ffffff', borderRadius: 10, padding: 16, border: '1px solid #e2e8f0' }}>
-          <h2 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 700 }}>模板开放旋钮与扫描轴</h2>
-
-          <div style={{ marginBottom: 14 }}>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 4 }}>X 轴扫描变量</label>
-            <select value={xPath} onChange={(e) => setXPath(e.target.value)} style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13 }}>
-              {template.knobs.map((k) => (
-                <option key={k.path} value={k.path}>{k.label}</option>
-              ))}
-            </select>
+      <main className="max-w-7xl mx-auto px-6 py-5 space-y-5">
+        {/* Priority 1: Scene Hero Banner (What occasion is this?) */}
+        <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+          <div className="flex items-start justify-between gap-4 flex-wrap">
+            <div className="space-y-1.5 max-w-4xl">
+              <h2 className="text-base font-bold text-slate-900">{template.name}</h2>
+              <p className="text-sm text-slate-700 leading-relaxed">{template.sceneContext}</p>
+            </div>
           </div>
-
-          <div style={{ marginBottom: 16 }}>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 4 }}>Y 轴扫描变量</label>
-            <select value={yPath} onChange={(e) => setYPath(e.target.value)} style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13 }}>
-              {template.knobs.map((k) => (
-                <option key={k.path} value={k.path}>{k.label}</option>
-              ))}
-            </select>
+          <div className="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-600 flex items-center gap-2">
+            <span className="inline-block px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold shrink-0">
+              适用范围
+            </span>
+            <span>{template.applicableScope}</span>
           </div>
+        </section>
 
-          <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 12, marginBottom: 16 }}>
-            <div style={{ fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 8 }}>非扫描旋钮（实时覆写）</div>
-            {template.knobs.filter((k) => k.path !== xPath && k.path !== yPath).length === 0 ? (
-              <div style={{ fontSize: 12, color: '#94a3b8' }}>当前模板的全部旋钮均已绑定至 X/Y 扫描轴。</div>
-            ) : (
-              template.knobs
-                .filter((k) => k.path !== xPath && k.path !== yPath)
-                .map((k) => (
-                  <div key={k.path} style={{ marginBottom: 12 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
-                      <span>{k.label}</span>
-                      <strong>{knobValues[k.path] ?? k.defaultValue}</strong>
+        {/* Priority 2: Core Workspace (Left Controls + Right 2D Phase Diagram) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left Panel: Exposed Knobs Only */}
+          <aside className="lg:col-span-3 bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-4">
+            <h3 className="text-sm font-bold text-slate-800">扫描轴与参数旋钮</h3>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">X 轴变量</label>
+                <select
+                  value={xPath}
+                  onChange={(e) => setXPath(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                >
+                  {template.knobs.map((k) => (
+                    <option key={k.path} value={k.path}>{k.label}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-500 mb-1">Y 轴变量</label>
+                <select
+                  value={yPath}
+                  onChange={(e) => setYPath(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                >
+                  {template.knobs.map((k) => (
+                    <option key={k.path} value={k.path}>{k.label}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {nonAxisKnobs.length > 0 && (
+              <div className="pt-3 border-t border-slate-100 space-y-3">
+                <div className="text-xs font-medium text-slate-500">其余可调旋钮</div>
+                {nonAxisKnobs.map((k) => (
+                  <div key={k.path}>
+                    <div className="flex justify-between text-xs mb-1">
+                      <span className="text-slate-700">{k.label}</span>
+                      <span className="font-mono font-semibold text-slate-900">
+                        {knobValues[k.path] ?? k.defaultValue}
+                      </span>
                     </div>
                     <input
                       type="range"
@@ -162,80 +200,93 @@ export default function App() {
                       max={k.max}
                       step={k.step}
                       value={knobValues[k.path] ?? k.defaultValue}
-                      onChange={(e) => setKnobValues((prev) => ({ ...prev, [k.path]: Number(e.target.value) }))}
-                      style={{ width: '100%' }}
+                      onChange={(e) =>
+                        setKnobValues((prev) => ({ ...prev, [k.path]: Number(e.target.value) }))
+                      }
+                      className="w-full accent-slate-900"
                     />
                   </div>
-                ))
-            )}
-          </div>
-
-          <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
-              <span>蒙特卡洛次数 / 格点</span>
-              <strong>{mcRuns}</strong>
-            </div>
-            <input type="range" min={50} max={400} step={50} value={mcRuns} onChange={(e) => setMcRuns(Number(e.target.value))} style={{ width: '100%', marginBottom: 10 }} />
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 4 }}>
-              <span>临界带 z 阈值 (SE)</span>
-              <strong>{zThreshold.toFixed(2)}</strong>
-            </div>
-            <input type="range" min={0} max={3} step={0.1} value={zThreshold} onChange={(e) => setZThreshold(Number(e.target.value))} style={{ width: '100%' }} />
-          </div>
-        </aside>
-
-        {/* Right Panel: Scope Card + 2D Phase Diagram + Hover Inspector */}
-        <section style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ background: '#ffffff', borderRadius: 10, padding: 16, border: '1px solid #e2e8f0' }}>
-            <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>{template.name}</div>
-            <div style={{ fontSize: 13, color: '#334155', marginBottom: 10 }}>
-              <strong>适用范围（结论边界）：</strong>{template.applicableScope}
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 12, background: '#f8fafc', padding: 10, borderRadius: 8 }}>
-              <div>
-                <strong>数值假设说明：</strong>
-                <ul style={{ margin: '4px 0 0', paddingLeft: 16, color: '#475569' }}>
-                  {template.assumptions.map((a, idx) => (
-                    <li key={idx}><code>{a.parameter}</code>（{a.valueSummary}）：{a.realityMeaning}</li>
-                  ))}
-                </ul>
+                ))}
               </div>
-              <div>
-                <strong>反驳直觉与盲区：</strong>
-                <div style={{ color: '#475569', marginTop: 4 }}>
-                  <div>• 常见误归因：{template.meta.refutedAttribution.wrongAttribution}</div>
-                  <div>• 盲区提示：{template.meta.blindSpots.join('；')}</div>
+            )}
+
+            {/* Collapsible Technical Simulation Settings */}
+            <details className="pt-3 border-t border-slate-100 group">
+              <summary className="text-xs font-medium text-slate-500 cursor-pointer select-none hover:text-slate-800">
+                仿真精度设置（展开/收起）
+              </summary>
+              <div className="mt-3 space-y-3">
+                <div>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-slate-600">蒙特卡洛次数 / 格点</span>
+                    <span className="font-mono font-semibold">{mcRuns}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={50}
+                    max={400}
+                    step={50}
+                    value={mcRuns}
+                    onChange={(e) => setMcRuns(Number(e.target.value))}
+                    className="w-full accent-slate-900"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-slate-600">临界带 z 阈值 (SE)</span>
+                    <span className="font-mono font-semibold">{zThreshold.toFixed(2)}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={3}
+                    step={0.1}
+                    value={zThreshold}
+                    onChange={(e) => setZThreshold(Number(e.target.value))}
+                    className="w-full accent-slate-900"
+                  />
                 </div>
               </div>
-            </div>
-          </div>
+            </details>
+          </aside>
 
-          <div style={{ background: '#ffffff', borderRadius: 10, padding: 16, border: '1px solid #e2e8f0' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ fontSize: 15, fontWeight: 700 }}>2D 策略相变图（耗时 {sweepResult.elapsedMs.toFixed(0)} ms）</div>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12 }}>
+          {/* Right Panel: 2D Phase Transition Heatmap */}
+          <section className="lg:col-span-9 bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+            <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">2D 策略相变图</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  X：{sweepResult.xAxis.label} ｜ Y：{sweepResult.yAxis.label}（鼠标悬停查看各策略得分与标准误）
+                </p>
+              </div>
+              <div className="flex items-center gap-3 flex-wrap text-xs">
                 {sweepResult.policyPool.map((p) => (
-                  <span key={p.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <span style={{ width: 12, height: 12, borderRadius: 3, background: POLICY_COLORS[p.shortCode] ?? '#334155', display: 'inline-block' }} />
+                  <span key={p.id} className="inline-flex items-center gap-1.5 text-slate-700">
+                    <span
+                      className="w-3 h-3 rounded-sm inline-block"
+                      style={{ background: POLICY_COLORS[p.shortCode] ?? '#334155' }}
+                    />
                     {p.name}
                   </span>
                 ))}
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ width: 12, height: 12, borderRadius: 3, background: POLICY_COLORS['.'], display: 'inline-block' }} />
-                  临界带 (.)
+                <span className="inline-flex items-center gap-1.5 text-slate-600">
+                  <span
+                    className="w-3 h-3 rounded-sm inline-block border border-slate-300"
+                    style={{ background: POLICY_COLORS['.'] }}
+                  />
+                  临界过渡带 (.)
                 </span>
               </div>
             </div>
 
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ borderCollapse: 'collapse', width: '100%', textAlign: 'center', fontSize: 12 }}>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-center text-xs">
                 <tbody>
                   {[...sweepResult.yAxis.values].reverse().map((yVal, revIdx) => {
                     const yIdx = sweepResult.yAxis.values.length - 1 - revIdx;
                     return (
                       <tr key={yIdx}>
-                        <td style={{ padding: '6px 8px', fontWeight: 600, color: '#475569', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <td className="pr-3 py-1.5 font-mono font-semibold text-slate-500 text-right whitespace-nowrap w-14">
                           {yVal}
                         </td>
                         {sweepResult.grid[yIdx].map((cell, xIdx) => {
@@ -246,13 +297,14 @@ export default function App() {
                               key={xIdx}
                               onMouseEnter={() => setHoveredCell({ yIdx, xIdx })}
                               style={{
-                                padding: '10px 6px',
                                 background: bg,
-                                color: cell.isCriticalBand ? '#334155' : '#ffffff',
-                                fontWeight: 700,
-                                border: isHovered ? '2px solid #0f172a' : '1px solid #ffffff',
-                                cursor: 'pointer',
+                                color: cell.isCriticalBand ? '#475569' : '#ffffff',
                               }}
+                              className={`py-2.5 px-1 font-bold cursor-pointer transition-transform ${
+                                isHovered
+                                  ? 'ring-2 ring-slate-900 ring-inset scale-[1.03]'
+                                  : 'border border-white/80'
+                              }`}
                             >
                               {cell.dominantShortCode}
                             </td>
@@ -262,9 +314,9 @@ export default function App() {
                     );
                   })}
                   <tr>
-                    <td style={{ padding: '6px 8px', fontSize: 11, color: '#64748b', textAlign: 'right' }}>Y \ X</td>
+                    <td className="pr-3 pt-2 text-[11px] text-slate-400 text-right">Y \ X</td>
                     {sweepResult.xAxis.values.map((xVal, xIdx) => (
-                      <td key={xIdx} style={{ padding: '6px 4px', fontWeight: 600, color: '#475569' }}>
+                      <td key={xIdx} className="pt-2 font-mono font-semibold text-slate-500">
                         {xVal}
                       </td>
                     ))}
@@ -273,23 +325,87 @@ export default function App() {
               </table>
             </div>
 
-            {activeCell && (
-              <div style={{ marginTop: 14, padding: 12, background: '#f8fafc', borderRadius: 8, fontSize: 12 }}>
-                <div style={{ fontWeight: 700, marginBottom: 6 }}>
-                  格点详情：X = {activeCell.x}，Y = {activeCell.y}（判定：{activeCell.isCriticalBand ? '统计临界带 (.)' : activeCell.dominantPolicyId}）
+            {/* Live Hover Inspector */}
+            <div className="mt-4 pt-3 border-t border-slate-100 min-h-[56px]">
+              {activeCell ? (
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold text-slate-700">
+                    当前格点：X = {activeCell.x}，Y = {activeCell.y} ｜ 占优判定：
+                    <span className="ml-1 text-slate-900">
+                      {activeCell.isCriticalBand
+                        ? '统计不可区分临界带 (.)'
+                        : activeCell.dominantPolicyId}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {Object.values(activeCell.metrics).map((m) => (
+                      <div
+                        key={m.policyId}
+                        className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700"
+                      >
+                        <strong className="text-slate-900">[{m.shortCode}]</strong> 均值{' '}
+                        <span className="font-mono font-semibold">{m.meanScore.toFixed(1)}</span> ±{' '}
+                        <span className="font-mono text-slate-500">{m.seScore.toFixed(1)}</span> ｜ 胜率{' '}
+                        {(m.winRate * 100).toFixed(0)}% ｜ 翻车 {(m.ruinRate * 100).toFixed(0)}%
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-                  {Object.values(activeCell.metrics).map((m) => (
-                    <div key={m.policyId} style={{ background: '#ffffff', padding: '6px 10px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
-                      <strong>[{m.shortCode}] {m.policyId}</strong>：
-                      均值 {m.meanScore.toFixed(2)} ± {m.seScore.toFixed(2)} ｜ 胜率 {(m.winRate * 100).toFixed(1)}% ｜ 翻车率 {(m.ruinRate * 100).toFixed(1)}%
-                    </div>
-                  ))}
+              ) : (
+                <div className="text-xs text-slate-400 pt-2">
+                  将鼠标移至上方任意格点，查看各策略的期望净值、标准误（SE）、胜率与翻车率。
                 </div>
+              )}
+            </div>
+          </section>
+        </div>
+
+        {/* Priority 3: Collapsible Deep-Dive Panels (Assumptions & Limitations) */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <details className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+            <summary className="text-sm font-bold text-slate-800 cursor-pointer select-none">
+              全部可调参数与现实假设对照表（点击展开）
+            </summary>
+            <div className="mt-3 space-y-2.5 text-xs">
+              {template.assumptions.map((a, idx) => (
+                <div key={idx} className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="font-semibold text-slate-900">{a.parameter}</span>
+                    <span className="font-mono text-[11px] bg-white px-2 py-0.5 rounded border border-slate-200 text-slate-600">
+                      {a.valueSummary}
+                    </span>
+                  </div>
+                  <p className="text-slate-600 leading-relaxed">{a.realityMeaning}</p>
+                </div>
+              ))}
+            </div>
+          </details>
+
+          <details className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+            <summary className="text-sm font-bold text-slate-800 cursor-pointer select-none">
+              常见误区与本模板不适用哪些情况（点击展开）
+            </summary>
+            <div className="mt-3 space-y-3 text-xs">
+              <div className="p-3 rounded-lg bg-amber-50/70 border border-amber-200/70">
+                <div className="font-semibold text-amber-900 mb-1">日常直觉常见错误归因</div>
+                <p className="text-amber-800 leading-relaxed">
+                  {template.meta.refutedAttribution.wrongAttribution}（陷阱动作：
+                  {template.meta.refutedAttribution.trapAction}）
+                </p>
               </div>
-            )}
-          </div>
-        </section>
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                <div className="font-semibold text-slate-900 mb-1.5">
+                  本模板不适用哪些情况（超出以下边界，上方相图结论将失效）
+                </div>
+                <ul className="list-disc pl-4 space-y-1.5 text-slate-600 leading-relaxed">
+                  {template.limitations.map((lim, idx) => (
+                    <li key={idx}>{lim}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </details>
+        </div>
       </main>
     </div>
   );
