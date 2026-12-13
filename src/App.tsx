@@ -78,6 +78,27 @@ function applyKnob(scenario: ReturnType<ScenarioTemplate['buildScenario']>, knob
 }
 
 const STORAGE_KEY = 'noisy_screening_custom_templates_v1';
+const CACHE_STORAGE_KEY = 'noisy_lab_compute_cache_v1';
+
+const SWEEP_MEM_CACHE = new Map<string, { grid: Sweep2DResult['grid']; elapsedMs: number }>();
+const SOLVER_MEM_CACHE = new Map<string, DualSolverResult>();
+
+function readLSJson<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(`${CACHE_STORAGE_KEY}:${key}`);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLSJson(key: string, val: unknown): void {
+  try {
+    localStorage.setItem(`${CACHE_STORAGE_KEY}:${key}`, JSON.stringify(val));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function loadSavedTemplates(): ScenarioTemplate[] {
   try {
@@ -122,7 +143,6 @@ export default function App() {
   const [utilExtraRuin, setUtilExtraRuin] = useState<number>(0);
   const [phaseRankBy, setPhaseRankBy] = useState<'score' | 'winRate'>('winRate');
   const [mapLayer, setMapLayer] = useState<'strategy' | 'winRate' | 'preemption'>('strategy');
-  const [solverResult, setSolverResult] = useState<DualSolverResult | null>(null);
   const [hoveredCell, setHoveredCell] = useState<{ yIdx: number; xIdx: number } | null>(null);
   const [selectedCell, setSelectedCell] = useState<{ yIdx: number; xIdx: number } | null>(null);
 
@@ -143,40 +163,8 @@ export default function App() {
     setKnobValues(init);
     setXPath(next.defaultAxes.xPath);
     setYPath(next.defaultAxes.yPath);
-    setSolverResult(null);
     setHoveredCell(null);
     setSelectedCell(null);
-  };
-
-  const handleRunConstrainedSolver = () => {
-    const scenario = template.buildScenario();
-    for (const k of template.knobs) {
-      const key = knobKey(k.path);
-      if (knobValues[key] !== undefined) applyKnob(scenario, k, knobValues[key]);
-    }
-    if (selectedCell && sweepResult.grid[selectedCell.yIdx]?.[selectedCell.xIdx]) {
-      const scCell = sweepResult.grid[selectedCell.yIdx][selectedCell.xIdx];
-      const xK = template.knobs.find((k) => knobKey(k.path) === xPath);
-      const yK = template.knobs.find((k) => knobKey(k.path) === yPath);
-      if (xK) applyKnob(scenario, xK, scCell.x);
-      if (yK && scCell.y !== undefined) applyKnob(scenario, yK, scCell.y);
-    }
-    if (utilWinWeight !== 1.0 || utilCostLambda !== 1.0 || utilExtraRuin !== 0) {
-      const fIdx = scenario.focalAgentIndex ?? 0;
-      const origObj = scenario.agents[fIdx].objective;
-      const origUtil = origObj.utilityFn;
-      const origRuin = origObj.ruinCondition;
-      scenario.agents[fIdx].objective = {
-        ...origObj,
-        utilityFn: (h, f) => {
-          const base = origUtil(h, f);
-          const gross = base + f.budgetSpent;
-          const ruined = origRuin ? origRuin(h, f) : false;
-          return utilWinWeight * gross - utilCostLambda * f.budgetSpent - (ruined ? utilExtraRuin : 0);
-        },
-      };
-    }
-    setSolverResult(runDualConstrainedSolver(scenario, phaseRankBy, 150, 4040));
   };
 
   const handleTemplateChange = (newId: string) => {
@@ -321,22 +309,44 @@ export default function App() {
       };
     }
 
-    return runSweep2D(
-      scenario,
-      {
-        path: xKnob.path,
-        label: xKnob.label,
-        values: buildAxisValues(xKnob.min, xKnob.max, xKnob.step, xKnob.sweepValues),
-        apply: xKnob.apply,
-      },
-      {
-        path: yKnob.path,
-        label: yKnob.label,
-        values: buildAxisValues(yKnob.min, yKnob.max, yKnob.step, yKnob.sweepValues),
-        apply: yKnob.apply,
-      },
-      { monteCarloRuns: mcRuns, baseSeed: 2026, zThreshold, criticalSymbol: '.', rankBy: phaseRankBy }
-    );
+    const xAxis = {
+      path: xKnob.path,
+      label: xKnob.label,
+      values: buildAxisValues(xKnob.min, xKnob.max, xKnob.step, xKnob.sweepValues),
+      apply: xKnob.apply,
+    };
+    const yAxis = {
+      path: yKnob.path,
+      label: yKnob.label,
+      values: buildAxisValues(yKnob.min, yKnob.max, yKnob.step, yKnob.sweepValues),
+      apply: yKnob.apply,
+    };
+
+    const nonAxisSig = template.knobs
+      .filter((k) => knobKey(k.path) !== xPath && knobKey(k.path) !== yPath)
+      .map((k) => `${knobKey(k.path)}=${knobValues[knobKey(k.path)] ?? k.defaultValue}`)
+      .join('&');
+    const cacheKey = `sweep:${template.id}|x=${xPath}|y=${yPath}|${nonAxisSig}|mc=${mcRuns}|z=${zThreshold}|r=${phaseRankBy}|u=${utilWinWeight},${utilCostLambda},${utilExtraRuin}`;
+    const memHit = SWEEP_MEM_CACHE.get(cacheKey);
+    if (memHit) {
+      return { xAxis, yAxis, grid: memHit.grid, policyPool: scenario.policyPool, criticalSymbol: '.', zThreshold, elapsedMs: 0 };
+    }
+    const lsHit = readLSJson<{ grid: Sweep2DResult['grid']; elapsedMs: number }>(cacheKey);
+    if (lsHit) {
+      SWEEP_MEM_CACHE.set(cacheKey, lsHit);
+      return { xAxis, yAxis, grid: lsHit.grid, policyPool: scenario.policyPool, criticalSymbol: '.', zThreshold, elapsedMs: 0 };
+    }
+
+    const res = runSweep2D(scenario, xAxis, yAxis, {
+      monteCarloRuns: mcRuns,
+      baseSeed: 2026,
+      zThreshold,
+      criticalSymbol: '.',
+      rankBy: phaseRankBy,
+    });
+    SWEEP_MEM_CACHE.set(cacheKey, { grid: res.grid, elapsedMs: res.elapsedMs });
+    writeLSJson(cacheKey, { grid: res.grid, elapsedMs: res.elapsedMs });
+    return res;
   }, [template, knobValues, xPath, yPath, mcRuns, zThreshold, utilWinWeight, utilCostLambda, utilExtraRuin, phaseRankBy]);
 
   const selectedGridCell =
@@ -345,6 +355,43 @@ export default function App() {
     sweepResult.grid[selectedCell.yIdx][selectedCell.xIdx]
       ? sweepResult.grid[selectedCell.yIdx][selectedCell.xIdx]
       : null;
+
+  const solverResult: DualSolverResult = useMemo(() => {
+    const scenario = template.buildScenario();
+    for (const k of template.knobs) {
+      const key = knobKey(k.path);
+      if (knobValues[key] !== undefined) applyKnob(scenario, k, knobValues[key]);
+    }
+    let ptX = knobValues[xPath];
+    let ptY = knobValues[yPath];
+    if (selectedGridCell) {
+      const xK = template.knobs.find((k) => knobKey(k.path) === xPath);
+      const yK = template.knobs.find((k) => knobKey(k.path) === yPath);
+      if (xK) applyKnob(scenario, xK, selectedGridCell.x);
+      if (yK && selectedGridCell.y !== undefined) applyKnob(scenario, yK, selectedGridCell.y);
+      ptX = selectedGridCell.x;
+      ptY = selectedGridCell.y ?? ptY;
+    }
+    const sig = template.knobs
+      .map((k) => {
+        const kk = knobKey(k.path);
+        const v = kk === xPath ? ptX : kk === yPath ? ptY : knobValues[kk] ?? k.defaultValue;
+        return `${kk}=${v}`;
+      })
+      .join('&');
+    const cacheKey = `solver:${template.id}|${sig}|r=${phaseRankBy}|u=${utilWinWeight},${utilCostLambda},${utilExtraRuin}`;
+    const memHit = SOLVER_MEM_CACHE.get(cacheKey);
+    if (memHit) return memHit;
+    const lsHit = readLSJson<DualSolverResult>(cacheKey);
+    if (lsHit) {
+      SOLVER_MEM_CACHE.set(cacheKey, lsHit);
+      return lsHit;
+    }
+    const res = runDualConstrainedSolver(scenario, phaseRankBy, 120, 4040);
+    SOLVER_MEM_CACHE.set(cacheKey, res);
+    writeLSJson(cacheKey, res);
+    return res;
+  }, [template, knobValues, xPath, yPath, selectedGridCell, phaseRankBy, utilWinWeight, utilCostLambda, utilExtraRuin]);
 
   const activeCell =
     hoveredCell &&
@@ -644,8 +691,12 @@ export default function App() {
               </div>
             </div>
 
-            {/* Live Utility-Function Weight Bar directly on the Phase Diagram Card */}
-            <div className="mb-4 p-3 rounded-lg bg-indigo-50/50 border border-indigo-100 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+            {/* Collapsed Utility-Function Weight Bar (hidden by default in pure winRate mode) */}
+            <details className="mb-3 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs">
+              <summary className="cursor-pointer font-semibold text-slate-600 select-none">
+                高级：自定义效用权重（已降维至纯胜率模式，默认折叠）
+              </summary>
+              <div className="mt-3 pt-2 border-t border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
               <div>
                 <div className="flex justify-between text-xs mb-1">
                   <span className="font-medium text-slate-700">成功收益权重 w_win (可归0)</span>
@@ -705,7 +756,8 @@ export default function App() {
                   className="w-full accent-indigo-600"
                 />
               </div>
-            </div>
+              </div>
+            </details>
 
             {/* Live Strategy Win-Rate & EV Leaderboard at Current Knob Settings */}
             <div className="mb-4 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
@@ -716,12 +768,9 @@ export default function App() {
                     : '当前默认参数：策略胜率排行与翻车归因（点击下方任意格点 0ms 切换）'}
                 </span>
                 <div className="flex items-center gap-2">
-                  <button
-                    onClick={handleRunConstrainedSolver}
-                    className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-indigo-600 text-white hover:bg-indigo-700"
-                  >
-                    求解人类最优 & 纯粹最优
-                  </button>
+                  <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+                    自动求解 + 本地离线缓存
+                  </span>
                   <span className="text-[11px] text-slate-500">({mcRuns} 次 MC)</span>
                 </div>
               </div>
@@ -831,7 +880,6 @@ export default function App() {
                               onMouseEnter={() => setHoveredCell({ yIdx, xIdx })}
                               onClick={() => {
                                 setSelectedCell({ yIdx, xIdx });
-                                setSolverResult(null);
                               }}
                               style={{ background: bg, color: textColor }}
                               className={`py-2.5 px-1 font-bold cursor-pointer transition-transform ${
