@@ -151,6 +151,7 @@ export function evaluateCell(
   const focalId = baseScenario.agents[focalIdx].id;
   const metrics: Record<string, PolicyMetrics> = {};
   const ranked: PolicyMetrics[] = [];
+  const trialScoresByPolicy: Record<string, number[]> = {};
 
   for (let pIdx = 0; pIdx < baseScenario.policyPool.length; pIdx++) {
     const entry = baseScenario.policyPool[pIdx];
@@ -163,12 +164,14 @@ export function evaluateCell(
     let sumWins = 0;
     let sumRuins = 0;
     let sumBudget = 0;
+    const trialScores = new Array<number>(monteCarloRuns);
     const sumAgentScores: Record<string, number> = {};
     for (const ag of scenarioForPolicy.agents) sumAgentScores[ag.id] = 0;
 
     for (let r = 0; r < monteCarloRuns; r++) {
       const ep = runEpisode(scenarioForPolicy, baseSeed + r * 9973);
       const res = ep.settlements[focalId];
+      trialScores[r] = res.score;
       sumScore += res.score;
       sumScoreSq += res.score * res.score;
       if (res.won) sumWins += 1;
@@ -178,6 +181,8 @@ export function evaluateCell(
         sumAgentScores[ag.id] += ep.settlements[ag.id].score;
       }
     }
+
+    trialScoresByPolicy[entry.id] = trialScores;
 
     const meanScore = sumScore / monteCarloRuns;
     const variance =
@@ -213,11 +218,21 @@ export function evaluateCell(
   const best = ranked[0];
   const second = ranked[1];
 
+  // Paired Difference Standard Error (CRN Paired SE):
+  // Since policies share the exact same Monte Carlo seed per trial r, compute SE(diff_r) directly!
   let isCriticalBand = false;
   if (best && second) {
-    const diff = best.meanScore - second.meanScore;
-    const seDiff = Math.sqrt(best.seScore * best.seScore + second.seScore * second.seScore);
-    if (diff < zThreshold * seDiff) {
+    const s1 = trialScoresByPolicy[best.policyId];
+    const s2 = trialScoresByPolicy[second.policyId];
+    const meanDiff = best.meanScore - second.meanScore;
+    let sumDiffSq = 0;
+    for (let r = 0; r < monteCarloRuns; r++) {
+      const d = s1[r] - s2[r] - meanDiff;
+      sumDiffSq += d * d;
+    }
+    const varDiff = monteCarloRuns > 1 ? sumDiffSq / (monteCarloRuns - 1) : 0;
+    const seDiff = Math.sqrt(varDiff / monteCarloRuns);
+    if (meanDiff < zThreshold * seDiff) {
       isCriticalBand = true;
     }
   }

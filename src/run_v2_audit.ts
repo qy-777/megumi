@@ -28,16 +28,20 @@ results['V2_5_background_equivalence'] = {
 };
 console.log(`[V2-5 BG Check] With 3 zero-budget background agents vs without: max |meanScore diff| = ${bgMaxDiff}`);
 
+function knobKey(path: string | string[]): string {
+  return Array.isArray(path) ? path.join('|') : path;
+}
+
 for (const tmpl of V2_TEMPLATES) {
-  const xKnob = tmpl.knobs.find((k) => k.path === tmpl.defaultAxes.xPath)!;
-  const yKnob = tmpl.knobs.find((k) => k.path === tmpl.defaultAxes.yPath)!;
+  const xKnob = tmpl.knobs.find((k) => knobKey(k.path) === tmpl.defaultAxes.xPath)!;
+  const yKnob = tmpl.knobs.find((k) => knobKey(k.path) === tmpl.defaultAxes.yPath)!;
   const scenario = tmpl.buildScenario();
 
   const sweep = runSweep2D(
     scenario,
-    { path: xKnob.path, label: xKnob.label, values: xKnob.sweepValues! },
-    { path: yKnob.path, label: yKnob.label, values: yKnob.sweepValues! },
-    { monteCarloRuns: 250, baseSeed: 2026, zThreshold: 1.96, criticalSymbol: '.' }
+    { path: xKnob.path, label: xKnob.label, values: xKnob.sweepValues!, apply: xKnob.apply },
+    { path: yKnob.path, label: yKnob.label, values: yKnob.sweepValues!, apply: yKnob.apply },
+    { monteCarloRuns: 500, baseSeed: 2026, zThreshold: 1.96, criticalSymbol: '.' }
   );
 
   const asciiLines: string[] = [];

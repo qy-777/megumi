@@ -30,6 +30,8 @@ export interface ActionSpec {
   /** Scalar applies uniformly to out/base/in; object specifies per-layer penetration (omitted defaults to 0) */
   penetration: PenetrationSpec;
   isTerminal?: boolean;   // Natural terminal/disengage action rule (default false; no hardcoded STOP)
+  /** If true (or if isTerminal && cost === 0), bypasses noisy channel sampling so disengage cannot freeload via noise */
+  bypassChannel?: boolean;
   /** Explains WHY this action's cost & penetration are set to these values */
   rationale?: string;
 }
@@ -82,6 +84,8 @@ export interface RuntimeHistoryRecord {
   /** Present ONLY when direction === 'incoming' */
   observedOpponentActionId?: string;
   observedOpponentActionIdx?: number;
+  /** Populated ONLY when the viewing agent has visibility === 'omniscient' */
+  oracleOpponentIntendedActionId?: string;
 }
 
 /**
@@ -193,6 +197,8 @@ export interface AgentConfig {
    * Strictly decoupled from the true environment/peer kernels (Axiom 3).
    */
   assumedKernel?: KernelConfig;
+  /** Optional explicit signal indices for auxiliary Bayesian update (removes hardcoded K-2 / 1 coupling) */
+  assumedSignalMap?: { highIdx: number; lowIdx: number };
   /** Policy identifier or direct function */
   policyId: string;
   policyFn?: PolicyFn;

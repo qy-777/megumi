@@ -155,19 +155,27 @@ export const V2_2_TEMPLATE: ScenarioTemplate = {
   },
   knobs: [
     {
-      path: 'agents[1].populationPool[1].weight',
-      label: '内心防备型权重 w_defensive',
+      path: 'w_defensive_complementary',
+      label: '内心防备型占比 w_defensive',
       min: 0, max: 0.8, step: 0.2, defaultValue: 0.4,
       sweepValues: [0.0, 0.2, 0.4, 0.6, 0.8],
+      apply: (sc, val) => {
+        const pool = sc.agents[1].populationPool!;
+        pool[0].weight = Math.max(0, 0.8 - val);
+        pool[1].weight = val;
+      },
     },
     {
-      path: 'agents[0].actionSpace[2].cost',
-      label: '破冰动作成本 C',
+      path: ['agents[0].actionSpace[2].cost', 'agents[0].actionSpace[3].cost'],
+      label: '双手段同等破冰成本 C',
       min: 10, max: 40, step: 10, defaultValue: 20,
       sweepValues: [10, 20, 30, 40],
     },
   ],
-  defaultAxes: { xPath: 'agents[1].populationPool[1].weight', yPath: 'agents[0].actionSpace[2].cost' },
+  defaultAxes: {
+    xPath: 'w_defensive_complementary',
+    yPath: 'agents[0].actionSpace[2].cost|agents[0].actionSpace[3].cost',
+  },
   buildScenario: (): ScenarioConfig => {
     const actions: ActionSpec[] = [
       { id: 'withdraw', index: 0, name: '撤退', cost: 0, penetration: 0, isTerminal: true },
@@ -180,7 +188,7 @@ export const V2_2_TEMPLATE: ScenarioTemplate = {
     return {
       meta: V2_2_TEMPLATE.meta,
       horizonT: 2,
-      environment: { baseKernel: { enabled: true, beta: 0.6, gamma: 1.0, h: [0, 1.5, 0, 0] } },
+      environment: { baseKernel: { enabled: true, beta: 1.5, gamma: 1.0, h: [0, 1.0, 0, 0] } },
       agents: [
         {
           id: 'focal', name: '主体 A', priorState1: 0.5, fixedTrueState: 1, budgetMax: 60,
@@ -586,9 +594,17 @@ export const V2_6_TEMPLATE: ScenarioTemplate = {
   },
   knobs: [
     { path: 'agents[0].outKernel.beta', label: '自身表达清晰度 β_out', min: 0, max: 4, step: 0.8, defaultValue: 1.6, sweepValues: [0.0, 0.8, 1.6, 2.4, 3.2, 4.0] },
-    { path: 'agents[0].actionSpace[2].cost', label: '修正动作成本 C', min: 10, max: 40, step: 10, defaultValue: 20, sweepValues: [10, 20, 30, 40] },
+    {
+      path: ['agents[0].actionSpace[2].cost', 'agents[0].actionSpace[3].cost'],
+      label: '双手段同等修正成本 C',
+      min: 10, max: 40, step: 10, defaultValue: 20,
+      sweepValues: [10, 20, 30, 40],
+    },
   ],
-  defaultAxes: { xPath: 'agents[0].outKernel.beta', yPath: 'agents[0].actionSpace[2].cost' },
+  defaultAxes: {
+    xPath: 'agents[0].outKernel.beta',
+    yPath: 'agents[0].actionSpace[2].cost|agents[0].actionSpace[3].cost',
+  },
   buildScenario: (): ScenarioConfig => {
     const actions: ActionSpec[] = [
       { id: 'withdraw', index: 0, name: '撤退', cost: 0, penetration: 0, isTerminal: true },

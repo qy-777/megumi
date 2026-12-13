@@ -53,7 +53,8 @@ const DEFAULT_SUBJECTIVE_KERNEL: KernelConfig = {
  */
 export function buildRuntimeHistoryWhitelist(
   fullHistory: readonly FullHistoryRecord[],
-  agentId: string
+  agentId: string,
+  isOmniscient = false
 ): RuntimeHistoryRecord[] {
   const visible: RuntimeHistoryRecord[] = [];
   for (const rec of fullHistory) {
@@ -73,6 +74,7 @@ export function buildRuntimeHistoryWhitelist(
         peerId: rec.fromId,
         observedOpponentActionId: rec.observedActionId,
         observedOpponentActionIdx: rec.observedActionIdx,
+        ...(isOmniscient ? { oracleOpponentIntendedActionId: rec.intendedActionId } : {}),
       });
     }
   }
@@ -236,7 +238,7 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         peerIds: agents.filter((p) => p.id !== agCfg.id).map((p) => p.id),
       };
 
-      const visibleHistory = buildRuntimeHistoryWhitelist(fullHistory, st.id);
+      const visibleHistory = buildRuntimeHistoryWhitelist(fullHistory, st.id, isOmniscient);
       const rawDecision = policyFn(selfState, visibleHistory, context);
       const decisions = Array.isArray(rawDecision) ? rawDecision : [rawDecision];
 
@@ -294,17 +296,23 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
       const receiverState = states[act.targetIdx];
       const actionSpec = senderCfg.actionSpace[act.actionIdx];
 
-      const probs = computeEffectiveObservationDist(
-        actionSpec.index,
-        actionSpec.penetration,
-        senderCfg.outKernel,
-        scenario.environment.baseKernel,
-        receiverCfg.inKernel,
-        K
-      );
-
-      // Single discrete random sampling (strictly no argmax)
-      const observedIdx = sampleDiscrete(probs, rng);
+      // P0 Fix: Zero-cost terminal disengage actions (or explicit bypassChannel) bypass noisy channel
+      // so `withdraw` cannot freeload into a positive action via random noise.
+      let observedIdx: number;
+      if (actionSpec.bypassChannel || (actionSpec.isTerminal && actionSpec.cost === 0)) {
+        observedIdx = actionSpec.index;
+      } else {
+        const probs = computeEffectiveObservationDist(
+          actionSpec.index,
+          actionSpec.penetration,
+          senderCfg.outKernel,
+          scenario.environment.baseKernel,
+          receiverCfg.inKernel,
+          K
+        );
+        // Single discrete random sampling (strictly no argmax)
+        observedIdx = sampleDiscrete(probs, rng);
+      }
       const observedSpec = receiverCfg.actionSpace[observedIdx];
 
       senderState.budgetSpent += actionSpec.cost;
@@ -326,12 +334,14 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         costPaidBySender: actionSpec.cost,
       });
 
-      // Subjective Bayesian update using ONLY receiver's own assumedKernel (never true world kernels)
+      // Subjective Bayesian update using ONLY receiver's own assumedKernel & assumedSignalMap
+      const rHighIdx = receiverCfg.assumedSignalMap?.highIdx ?? assumedHighIdx;
+      const rLowIdx = receiverCfg.assumedSignalMap?.lowIdx ?? assumedLowIdx;
       receiverState.beliefs[senderCfg.id] = subjectiveBayesianUpdate(
         receiverState.beliefs[senderCfg.id],
         observedIdx,
-        assumedHighIdx,
-        assumedLowIdx,
+        rHighIdx,
+        rLowIdx,
         receiverCfg.assumedKernel ?? DEFAULT_SUBJECTIVE_KERNEL,
         K
       );

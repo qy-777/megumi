@@ -39,6 +39,19 @@ function formatKernel(k?: { enabled?: boolean; beta?: number; gamma?: number; h?
   return `启用 | β=${k.beta ?? 0}, γ=${k.gamma ?? 0}, h=${hStr}`;
 }
 
+function knobKey(path: string | string[]): string {
+  return Array.isArray(path) ? path.join('|') : path;
+}
+
+function applyKnob(scenario: ReturnType<ScenarioTemplate['buildScenario']>, knob: ScenarioTemplate['knobs'][number], value: number): void {
+  if (knob.apply) {
+    knob.apply(scenario, value);
+    return;
+  }
+  const paths = Array.isArray(knob.path) ? knob.path : [knob.path];
+  for (const p of paths) setByDotPath(scenario, p, value);
+}
+
 export default function App() {
   const [selectedId, setSelectedId] = useState<string>(ORTHOGONAL_TEMPLATES[0].id);
   const template: ScenarioTemplate = useMemo(
@@ -48,12 +61,12 @@ export default function App() {
 
   const [knobValues, setKnobValues] = useState<Record<string, number>>(() => {
     const init: Record<string, number> = {};
-    for (const k of ORTHOGONAL_TEMPLATES[0].knobs) init[k.path] = k.defaultValue;
+    for (const k of ORTHOGONAL_TEMPLATES[0].knobs) init[knobKey(k.path)] = k.defaultValue;
     return init;
   });
   const [xPath, setXPath] = useState<string>(ORTHOGONAL_TEMPLATES[0].defaultAxes.xPath);
   const [yPath, setYPath] = useState<string>(ORTHOGONAL_TEMPLATES[0].defaultAxes.yPath);
-  const [mcRuns, setMcRuns] = useState<number>(200);
+  const [mcRuns, setMcRuns] = useState<number>(300);
   const [zThreshold, setZThreshold] = useState<number>(1.96);
   const [hoveredCell, setHoveredCell] = useState<{ yIdx: number; xIdx: number } | null>(null);
 
@@ -61,7 +74,7 @@ export default function App() {
     const next = ORTHOGONAL_TEMPLATES.find((t) => t.id === newId)!;
     setSelectedId(newId);
     const init: Record<string, number> = {};
-    for (const k of next.knobs) init[k.path] = k.defaultValue;
+    for (const k of next.knobs) init[knobKey(k.path)] = k.defaultValue;
     setKnobValues(init);
     setXPath(next.defaultAxes.xPath);
     setYPath(next.defaultAxes.yPath);
@@ -70,9 +83,10 @@ export default function App() {
 
   const currentScenarioSnapshot = useMemo(() => {
     const scenario = template.buildScenario();
-    for (const [p, v] of Object.entries(knobValues)) {
-      if (p !== xPath && p !== yPath) {
-        setByDotPath(scenario, p, v);
+    for (const k of template.knobs) {
+      const key = knobKey(k.path);
+      if (key !== xPath && key !== yPath && knobValues[key] !== undefined) {
+        applyKnob(scenario, k, knobValues[key]);
       }
     }
     return scenario;
@@ -80,24 +94,27 @@ export default function App() {
 
   const sweepResult: Sweep2DResult = useMemo(() => {
     const scenario = template.buildScenario();
-    for (const [p, v] of Object.entries(knobValues)) {
-      if (p !== xPath && p !== yPath) {
-        setByDotPath(scenario, p, v);
+    for (const k of template.knobs) {
+      const key = knobKey(k.path);
+      if (key !== xPath && key !== yPath && knobValues[key] !== undefined) {
+        applyKnob(scenario, k, knobValues[key]);
       }
     }
-    const xKnob = template.knobs.find((k) => k.path === xPath) ?? template.knobs[0];
-    const yKnob = template.knobs.find((k) => k.path === yPath) ?? template.knobs[1] ?? template.knobs[0];
+    const xKnob = template.knobs.find((k) => knobKey(k.path) === xPath) ?? template.knobs[0];
+    const yKnob = template.knobs.find((k) => knobKey(k.path) === yPath) ?? template.knobs[1] ?? template.knobs[0];
     return runSweep2D(
       scenario,
       {
         path: xKnob.path,
         label: xKnob.label,
         values: buildAxisValues(xKnob.min, xKnob.max, xKnob.step, xKnob.sweepValues),
+        apply: xKnob.apply,
       },
       {
         path: yKnob.path,
         label: yKnob.label,
         values: buildAxisValues(yKnob.min, yKnob.max, yKnob.step, yKnob.sweepValues),
+        apply: yKnob.apply,
       },
       { monteCarloRuns: mcRuns, baseSeed: 2026, zThreshold, criticalSymbol: '.' }
     );
@@ -110,7 +127,7 @@ export default function App() {
       ? sweepResult.grid[hoveredCell.yIdx][hoveredCell.xIdx]
       : null;
 
-  const nonAxisKnobs = template.knobs.filter((k) => k.path !== xPath && k.path !== yPath);
+  const nonAxisKnobs = template.knobs.filter((k) => knobKey(k.path) !== xPath && knobKey(k.path) !== yPath);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -199,7 +216,7 @@ export default function App() {
                   className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900"
                 >
                   {template.knobs.map((k) => (
-                    <option key={k.path} value={k.path}>{k.label}</option>
+                    <option key={knobKey(k.path)} value={knobKey(k.path)}>{k.label}</option>
                   ))}
                 </select>
               </div>
@@ -212,7 +229,7 @@ export default function App() {
                   className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900"
                 >
                   {template.knobs.map((k) => (
-                    <option key={k.path} value={k.path}>{k.label}</option>
+                    <option key={knobKey(k.path)} value={knobKey(k.path)}>{k.label}</option>
                   ))}
                 </select>
               </div>
@@ -221,27 +238,30 @@ export default function App() {
             {nonAxisKnobs.length > 0 && (
               <div className="pt-3 border-t border-slate-100 space-y-3">
                 <div className="text-xs font-medium text-slate-500">其余可调旋钮</div>
-                {nonAxisKnobs.map((k) => (
-                  <div key={k.path}>
-                    <div className="flex justify-between text-xs mb-1">
-                      <span className="text-slate-700">{k.label}</span>
-                      <span className="font-mono font-semibold text-slate-900">
-                        {knobValues[k.path] ?? k.defaultValue}
-                      </span>
+                {nonAxisKnobs.map((k) => {
+                  const key = knobKey(k.path);
+                  return (
+                    <div key={key}>
+                      <div className="flex justify-between text-xs mb-1">
+                        <span className="text-slate-700">{k.label}</span>
+                        <span className="font-mono font-semibold text-slate-900">
+                          {knobValues[key] ?? k.defaultValue}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={k.min}
+                        max={k.max}
+                        step={k.step}
+                        value={knobValues[key] ?? k.defaultValue}
+                        onChange={(e) =>
+                          setKnobValues((prev) => ({ ...prev, [key]: Number(e.target.value) }))
+                        }
+                        className="w-full accent-slate-900"
+                      />
                     </div>
-                    <input
-                      type="range"
-                      min={k.min}
-                      max={k.max}
-                      step={k.step}
-                      value={knobValues[k.path] ?? k.defaultValue}
-                      onChange={(e) =>
-                        setKnobValues((prev) => ({ ...prev, [k.path]: Number(e.target.value) }))
-                      }
-                      className="w-full accent-slate-900"
-                    />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 

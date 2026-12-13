@@ -11,8 +11,8 @@
 import { ScenarioConfig, ScenarioMeta } from './types.js';
 
 export interface KnobSpec {
-  /** Dot-path into ScenarioConfig (supports array indices and penetration.out/base/in) */
-  path: string;
+  /** Unique key / dot-path (or array of dot-paths for linked parameters like symmetric action costs) */
+  path: string | string[];
   label: string;
   min: number;
   max: number;
@@ -20,6 +20,8 @@ export interface KnobSpec {
   defaultValue: number;
   /** Optional discrete grid values when this knob is selected as a 2D sweep axis */
   sweepValues?: number[];
+  /** Optional custom atomic updater (e.g. complementary populationPool weights) */
+  apply?: (scenario: ScenarioConfig, value: number) => void;
   description?: string;
 }
 
