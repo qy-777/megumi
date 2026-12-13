@@ -12,10 +12,23 @@ import { runEpisode } from './engine.js';
 import { NamedPolicyEntry, ScenarioConfig } from './types.js';
 
 export interface SweepAxisConfig {
-  /** Dot-path into ScenarioConfig, e.g. "environment.baseKernel.beta" or "agents[0].actionSpace[3].cost" */
-  path: string;
+  /** Dot-path (or array of dot-paths) into ScenarioConfig */
+  path: string | string[];
   label: string;
   values: number[];
+  /** Optional custom atomic updater (e.g. for complementary populationPool weights across multiple peers) */
+  apply?: (scenario: ScenarioConfig, value: number) => void;
+}
+
+function applyAxisValue(scenario: ScenarioConfig, axis: SweepAxisConfig, value: number): void {
+  if (axis.apply) {
+    axis.apply(scenario, value);
+    return;
+  }
+  const paths = Array.isArray(axis.path) ? axis.path : [axis.path];
+  for (const p of paths) {
+    setByDotPath(scenario, p, value);
+  }
 }
 
 export interface PolicyMetrics {
@@ -228,7 +241,7 @@ export function runSweep1D(
   const baseSeed = options.baseSeed ?? 2025;
   return xAxis.values.map((xVal, xIdx) => {
     const cloned = cloneScenario(scenario) as ScenarioConfig;
-    setByDotPath(cloned, xAxis.path, xVal);
+    applyAxisValue(cloned, xAxis, xVal);
     const cell = evaluateCell(cloned, { ...options, baseSeed: baseSeed + xIdx * 101 });
     cell.x = xVal;
     return cell;
@@ -254,8 +267,8 @@ export function runSweep2D(
     for (let xIdx = 0; xIdx < xAxis.values.length; xIdx++) {
       const xVal = xAxis.values[xIdx];
       const cloned = cloneScenario(scenario) as ScenarioConfig;
-      setByDotPath(cloned, xAxis.path, xVal);
-      setByDotPath(cloned, yAxis.path, yVal);
+      applyAxisValue(cloned, xAxis, xVal);
+      applyAxisValue(cloned, yAxis, yVal);
 
       const cell = evaluateCell(cloned, {
         ...options,

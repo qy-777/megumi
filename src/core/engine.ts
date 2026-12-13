@@ -90,6 +90,34 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
     throw new Error('Scenario requires at least 2 agents.');
   }
 
+  // Compute true population marginal prior P_0(s_j = 1) BEFORE sampling (prevents P0 Axiom 3 belief leak!)
+  const marginalPriors: Record<string, number> = {};
+  for (const raw of rawAgents) {
+    if (!raw.populationPool || raw.populationPool.length === 0) {
+      marginalPriors[raw.id] = raw.fixedTrueState !== undefined ? raw.fixedTrueState : raw.priorState1;
+    } else {
+      const totalWeight = raw.populationPool.reduce((acc, v) => acc + Math.max(0, v.weight), 0);
+      if (totalWeight <= 0) {
+        marginalPriors[raw.id] = raw.fixedTrueState !== undefined ? raw.fixedTrueState : raw.priorState1;
+      } else {
+        let weightedPrior = 0;
+        for (const item of raw.populationPool) {
+          const w = Math.max(0, item.weight) / totalWeight;
+          const pVal =
+            item.variant.fixedTrueState !== undefined
+              ? item.variant.fixedTrueState
+              : item.variant.priorState1 !== undefined
+              ? item.variant.priorState1
+              : raw.fixedTrueState !== undefined
+              ? raw.fixedTrueState
+              : raw.priorState1;
+          weightedPrior += w * pVal;
+        }
+        marginalPriors[raw.id] = weightedPrior;
+      }
+    }
+  }
+
   // Resolve heterogeneous population mixture pool P_0(omega_j) per agent slot at episode start
   const agents = rawAgents.map((ag) => {
     if (!ag.populationPool || ag.populationPool.length === 0) return ag;
@@ -137,7 +165,8 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
     const beliefs: Record<string, number> = {};
     for (const peer of agents) {
       if (peer.id !== ag.id) {
-        beliefs[peer.id] = peer.priorState1;
+        // Strictly use pre-sampling population marginal prior (zero leakage of sampled variant!)
+        beliefs[peer.id] = marginalPriors[peer.id];
       }
     }
     return {
@@ -160,9 +189,11 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
   const assumedLowIdx = Math.min(K - 1, 1);                   // e.g. 'idle'  (idx 1 for K=4)
 
   for (let t = 0; t < scenario.horizonT; t++) {
-    // Natural termination: stop if fewer than 2 active agents remain (or all terminated)
-    const activeCount = states.filter((s) => !s.terminated).length;
-    if (activeCount < 2) break;
+    // Natural termination: stop if no active decision-makers remain (zero-overhead background bypass)
+    const activeDecisionMakers = states.filter(
+      (s, idx) => !s.terminated && Boolean(agents[idx].policyFn)
+    ).length;
+    if (activeDecisionMakers === 0) break;
     roundsPlayed = t + 1;
 
     const pendingActions: Array<{
@@ -204,7 +235,13 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
       const decisions = Array.isArray(rawDecision) ? rawDecision : [rawDecision];
 
       let roundBudgetRem = st.budgetMax - st.budgetSpent;
+      const seenTargetsThisRound = new Set<string>();
       for (const decision of decisions) {
+        if (seenTargetsThisRound.has(decision.targetId)) {
+          continue; // Prevent duplicate actions to the same peer within the same round t
+        }
+        seenTargetsThisRound.add(decision.targetId);
+
         const targetEntry = agentById.get(decision.targetId);
         if (!targetEntry || targetEntry.idx === i) {
           throw new Error(`Agent ${agCfg.id} returned invalid targetId "${decision.targetId}".`);
