@@ -33,7 +33,8 @@ function bindPlayerAUtility(sc: ScenarioConfig, uNormal: number, lam: number): v
   sc.agents[0].objective.utilityFn = (h, f) => {
     const won = didWinTarget(h, f.id);
     const tState = f.peerTrueStates['target'];
-    const reward = won ? (tState === 2 ? 100 : tState === 1 ? uNormal : 0) : 0;
+    // Visible low-noise value (V_face=30 for Megumi) + hidden high-noise gentle value (V_gentle=70)
+    const reward = won ? (tState === 2 ? 30 + 70 : tState === 1 ? uNormal : 0) : 0;
     const ruined = h.some((r) => r.fromId === f.id && r.intendedActionIdx >= 3 && tState === 0);
     return reward - lam * ((ruined ? 15 : 0) + f.budgetSpent);
   };
@@ -168,7 +169,7 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
           policyId: 'L',
           policyFn: () => ({ targetId: 'target', actionId: 'withdraw' }),
           objective: {
-            description: 'U_A = 100·I(win ∧ s_T=2) + U_normal·I(win ∧ s_T=1) - λ·[ΣC(a_t) + 15·I(commit ∧ s_T=0)]',
+            description: 'U_A = (V_face[30] + V_gentle[70])·I(win ∧ s_T=2) + U_normal·I(win ∧ s_T=1) - λ·[ΣC(a_t) + 15·I(commit ∧ s_T=0)]',
             successCondition: (h, f) => didWinTarget(h, f.id) && f.peerTrueStates['target'] >= 1,
             ruinCondition: (h, f) =>
               h.some((r) => r.fromId === f.id && r.intendedActionIdx >= 3 && f.peerTrueStates['target'] === 0),
@@ -184,21 +185,48 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
           },
         },
         {
-          id: 'rival_B', name: '活跃情敌 B', priorState1: 0.5, fixedTrueState: 1, budgetMax: 60,
-          rationale: '现实中加藤惠不会没人追：情敌 B 拥有独立表达核 β_rival、预算 B_rival 与自适应筛选策略。',
-          policyDescription: '先试探目标；若收到积极反馈则转私下破冰，若目标持续平淡则在预算充足时高调抢跑，预算不足则撤退。',
+          id: 'rival_B', name: '异质情敌池 B（3类人类竞争者）', priorState1: 0.5, fixedTrueState: 1, budgetMax: 60,
+          rationale: '加藤惠自带低噪声显性颜值（V_face=30），天然吸引三类不同人类情敌：高调直球海王（40%）、慢热真诚劲敌（35%）、犹豫观望暗恋者（25%）。',
+          policyDescription: '每局按比例抽样：海王快速大场面施压无果即撤；真诚劲敌持续试探并私下破冰；犹豫者仅观望试探。',
           actionSpace: actions.map((a) => ({ ...a })),
           outKernel: { enabled: true, beta: 2.0, gamma: 1.0, h: [0, 1.0, 0, 0, 0] },
           inKernel: { enabled: false },
-          policyId: 'rival_adaptive',
-          policyFn: (selfState, history) => {
-            if (selfState.budgetRem < 24) return { targetId: 'target', actionId: 'withdraw' };
-            const inc = history.filter((h) => h.direction === 'incoming' && h.peerId === 'target');
-            const pos = inc.filter((h) => (h.observedOpponentActionIdx ?? 0) >= 2).length;
-            if (pos >= 1) return { targetId: 'target', actionId: 'sincere_private' };
-            if (selfState.t >= 2) return { targetId: 'target', actionId: 'grand_confess' };
-            return { targetId: 'target', actionId: 'probe' };
-          },
+          policyId: 'rival_pool',
+          policyFn: (selfState) => ({ targetId: 'target', actionId: selfState.t === 0 ? 'probe' : 'idle' }),
+          populationPool: [
+            {
+              weight: 0.40, label: '高调直球型（看重显性颜值、快节奏）',
+              variant: {
+                fixedTrueState: 1,
+                policyDescription: '首轮试探，第 1 轮直接高调大场面表白，不愿慢热消耗。',
+                policyFn: (selfState) => {
+                  if (selfState.budgetRem < 24) return { targetId: 'target', actionId: 'withdraw' };
+                  return { targetId: 'target', actionId: selfState.t >= 1 ? 'grand_confess' : 'probe' };
+                },
+              },
+            },
+            {
+              weight: 0.35, label: '慢热真诚劲敌（同样懂私下破冰）',
+              variant: {
+                fixedTrueState: 1,
+                policyDescription: '稳定约饭试探 2 轮，收到积极反馈或第 2 轮起转私下真诚破冰。',
+                policyFn: (selfState, history) => {
+                  if (selfState.budgetRem < 24) return { targetId: 'target', actionId: 'withdraw' };
+                  const pos = history.filter((h) => h.direction === 'incoming' && h.peerId === 'target' && (h.observedOpponentActionIdx ?? 0) >= 2).length;
+                  if (pos >= 1 || selfState.t >= 2) return { targetId: 'target', actionId: 'sincere_private' };
+                  return { targetId: 'target', actionId: 'probe' };
+                },
+              },
+            },
+            {
+              weight: 0.25, label: '犹豫观望型（低威胁路人暗恋者）',
+              variant: {
+                fixedTrueState: 1,
+                policyDescription: '仅低成本观望与偶尔约饭，不敢发起实质破冰。',
+                policyFn: (selfState) => ({ targetId: 'target', actionId: selfState.t % 2 === 0 ? 'probe' : 'idle' }),
+              },
+            },
+          ],
           objective: {
             description: 'U_B = 100·I(win ∧ s_T≥1) - 20·I(commit ∧ s_T=0) - ΣC(a_t)',
             successCondition: (h, f) => didWinTarget(h, f.id) && f.peerTrueStates['target'] >= 1,
@@ -214,23 +242,27 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
         },
         {
           id: 'target', name: '四类异质目标池', priorState1: 0.4, budgetMax: 100,
-          rationale: '15% 真·加藤惠（主动筛选追求者）、25% 普通靠谱（直率筛选）、25% 热情客套（s=0）、35% 真·冷淡无感（s=0）。',
+          rationale: '15% 真·加藤惠（显性颜值30 + 隐性温柔70，多维筛选追求者）、25% 普通靠谱、25% 热情客套、35% 真·冷淡无感。',
           actionSpace: actions.map((a) => ({ ...a })),
           outKernel: { enabled: false }, inKernel: { enabled: false },
           policyId: 'target_pool',
           policyFn: (selfState, history) => {
             const suitors = ['player_A', 'rival_B'];
-            // Megumi (s=2) actively filters suitors: rejects grand_confess pressure, rewards sincere/probe
+            // Megumi (s=2) multi-dimensional screening across suitors:
+            // Penalizes grand_confess pressure, scores stability (probe count) + sincerity, responds to best non-pressuring suitor
             if (selfState.selfTrueState === 2) {
-              return suitors.map((sid) => {
+              const scores = suitors.map((sid) => {
                 const inc = history.filter((h) => h.direction === 'incoming' && h.peerId === sid);
                 const pressured = inc.some((h) => h.observedOpponentActionId === 'grand_confess');
-                const sincere = inc.some(
-                  (h) => h.observedOpponentActionId === 'sincere_private' || h.observedOpponentActionId === 'probe'
-                );
-                if (pressured) return { targetId: sid, actionId: 'idle' };
-                return { targetId: sid, actionId: sincere ? 'probe' : 'idle' };
+                const probes = inc.filter((h) => h.observedOpponentActionId === 'probe').length;
+                const sincere = inc.some((h) => h.observedOpponentActionId === 'sincere_private');
+                return { sid, score: pressured ? -10 : probes + (sincere ? 3 : 0) };
               });
+              const topScore = Math.max(...scores.map((s) => s.score));
+              return scores.map(({ sid, score }) => ({
+                targetId: sid,
+                actionId: score > 0 && score === topScore ? 'probe' : 'idle',
+              }));
             }
             return suitors.map((sid) => ({
               targetId: sid,
