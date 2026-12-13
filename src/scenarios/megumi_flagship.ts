@@ -29,21 +29,18 @@ function buildBandedSimilarity(K: number, rho: number): Matrix {
 
 const S_BANDED = buildBandedSimilarity(6, RHO_0);
 
-/** Count mutual accurate positive sync rounds between agentId and targetId */
-function countMutualSync(h: readonly FullHistoryRecord[], agentId: string, targetId: string): number {
-  let sync = 0;
+/**
+ * Pure objective positive reciprocation count (ZERO peeking at whether decoding matched intention!):
+ * Counts how many rounds targetId actually sent a positive focused_date/commit action to agentId.
+ */
+function countPositiveReciprocation(h: readonly FullHistoryRecord[], agentId: string, targetId: string): number {
+  let count = 0;
   for (const r of h) {
-    if (
-      r.fromId === agentId &&
-      r.toId === targetId &&
-      r.intendedActionIdx >= 2 &&
-      r.intendedActionIdx <= 4 &&
-      r.observedActionIdx === r.intendedActionIdx
-    ) {
-      sync += 1;
+    if (r.fromId === targetId && r.toId === agentId && r.intendedActionIdx >= 3) {
+      count += 1;
     }
   }
-  return sync;
+  return count;
 }
 
 /** Check which target (if any) agentId exclusively won via commit_push */
@@ -149,7 +146,7 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
         successCondition: (h: readonly FullHistoryRecord[], f: { id: string }) =>
           h.some((r) => r.toId === f.id && r.observedActionId === 'commit_push'),
         utilityFn: (h: readonly FullHistoryRecord[], f: { id: string; budgetSpent: number }) =>
-          countMutualSync(h, 'player_A', f.id) * 15 - f.budgetSpent,
+          countPositiveReciprocation(h, 'player_A', f.id) * 15 - f.budgetSpent,
       },
       populationPool: [
         {
@@ -244,8 +241,8 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
           policyId: 'M',
           policyFn: multiPolicy,
           objective: {
-            description: 'U_A = 40·v_partner + 25·N_sync(H_T) - ΣC(a_t)',
-            rationale: '对称一般人效用母式：显性基础价值 + 互动默契涌现（加藤惠高解码自然推高 N_sync） - 二维成本。',
+            description: 'U_A = v_partner + 15·N_recip(H_T) - ΣC(a_t)',
+            rationale: '纯客观轨迹效用（绝不偷看解码是否一致）：显性基础价值 + 对方客观正向回应次数 - 二维成本。',
             successCondition: (h, f) => {
               const wonId = findWonTarget(h, f.id);
               return wonId !== null && (f.peerTrueStates[wonId] ?? 0) >= 1;
@@ -255,8 +252,8 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
               if (!wonId) return -f.budgetSpent;
               const st = f.peerTrueStates[wonId] ?? 0;
               const vPart = st === 2 ? 40 : st === 1 ? 25 : 0;
-              const sync = st >= 1 ? countMutualSync(h, f.id, wonId) : 0;
-              return vPart + 25 * sync - f.budgetSpent;
+              const recip = st >= 1 ? countPositiveReciprocation(h, f.id, wonId) : 0;
+              return vPart + 15 * recip - f.budgetSpent;
             },
           },
         },

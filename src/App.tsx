@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { DualSolverResult, runDualConstrainedSolver } from './core/solver';
 import { evaluateCell, runSweep2D, setByDotPath, Sweep2DResult } from './core/sweeper';
 import { ScenarioTemplate } from './core/template';
 import {
@@ -118,6 +119,7 @@ export default function App() {
   const [utilCostLambda, setUtilCostLambda] = useState<number>(1.0);
   const [utilExtraRuin, setUtilExtraRuin] = useState<number>(0);
   const [phaseRankBy, setPhaseRankBy] = useState<'score' | 'winRate'>('score');
+  const [solverResult, setSolverResult] = useState<DualSolverResult | null>(null);
   const [hoveredCell, setHoveredCell] = useState<{ yIdx: number; xIdx: number } | null>(null);
 
   const persistCustomTemplates = (all: ScenarioTemplate[]) => {
@@ -137,7 +139,32 @@ export default function App() {
     setKnobValues(init);
     setXPath(next.defaultAxes.xPath);
     setYPath(next.defaultAxes.yPath);
+    setSolverResult(null);
     setHoveredCell(null);
+  };
+
+  const handleRunConstrainedSolver = () => {
+    const scenario = template.buildScenario();
+    for (const k of template.knobs) {
+      const key = knobKey(k.path);
+      if (knobValues[key] !== undefined) applyKnob(scenario, k, knobValues[key]);
+    }
+    if (utilWinWeight !== 1.0 || utilCostLambda !== 1.0 || utilExtraRuin !== 0) {
+      const fIdx = scenario.focalAgentIndex ?? 0;
+      const origObj = scenario.agents[fIdx].objective;
+      const origUtil = origObj.utilityFn;
+      const origRuin = origObj.ruinCondition;
+      scenario.agents[fIdx].objective = {
+        ...origObj,
+        utilityFn: (h, f) => {
+          const base = origUtil(h, f);
+          const gross = base + f.budgetSpent;
+          const ruined = origRuin ? origRuin(h, f) : false;
+          return utilWinWeight * gross - utilCostLambda * f.budgetSpent - (ruined ? utilExtraRuin : 0);
+        },
+      };
+    }
+    setSolverResult(runDualConstrainedSolver(scenario, phaseRankBy, 150, 4040));
   };
 
   const handleTemplateChange = (newId: string) => {
@@ -628,12 +655,38 @@ export default function App() {
 
             {/* Live Strategy Win-Rate & EV Leaderboard at Current Knob Settings */}
             <div className="mb-4 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-              <div className="flex items-center justify-between mb-2.5">
+              <div className="flex items-center justify-between mb-2.5 flex-wrap gap-2">
                 <span className="text-xs font-bold text-slate-900">
-                  当前参数下：策略胜率与期望净值对比（含求解器对照）
+                  当前参数下：策略胜率与期望净值对比（严格受限信息权限）
                 </span>
-                <span className="text-[11px] text-slate-500">按当前全部旋钮默认值实时结算 ({mcRuns} 次 MC)</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleRunConstrainedSolver}
+                    className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-indigo-600 text-white hover:bg-indigo-700"
+                  >
+                    求解人类最优 & 纯粹最优
+                  </button>
+                  <span className="text-[11px] text-slate-500">({mcRuns} 次 MC)</span>
+                </div>
               </div>
+              {solverResult && (
+                <div className="mb-3 p-2.5 rounded-lg bg-indigo-50/80 border border-indigo-200 text-xs grid grid-cols-1 md:grid-cols-2 gap-2">
+                  <div className="bg-white p-2 rounded border border-indigo-100">
+                    <div className="font-bold text-indigo-900 mb-0.5">人类可执行最优解</div>
+                    <div className="text-slate-800">{solverResult.humanOptimal.label}</div>
+                    <div className="font-mono text-[11px] text-slate-600 mt-0.5">
+                      胜率 {(solverResult.humanOptimal.winRate * 100).toFixed(1)}% ｜ 净值 {solverResult.humanOptimal.meanScore.toFixed(1)}
+                    </div>
+                  </div>
+                  <div className="bg-white p-2 rounded border border-indigo-100">
+                    <div className="font-bold text-purple-900 mb-0.5">受限权限纯粹数学最优解</div>
+                    <div className="text-slate-800">{solverResult.pureOptimal.label}</div>
+                    <div className="font-mono text-[11px] text-slate-600 mt-0.5">
+                      胜率 {(solverResult.pureOptimal.winRate * 100).toFixed(1)}% ｜ 净值 {solverResult.pureOptimal.meanScore.toFixed(1)}（遍历 {solverResult.candidatesEvaluated} 策略，{solverResult.elapsedMs.toFixed(0)} ms）
+                    </div>
+                  </div>
+                </div>
+              )}
               <div className="space-y-2">
                 {Object.values(currentPointBenchmark.metrics)
                   .sort((a, b) => b.winRate - a.winRate)
