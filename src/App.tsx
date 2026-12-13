@@ -444,70 +444,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Live Utility-Function Weight Controls */}
-            <div className="pt-3 border-t border-slate-100 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800">效用函数权重（实时调参）</span>
-                {(utilWinWeight !== 1 || utilCostLambda !== 1 || utilExtraRuin !== 0) && (
-                  <button
-                    onClick={() => {
-                      setUtilWinWeight(1.0);
-                      setUtilCostLambda(1.0);
-                      setUtilExtraRuin(0);
-                    }}
-                    className="text-[11px] text-blue-600 hover:underline"
-                  >
-                    重置默认
-                  </button>
-                )}
-              </div>
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="text-slate-700">成功收益权重 w_win</span>
-                  <span className="font-mono font-semibold text-slate-900">{utilWinWeight.toFixed(2)}x</span>
-                </div>
-                <input
-                  type="range"
-                  min={0.5}
-                  max={2.0}
-                  step={0.1}
-                  value={utilWinWeight}
-                  onChange={(e) => setUtilWinWeight(Number(e.target.value))}
-                  className="w-full accent-indigo-600"
-                />
-              </div>
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="text-slate-700">成本敏感度 λ (0=只看成功率)</span>
-                  <span className="font-mono font-semibold text-slate-900">{utilCostLambda.toFixed(2)}</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={2.0}
-                  step={0.1}
-                  value={utilCostLambda}
-                  onChange={(e) => setUtilCostLambda(Number(e.target.value))}
-                  className="w-full accent-indigo-600"
-                />
-              </div>
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="text-slate-700">额外翻车惩罚 L_ruin</span>
-                  <span className="font-mono font-semibold text-slate-900">-{utilExtraRuin}</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={10}
-                  value={utilExtraRuin}
-                  onChange={(e) => setUtilExtraRuin(Number(e.target.value))}
-                  className="w-full accent-indigo-600"
-                />
-              </div>
-            </div>
-
             {/* Collapsible Technical Simulation Settings */}
             <details className="pt-3 border-t border-slate-100 group">
               <summary className="text-xs font-medium text-slate-500 cursor-pointer select-none hover:text-slate-800">
@@ -574,6 +510,69 @@ export default function App() {
                   />
                   临界过渡带 (.)
                 </span>
+              </div>
+            </div>
+
+            {/* Live Utility-Function Weight Bar directly on the Phase Diagram Card */}
+            <div className="mb-4 p-3 rounded-lg bg-indigo-50/50 border border-indigo-100 grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+              <div>
+                <div className="flex justify-between text-xs mb-1">
+                  <span className="font-medium text-slate-700">成功收益权重 w_win (可归0)</span>
+                  <span className="font-mono font-bold text-indigo-900">{utilWinWeight.toFixed(2)}x</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={3.0}
+                  step={0.1}
+                  value={utilWinWeight}
+                  onChange={(e) => setUtilWinWeight(Number(e.target.value))}
+                  className="w-full accent-indigo-600"
+                />
+              </div>
+              <div>
+                <div className="flex justify-between text-xs mb-1">
+                  <span className="font-medium text-slate-700">成本敏感度 λ (0=只看成功率)</span>
+                  <span className="font-mono font-bold text-indigo-900">{utilCostLambda.toFixed(2)}</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={2.0}
+                  step={0.1}
+                  value={utilCostLambda}
+                  onChange={(e) => setUtilCostLambda(Number(e.target.value))}
+                  className="w-full accent-indigo-600"
+                />
+              </div>
+              <div>
+                <div className="flex justify-between text-xs mb-1">
+                  <span className="font-medium text-slate-700">额外翻车惩罚 L_ruin</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-indigo-900">-{utilExtraRuin}</span>
+                    {(utilWinWeight !== 1 || utilCostLambda !== 1 || utilExtraRuin !== 0) && (
+                      <button
+                        onClick={() => {
+                          setUtilWinWeight(1.0);
+                          setUtilCostLambda(1.0);
+                          setUtilExtraRuin(0);
+                        }}
+                        className="text-[11px] text-indigo-600 hover:underline"
+                      >
+                        重置
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={10}
+                  value={utilExtraRuin}
+                  onChange={(e) => setUtilExtraRuin(Number(e.target.value))}
+                  className="w-full accent-indigo-600"
+                />
               </div>
             </div>
 
@@ -852,9 +851,17 @@ export default function App() {
                       )}
                       <div className="bg-white p-2 rounded border border-slate-200 text-slate-600 space-y-1">
                         <div>
-                          <span className="font-semibold text-slate-800">效用函数：</span>
-                          {ag.objective.description ?? '独立结算成功收益与累计预算消耗。'}
+                          <span className="font-semibold text-slate-800">效用公式：</span>
+                          <span className="font-mono text-[11px] text-slate-900">
+                            {ag.objective.description ?? 'U_i = V_i(H_T) - ΣC(a_t)'}
+                          </span>
                         </div>
+                        {ag.objective.rationale && (
+                          <div className="text-[11px] bg-slate-50 px-2 py-1 rounded border border-slate-100 text-slate-600">
+                            <span className="font-semibold text-slate-700">公式设计原因：</span>
+                            {ag.objective.rationale}
+                          </div>
+                        )}
                         <div>
                           <span className="font-semibold text-slate-800">绑定策略：</span>
                           {ag.policyDescription ?? `策略 ID: ${ag.policyId}`}

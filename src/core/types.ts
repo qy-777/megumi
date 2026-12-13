@@ -149,8 +149,10 @@ export interface AgentFinalState {
 }
 
 export interface AgentObjective {
-  /** Human-readable formula/rationale for this agent's utility & success condition */
+  /** Exact mathematical formula of this agent's utility & success condition */
   description?: string;
+  /** Explains WHY this agent's utility formula is designed this way */
+  rationale?: string;
   /** Independent success condition per agent (natively supports goal misalignment!) */
   successCondition: (history: readonly FullHistoryRecord[], finalState: AgentFinalState) => boolean;
   /** Pluggable utility function returning scalar score */

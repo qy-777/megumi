@@ -170,6 +170,7 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
           policyFn: () => ({ targetId: 'target', actionId: 'withdraw' }),
           objective: {
             description: 'U_A = (V_face[30] + V_gentle[70])·I(win ∧ s_T=2) + U_normal·I(win ∧ s_T=1) - λ·[ΣC(a_t) + 15·I(commit ∧ s_T=0)]',
+            rationale: '将加藤惠价值拆分为低噪声显性颜值(30)与高噪声隐性温柔(70)；普通靠谱女生收益 U_normal 可自由调至 0（非加藤惠不可）；λ 控制是否计较过程花费与翻车损失。',
             successCondition: (h, f) => didWinTarget(h, f.id) && f.peerTrueStates['target'] >= 1,
             ruinCondition: (h, f) =>
               h.some((r) => r.fromId === f.id && r.intendedActionIdx >= 3 && f.peerTrueStates['target'] === 0),
@@ -229,6 +230,7 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
           ],
           objective: {
             description: 'U_B = 100·I(win ∧ s_T≥1) - 20·I(commit ∧ s_T=0) - ΣC(a_t)',
+            rationale: '情敌追求抢先独占目标（s≥1），同样承受表白失败的声誉/情绪损失(-20)与行动预算消耗，避免情敌成为无限资源的作弊对手。',
             successCondition: (h, f) => didWinTarget(h, f.id) && f.peerTrueStates['target'] >= 1,
             ruinCondition: (h, f) =>
               h.some((r) => r.fromId === f.id && r.intendedActionIdx >= 3 && f.peerTrueStates['target'] === 0),
@@ -279,6 +281,7 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
                 inKernel: { enabled: false },
                 objective: {
                   description: 'U_M = 100·I(sincere_private) + 15·N(probe) - 30·I(grand_confess) - ΣC(a_t)',
+                  rationale: '加藤惠看重稳定低摩擦的日常相处(+15/轮)与真诚私下破冰(+100)，但对浮夸大场面表白产生社交尴尬与心理压迫(-30)，因此主动筛选追求者。',
                   successCondition: (h) => h.some((r) => r.toId === 'target' && r.observedActionId === 'sincere_private'),
                   utilityFn: (h, f) => {
                     const gotSincere = h.some((r) => r.toId === 'target' && r.observedActionId === 'sincere_private');
@@ -297,6 +300,7 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
                 inKernel: { enabled: false },
                 objective: {
                   description: 'U_N = 80·I(observed_idx ≥ 3) - ΣC(a_t)',
+                  rationale: '普通直率靠谱女生对公开表白与私下表白无额外排斥，只要对方付出明确实质承诺(idx≥3)即可获得正向关系收益(+80)。',
                   successCondition: (h) => h.some((r) => r.toId === 'target' && r.observedActionIdx >= 3),
                   utilityFn: (h, f) => (h.some((r) => r.toId === 'target' && r.observedActionIdx >= 3) ? 80 : 0) - f.budgetSpent,
                 },
