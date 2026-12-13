@@ -114,6 +114,7 @@ export function buildRuntimeHistoryWhitelist(
         peerId: rec.fromId,
         observedOpponentActionId: rec.observedActionId,
         observedOpponentActionIdx: rec.observedActionIdx,
+        ...(rec.deliveredValue !== undefined ? { deliveredValue: rec.deliveredValue } : {}),
         ...(isOmniscient ? { oracleOpponentIntendedActionId: rec.intendedActionId } : {}),
       });
     }
@@ -451,6 +452,7 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         observedActionId: observedSpec.id,
         observedActionIdx: observedIdx,
         costPaidBySender: paidScalar,
+        ...(observedSpec.outputValue !== undefined ? { deliveredValue: observedSpec.outputValue } : {}),
       });
 
       // Subjective Bayesian update using ONLY receiver's own assumedKernel & assumedSignalMap

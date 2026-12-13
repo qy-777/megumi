@@ -42,7 +42,9 @@ export interface ActionSpec {
     diminishingAnchor?: number;
     deltaSelfValue?: number;
   };
-  /** Explains WHY this action's cost & penetration are set to these values */
+  /** Objective value/experience output delivered to the target if this action lands cleanly: scalar or vector (e.g. { stability: 10, resource: 2 }) */
+  outputValue?: number | Record<string, number>;
+  /** Explains WHY this action's cost, penetration & outputValue are set to these values */
   rationale?: string;
 }
 
@@ -76,6 +78,8 @@ export interface FullHistoryRecord {
   observedActionId: string;
   observedActionIdx: number;
   costPaidBySender: number;
+  /** Noisy delivered output value V_sender(a_hat) actually received by toId */
+  deliveredValue?: number | Record<string, number>;
 }
 
 /**
@@ -94,6 +98,8 @@ export interface RuntimeHistoryRecord {
   /** Present ONLY when direction === 'incoming' */
   observedOpponentActionId?: string;
   observedOpponentActionIdx?: number;
+  /** Present ONLY when direction === 'incoming': noisy delivered value V_opponent(a_hat) experienced by receiver */
+  deliveredValue?: number | Record<string, number>;
   /** Populated ONLY when the viewing agent has visibility === 'omniscient' */
   oracleOpponentIntendedActionId?: string;
 }
