@@ -13,7 +13,7 @@
  * 3. Pure Megumi Win Condition & Continuous Rare-Trait Response xi_A in [0, 1].
  */
 
-import { bayesianInvertAction } from '../core/channel.js';
+import { bayesianInvertAction, calibrateAssumedOutKernel } from '../core/channel.js';
 import { ScenarioTemplate } from '../core/template.js';
 import { ActionSpec, FullHistoryRecord, Matrix, PolicyFn, ScenarioConfig } from '../core/types.js';
 
@@ -161,21 +161,23 @@ function bindRareTraitObjectives(sc: ScenarioConfig, xiA: number, pRare: number)
  * - Cold Bystander (s=0): always idle.
  */
 function makeSmartTargetPolicy(isPoliteTrap: boolean): PolicyFn {
-  // Megumi's internal cognitive model of general sender & environment noise (for Bayesian Inversion)
-  const megumiAssumedOut = { enabled: true, beta: BETA_C, gamma: 1.0, S: S_BANDED };
+  // Megumi's initial population prior M_hat_out^(0) and static environment cognitive model M_hat_base
+  const megumiPriorOut = { enabled: true, beta: BETA_C, gamma: 1.0, S: S_BANDED };
   const megumiAssumedBase = { enabled: true, beta: BETA_C, gamma: 1.0, S: S_BANDED };
 
   return (s, h) => {
     const suitors = ['player_A', 'rival_1', 'rival_2'];
     if (s.selfTrueState === 2) {
-      // Smart Megumi: applies Bayesian Inversion P(a | a_hat) on each incoming observation to restore genuine deep intent!
+      // Smart Megumi: dynamically calibrates M_hat_out^(t)(sid) from local history H_t, then runs Bayesian Inversion!
       const scored = suitors.map((sid) => {
         const incoming = h.filter((r) => r.direction === 'incoming' && r.peerId === sid);
+        const obsSeq = incoming.map((r) => r.observedOpponentActionIdx ?? 1);
+        const dynamicOutKernel = calibrateAssumedOutKernel(obsSeq, megumiPriorOut, 6, 0.4);
         let restoredDeepProb = 0;
         let deliveredExp = 0;
         for (const r of incoming) {
           const obsIdx = r.observedOpponentActionIdx ?? 1;
-          const postA = bayesianInvertAction(obsIdx, megumiAssumedOut, megumiAssumedBase, 6);
+          const postA = bayesianInvertAction(obsIdx, dynamicOutKernel, megumiAssumedBase, 6);
           restoredDeepProb += (postA[3] ?? 0) + (postA[4] ?? 0);
           deliveredExp += dotValue(r.deliveredValue, MEGUMI_PREF_WEIGHTS);
         }

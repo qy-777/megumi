@@ -142,14 +142,17 @@ $$
 V_{\text{delivered}}(i \to j) = V_i(\hat{a}), \qquad u_j^{\text{step}} = w_j \cdot V_i(\hat{a})
 $$
 
-由信息论数据处理不等式可知，前向串联核 $M_{\text{in}}$ 仅刻画接收方自身的**误判噪声**，无法凭空逆转 $M_{\text{out}}$ 与 $M_{\text{base}}$ 已造成的失真。接收方真正的**高情商还原能力**，体现为其内部维护的对发送方与环境失真结构的认知核 $(\hat{M}_{\text{out}}, \hat{M}_{\text{base}})$，并在收到落地信号 $\hat{a}$ 后执行**贝叶斯反演（Bayesian Inversion）**：
+由信息论数据处理不等式可知，前向串联核 $M_{\text{in}}$ 仅刻画接收方自身的**误判噪声**，无法凭空逆转 $M_{\text{out}}$ 与 $M_{\text{base}}$ 已造成的失真。接收方真正的**高情商还原能力**，体现为其内部维护的对环境底噪的认知核 $\hat{M}_{\text{base}}$ 与**随博弈轮次 $t$ 动态校准的发送方表达认知核 $\hat{M}_{\text{out}}^{(t)}(i)$**：
+
+- **初始先验（$t = 0$）**：面对陌生人时，接收方仅能使用人群平均先验 $\hat{M}_{\text{out}}^{(0)}$；
+- **在线磨合校准（$t \ge 1$）**：随着局部观测历史 $\mathcal{H}_t^{(j)}$ 累积，接收方以自身学习速率 $\eta_j^{\text{learn}} \ge 0$ 不断校准对特定发送方 $i$ 表达习惯的认知核 $\hat{M}_{\text{out}}^{(t)}(i)$，并据此执行**贝叶斯反演（Bayesian Inversion）**：
 
 $$
-P_j(a \mid \hat{a}) = \frac{P\bigl(\hat{a} \mid a;\; \hat{M}_{\text{out}}, \hat{M}_{\text{base}}\bigr)\, P_j(a)}{\sum_{a' \in \mathcal{A}} P\bigl(\hat{a} \mid a';\; \hat{M}_{\text{out}}, \hat{M}_{\text{base}}\bigr)\, P_j(a') + \varepsilon}
+P_j(a \mid \hat{a}) = \frac{P\bigl(\hat{a} \mid a;\; \hat{M}_{\text{out}}^{(t)}(i), \hat{M}_{\text{base}}\bigr)\, P_j(a)}{\sum_{a' \in \mathcal{A}} P\bigl(\hat{a} \mid a';\; \hat{M}_{\text{out}}^{(t)}(i), \hat{M}_{\text{base}}\bigr)\, P_j(a') + \varepsilon}
 $$
 
-- **低情商接收方**默认 $\hat{M}_{\text{out}} = \hat{M}_{\text{base}} = I_K$，直接将表象 $\hat{a}$ 当作原始意图，无反演还原能力；
-- **高情商接收方**（如聪明的加藤惠）对环境底噪与常见表达偏置具备高准确度认知核，且自身误判极低（$M_{\text{in}} \approx I_K$），在不偷看原始意图 $a$ 的前提下，能通过多轮贝叶斯反演识破高假阳性客套、还原嘴笨真诚者的真实投入。
+- **低情商接收方**（$\hat{M}_{\text{out}}^{(0)} = \hat{M}_{\text{base}} = I_K, \eta_j^{\text{learn}} = 0$）直接将表象 $\hat{a}$ 当作原始意图，无反演与磨合能力；
+- **高情商接收方**（如聪明的加藤惠）对环境底噪认知准确、自身误判极低（$M_{\text{in}} \approx I_K$），且具备高学习速率 $\eta_j^{\text{learn}}$，在不偷看原始意图 $a$ 的前提下，能通过多轮动态校准迅速识破客套偏置、读懂嘴笨真诚者的表达习惯。
 
 > **【概念解释微例】**：动作的分渠道穿透力允许区分两种截然不同的现实手段。例如，某公开场合的高调承诺可设为 $\delta = \{\text{base}: 8, \text{in}: 0\}$，它能有效击穿公共环境的嘈杂底噪（提升 $\beta_{\text{base}}^{\text{eff}}$），但无法动摇对方内心固有的防备偏见（$\beta_{\text{in}}^{\text{eff}}$ 不变）；反之，一次私下的精准事实交付可设为 $\delta = \{\text{base}: 0, \text{in}: 8\}$，专门穿透对方的认知偏见，但在高底噪公共信道中容易被淹没。
 

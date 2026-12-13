@@ -340,3 +340,50 @@ export function bayesianInvertAction(
   }
   return unnormalized.map((v) => v / total);
 }
+
+/**
+ * Online Dynamic Calibration of Receiver's Assumed Sender Kernel M_hat_out^(t)(i):
+ * Strictly uses ONLY the receiver's own observed history of peer i (zero God-view peeking!).
+ * - Starts from population prior `priorOutKernel` at t = 0.
+ * - As observations accumulate, updates the estimated sender potential bias h_hat and clarity beta_hat
+ *   at the receiver's learning rate `learningRate` in [0, 1] (higher = faster high-EQ adaptation).
+ */
+export function calibrateAssumedOutKernel(
+  observedIndices: readonly number[],
+  priorOutKernel: KernelConfig,
+  K: number,
+  learningRate = 0.35
+): KernelConfig {
+  const n = observedIndices.length;
+  if (n === 0 || learningRate <= 0) return priorOutKernel;
+
+  // Empirical frequency of each observed action slot from this specific sender
+  const counts = new Array<number>(K).fill(0);
+  for (const idx of observedIndices) {
+    if (idx >= 0 && idx < K) counts[idx] += 1;
+  }
+
+  // Estimate empirical dispersion (variance of observed indices): low dispersion => clearer sender
+  const meanIdx = observedIndices.reduce((s, v) => s + v, 0) / n;
+  const variance = observedIndices.reduce((s, v) => s + (v - meanIdx) * (v - meanIdx), 0) / n;
+  const weight = 1 - Math.pow(1 - Math.min(1, Math.max(0, learningRate)), n);
+
+  const priorBeta = priorOutKernel.beta ?? 2.35;
+  const inferredBeta = Math.max(0.8, Math.min(5.0, 3.8 - 0.85 * variance));
+  const nextBeta = (1 - weight) * priorBeta + weight * inferredBeta;
+
+  // Update empirical potential bias h_hat toward repeatedly over-represented slots (e.g. polite chatter)
+  const priorH = priorOutKernel.h ?? new Array<number>(K).fill(0);
+  const nextH = new Array<number>(K);
+  for (let j = 0; j < K; j++) {
+    const empExcess = counts[j] / n - 1 / K;
+    nextH[j] = (1 - weight) * (priorH[j] ?? 0) + weight * (empExcess * 2.0);
+  }
+
+  return {
+    ...priorOutKernel,
+    enabled: true,
+    beta: nextBeta,
+    h: nextH,
+  };
+}
