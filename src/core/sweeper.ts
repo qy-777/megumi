@@ -61,6 +61,8 @@ export interface SweepOptions {
   zThreshold?: number;
   /** Symbol emitted in ASCII phase diagram for critical/indistinguishable cells (default '.') */
   criticalSymbol?: string;
+  /** Ranking criterion for 2D phase-diagram territory: 'score' (default EV) or 'winRate' (pure success rate) */
+  rankBy?: 'score' | 'winRate';
 }
 
 export interface Sweep2DResult {
@@ -145,12 +147,14 @@ export function evaluateCell(
   const baseSeed = options.baseSeed ?? 1000;
   const zThreshold = options.zThreshold ?? 1.96;
   const criticalSymbol = options.criticalSymbol ?? '.';
+  const rankBy = options.rankBy ?? 'score';
 
   const focalIdx = baseScenario.focalAgentIndex ?? 0;
   const focalId = baseScenario.agents[focalIdx].id;
   const metrics: Record<string, PolicyMetrics> = {};
   const ranked: PolicyMetrics[] = [];
   const trialScoresByPolicy: Record<string, number[]> = {};
+  const trialWinsByPolicy: Record<string, number[]> = {};
 
   for (let pIdx = 0; pIdx < baseScenario.policyPool.length; pIdx++) {
     const entry = baseScenario.policyPool[pIdx];
@@ -167,6 +171,7 @@ export function evaluateCell(
     let sumRuins = 0;
     let sumBudget = 0;
     const trialScores = new Array<number>(monteCarloRuns);
+    const trialWins = new Array<number>(monteCarloRuns);
     const sumAgentScores: Record<string, number> = {};
     for (const ag of scenarioForPolicy.agents) sumAgentScores[ag.id] = 0;
 
@@ -174,6 +179,7 @@ export function evaluateCell(
       const ep = runEpisode(scenarioForPolicy, baseSeed + r * 9973);
       const res = ep.settlements[focalId];
       trialScores[r] = res.score;
+      trialWins[r] = res.won ? 1 : 0;
       sumScore += res.score;
       sumScoreSq += res.score * res.score;
       if (res.won) sumWins += 1;
@@ -185,6 +191,7 @@ export function evaluateCell(
     }
 
     trialScoresByPolicy[entry.id] = trialScores;
+    trialWinsByPolicy[entry.id] = trialWins;
 
     const meanScore = sumScore / monteCarloRuns;
     const variance =
@@ -222,17 +229,16 @@ export function evaluateCell(
     return entry?.category !== 'oracle';
   });
   const poolToRank = phaseCompetitors.length > 0 ? phaseCompetitors : ranked;
-  poolToRank.sort((a, b) => b.meanScore - a.meanScore);
+  poolToRank.sort((a, b) => (rankBy === 'winRate' ? b.winRate - a.winRate : b.meanScore - a.meanScore));
   const best = poolToRank[0];
   const second = poolToRank[1];
 
-  // Paired Difference Standard Error (CRN Paired SE):
-  // Since policies share the exact same Monte Carlo seed per trial r, compute SE(diff_r) directly!
+  // Paired Difference Standard Error (CRN Paired SE) on either score or winRate
   let isCriticalBand = false;
   if (best && second) {
-    const s1 = trialScoresByPolicy[best.policyId];
-    const s2 = trialScoresByPolicy[second.policyId];
-    const meanDiff = best.meanScore - second.meanScore;
+    const s1 = rankBy === 'winRate' ? trialWinsByPolicy[best.policyId] : trialScoresByPolicy[best.policyId];
+    const s2 = rankBy === 'winRate' ? trialWinsByPolicy[second.policyId] : trialScoresByPolicy[second.policyId];
+    const meanDiff = rankBy === 'winRate' ? best.winRate - second.winRate : best.meanScore - second.meanScore;
     let sumDiffSq = 0;
     for (let r = 0; r < monteCarloRuns; r++) {
       const d = s1[r] - s2[r] - meanDiff;

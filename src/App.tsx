@@ -117,6 +117,7 @@ export default function App() {
   const [utilWinWeight, setUtilWinWeight] = useState<number>(1.0);
   const [utilCostLambda, setUtilCostLambda] = useState<number>(1.0);
   const [utilExtraRuin, setUtilExtraRuin] = useState<number>(0);
+  const [phaseRankBy, setPhaseRankBy] = useState<'score' | 'winRate'>('score');
   const [hoveredCell, setHoveredCell] = useState<{ yIdx: number; xIdx: number } | null>(null);
 
   const persistCustomTemplates = (all: ScenarioTemplate[]) => {
@@ -295,9 +296,9 @@ export default function App() {
         values: buildAxisValues(yKnob.min, yKnob.max, yKnob.step, yKnob.sweepValues),
         apply: yKnob.apply,
       },
-      { monteCarloRuns: mcRuns, baseSeed: 2026, zThreshold, criticalSymbol: '.' }
+      { monteCarloRuns: mcRuns, baseSeed: 2026, zThreshold, criticalSymbol: '.', rankBy: phaseRankBy }
     );
-  }, [template, knobValues, xPath, yPath, mcRuns, zThreshold, utilWinWeight, utilCostLambda, utilExtraRuin]);
+  }, [template, knobValues, xPath, yPath, mcRuns, zThreshold, utilWinWeight, utilCostLambda, utilExtraRuin, phaseRankBy]);
 
   const activeCell =
     hoveredCell &&
@@ -521,7 +522,23 @@ export default function App() {
           <section className="lg:col-span-9 bg-white rounded-xl border border-slate-200 shadow-sm p-5">
             <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">2D 策略相变图</h3>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-slate-900">2D 策略相变图</h3>
+                  <div className="inline-flex rounded-md border border-slate-300 overflow-hidden text-[11px]">
+                    <button
+                      onClick={() => setPhaseRankBy('score')}
+                      className={`px-2 py-0.5 font-medium ${phaseRankBy === 'score' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'}`}
+                    >
+                      按期望净值 (EV)
+                    </button>
+                    <button
+                      onClick={() => setPhaseRankBy('winRate')}
+                      className={`px-2 py-0.5 font-medium ${phaseRankBy === 'winRate' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'}`}
+                    >
+                      按纯胜率 (WinRate)
+                    </button>
+                  </div>
+                </div>
                 <p className="text-xs text-slate-500 mt-0.5">
                   X：{sweepResult.xAxis.label} ｜ Y：{sweepResult.yAxis.label}（鼠标悬停查看各策略得分与标准误）
                 </p>
