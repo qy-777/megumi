@@ -159,7 +159,7 @@ $$
 
 ### 3.1 命题 1（$T = 1$ 单步穿透相变的闭式临界成本）
 
-当 $T = 1$ 时，设对手高价值总体边际先验为 $P_0 = P_0(s = 1)$，成功送达收益为 $U_{\text{win}}$，对 $s = 0$ 误投的额外断崖损失为 $L_{\text{ruin}} \ge 0$。若主体执行成本为 $C(a)$、在三段能量场核下的有效送达概率为 $p_{\text{del}}(a) = \sum_{v \in \mathcal{A}_{\text{win}}} [e_a M_{\text{out}}^{\text{eff}}(a) M_{\text{base}}^{\text{eff}}(a) M_{\text{in}}^{\text{eff}}(a)]_v$ 的动作 $a$，则该动作严格占优于零成本撤退（期望收益 $0$）的充要条件为：
+当 $T = 1$ 时，设对手高价值总体边际先验为 $P_0 = P_0(s = 1)$，成功送达收益为 $U_{\text{win}}$，对 $s = 0$ 只要意图执行动作 $a$ 即触发的额外断崖损失为 $L_{\text{ruin}} \ge 0$。若主体执行成本为 $C(a)$、在三段能量场核下的有效送达概率为 $p_{\text{del}}(a) = \sum_{v \in \mathcal{A}_{\text{win}}} [e_a M_{\text{out}}^{\text{eff}}(a) M_{\text{base}}^{\text{eff}}(a) M_{\text{in}}^{\text{eff}}(a)]_v$ 的动作 $a$，则该动作严格占优于零成本撤退（期望收益 $0$）的充要条件为：
 
 $$
 C(a) < C^*(a) = P_0 \cdot p_{\text{del}}(a) \cdot U_{\text{win}} - (1 - P_0) \cdot L_{\text{ruin}}

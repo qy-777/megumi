@@ -584,7 +584,10 @@ export default function App() {
                         </div>
                         <div>默认输出核 M_out = {formatKernel(ag.outKernel)}</div>
                         <div>默认输入核 M_in = {formatKernel(ag.inKernel)}</div>
-                        <div>主观假设核 M_assumed = {formatKernel(ag.assumedKernel)}</div>
+                        <div>
+                          主观假设核 M_assumed ={' '}
+                          {ag.assumedKernel ? formatKernel(ag.assumedKernel) : '未配置（策略未启用内置贝叶斯）'}
+                        </div>
                       </div>
                       {pool && pool.length > 0 && (
                         <div className="bg-indigo-50/60 border border-indigo-200/70 rounded p-2 space-y-1">

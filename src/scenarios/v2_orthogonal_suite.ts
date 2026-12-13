@@ -130,7 +130,7 @@ export const V2_2_TEMPLATE: ScenarioTemplate = {
   name: 'V2-2：异质偏见池下的分渠道穿透——公开高调 vs 私下破冰',
   envRationale: '对手池混合“环境受噪型（高内心开放）”与“内心防备型（强个人偏见斥力）”两类优质对象及低质对象，决策者不知眼前属于哪一类。',
   sceneContext: '【情境】你需要向一位关键对象发起破冰，但对方可能是“身处嘈杂环境但内心开放”的人，也可能是“环境安静但内心防备极强”的人。 【冲突】公开高调只能击穿环境噪声，私下破冰只能融化个人防备，你事先不知道瓶颈在哪一层。 【问题】当人群中“内心防备型占比”与“破冰成本”变化时，该押公开高调还是私下破冰？',
-  coreConclusion: '当人群中内心防备型占比极低（≤0.1）时公开高调（B）严格占优；当防备型占比升高（≥0.6）时私下破冰（I）全面反超；成本过高时均退回撤退（W）。',
+  coreConclusion: '在成本 C ∈ [10, 40] 区间内，当人群中内心防备型占比极低（≤ 0.2）时公开高调（B）严格占优；当防备型占比升高（≥ 0.6）时私下破冰（I）全面反超，w_defensive = 0.4 附近为临界过渡带。',
   participants: {
     activePlayer: '主体 A：在撤退（W）、公开高调（B, pen:{base:10,in:0}）与私下破冰（I, pen:{base:0,in:10}）中择优。',
     opponents: '对手 B（3 类异质偏见池）：环境受噪优质型（in 清晰）、内心防备优质型（in 强斥力）、低质对象。',
@@ -228,7 +228,7 @@ export const V2_3_TEMPLATE: ScenarioTemplate = {
   displayMode: 'group_welfare',
   envRationale: 'N=4（1 中心 + 3 活跃外围），外围从异质池抽样且具备耐心上限（连续 2 轮未收到中心关注即主动 withdraw 离场）；中心主体可同轮对 3 人并发出手。',
   sceneContext: '【情境】你同时面对 3 位潜在优质搭档，但他们都有耐心上限——如果连续两轮没收到你的信号就会主动离场。 【冲突】串行一个一个聊（F）省预算，但另外两人可能等不及先走了；首轮同时向 3 人并发试探保活（P）能留住人，却可能瞬间抽干紧预算。 【问题】预算充足度与优质占比如何决定“串行聚焦”还是“并发保活”？',
-  coreConclusion: '紧预算区（B₀ ≤ 50）并发广撒网（P）因首轮试探抽干预算而输给串行聚焦（F）；充裕预算区（B₀ ≥ 110）并发保活（P）成功留住多名活跃优质对象，在个体收益与群体总福利上双双反超 F。',
+  coreConclusion: '总预算极紧（B₀ = 30）时全线撤退（W）；中等预算（B₀ = 60~90 且保活成本较高）时串行聚焦（F）占优；充裕预算（B₀ ≥ 120）或低保活成本下，并发保活（P）留住多名活跃优质对象，在个体收益与群体总福利上双双反超 F。',
   participants: {
     activePlayer: '中心主体 A：可在同轮返回多目标动作数组，受唯一共享预算 B₀ 约束。',
     opponents: '3 位活跃外围 B1/B2/B3：从异质池抽样，若连续 2 轮未收到 A 的信号则主动 withdraw 离场。',
@@ -475,7 +475,7 @@ export const V2_5_TEMPLATE: ScenarioTemplate = {
   name: 'V2-5：零开销背景板（N=6）与异质池下的主观认知错觉',
   envRationale: 'N=6（1 中心 + 2 真实异质对手 + 3 零预算无策略背景板），验证背景板严格零干扰，同时考察高估清晰度的主观假设核在异质客套池中的失配。',
   sceneContext: '【情境】你身处一个 6 人大群，其中 3 人只是潜水背景板，真正与你有关的是 2 位不知底细的潜在合作者，且群里充满客套。 【冲突】潜水背景板不该干扰你的判断，但如果你盲目高估群里信号的清晰度，极易被客套话误导重注。 【问题】主观自信度与环境真实清晰度错配时，收益如何塌陷？',
-  coreConclusion: '3 名零预算背景板对真实博弈结果零干扰；在低清客套异质池中，盲目高估清晰度的朴素贝叶斯（N）表现劣于撤退（W），仅在真实清晰度高时才恢复正收益。',
+  coreConclusion: '3 名零预算背景板对真实博弈结果严格零干扰（误差 0.0）；当主观清晰度过低（β_assumed = 0.5）时，低清区退回撤退（W）、高清区由严格筛选（S）占优；当主观与真实清晰度达到中等以上（β_true ≥ 1.2, β_assumed ≥ 1.75）时，朴素贝叶斯（N）占优。',
   participants: {
     activePlayer: '主体 A（持有主观假设核 assumedKernel）：仅对接真实目标，忽略零效用背景板。',
     opponents: '2 名真实异质对手（含强客套低质变体）+ 3 名零预算无策略背景板（B=0, policyFn=undefined，零算力跳过）。',
@@ -735,7 +735,7 @@ export const V2_8_TEMPLATE: ScenarioTemplate = {
   displayMode: 'group_welfare',
   envRationale: '对手池混合“追求共同推进的合作者”与“追求零成本维持礼貌距离的回避者（独立 successCondition）”，考察目标错位占比对双方效用的影响。',
   sceneContext: '【情境】你以为对方也在评估要不要深度合作，但人群中混着一批根本不想推进、只想以最低成本维持礼貌关系的人。 【冲突】面对目标根本错位的人，你越加大投入，对方越回避，双方效用同时受损。 【问题】当人群中“维持距离派占比”与“环境清晰度”变化时，该怎么止损？',
-  coreConclusion: '当人群中目标错位的维持距离派占比升高时，直接重注（D）迅速转为大额亏损，严格筛选（S）与撤退（W）成为唯一止损防线。',
+  coreConclusion: '当维持距离派占比低（≤ 0.3）时直接重注（D）占优；当维持距离派占比升高且环境清晰（β ≥ 2.0）时，带止损严筛（S）反超 D；当维持距离派占比极高（≥ 0.9）且环境混沌时，唯一止损防线是撤退（W）。',
   participants: {
     activePlayer: '主体 A（推进派）：追求达成深度 commit。',
     opponents: '对手 B（目标错位池）：合作派（追求达成 commit 得 +100）vs 维持距离派（追求不被 commit 且低消耗得 +60）。',
@@ -759,10 +759,20 @@ export const V2_8_TEMPLATE: ScenarioTemplate = {
     blindSpots: ['未包含长期利益绑定改变目标函数的过程。'],
   },
   knobs: [
-    { path: 'agents[1].populationPool[1].weight', label: '维持距离派权重 w_avoid', min: 0.1, max: 0.9, step: 0.2, defaultValue: 0.5, sweepValues: [0.1, 0.3, 0.5, 0.7, 0.9] },
+    {
+      path: 'w_avoid_complementary',
+      label: '维持距离派占比 w_avoid',
+      min: 0.1, max: 0.9, step: 0.2, defaultValue: 0.5,
+      sweepValues: [0.1, 0.3, 0.5, 0.7, 0.9],
+      apply: (sc, val) => {
+        const pool = sc.agents[1].populationPool!;
+        pool[0].weight = Math.max(0, 1 - val);
+        pool[1].weight = val;
+      },
+    },
     { path: 'environment.baseKernel.beta', label: '环境清晰度 β_base', min: 0.4, max: 3.6, step: 0.8, defaultValue: 1.6, sweepValues: [0.4, 1.2, 2.0, 2.8, 3.6] },
   ],
-  defaultAxes: { xPath: 'agents[1].populationPool[1].weight', yPath: 'environment.baseKernel.beta' },
+  defaultAxes: { xPath: 'w_avoid_complementary', yPath: 'environment.baseKernel.beta' },
   buildScenario: (): ScenarioConfig => {
     const actions = makeStdActions(6, 30, 6);
     const successFn = (h: readonly FullHistoryRecord[], f: { id: string; peerTrueStates: Record<string, number> }) =>

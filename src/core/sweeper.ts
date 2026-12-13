@@ -3,9 +3,8 @@
  * (Zero UI Dependencies)
  *
  * Computes mean score AND standard error (SE) for every policy at each (x, y) cell.
- * When top-1 vs top-2 mean difference `diff < zThreshold * sqrt(SE_1^2 + SE_2^2)`
- * (default zThreshold = 1.96), marks the cell as statistically indistinguishable
- * (critical phase transition band, symbol '.') instead of noisy random flickering.
+ * Uses CRN Paired Difference SE: `meanDiff < zThreshold * SE(diff_r)` across paired seeds
+ * (default zThreshold = 1.96) to mark statistically indistinguishable critical-band cells ('.').
  */
 
 import { runEpisode } from './engine.js';
