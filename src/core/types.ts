@@ -84,9 +84,17 @@ export interface RuntimeHistoryRecord {
   observedOpponentActionIdx?: number;
 }
 
+/**
+ * Asymmetric Information Visibility Level per agent:
+ * - 'standard' (default): Strict Axiom 3 Fog-of-War whitelist (sees only own actions + distorted opponent feedback).
+ * - 'omniscient': God-view / Oracle benchmark (additionally sees peers' trueStates & intended actions,
+ *   enabling exact quantification of Value of Information (VoI) and asymmetric information advantage).
+ */
+export type VisibilityLevel = 'standard' | 'omniscient';
+
 export interface AgentRuntimeSelfState {
   id: string;
-  /** Agent's own private type (0 or 1); never exposed to other agents */
+  /** Agent's own private type (0 or 1); never exposed to other agents unless they are 'omniscient' */
   selfTrueState: number;
   t: number;
   budgetMax: number;
@@ -95,6 +103,8 @@ export interface AgentRuntimeSelfState {
   /** Auxiliary Bayesian belief map: beliefs[otherAgentId] = P(other.trueState === 1) */
   beliefs: Record<string, number>;
   terminated: boolean;
+  /** Populated ONLY when this agent has visibility === 'omniscient' (undefined for 'standard' agents!) */
+  oraclePeerTrueStates?: Record<string, number>;
 }
 
 export interface RuntimeContext {
@@ -160,9 +170,11 @@ export interface AgentConfig {
   rationale?: string;
   /** Human-readable description of this agent's bound policy logic */
   policyDescription?: string;
+  /** Information visibility level (default 'standard' strict fog-of-war; 'omniscient' for God-view oracle) */
+  visibility?: VisibilityLevel;
   /**
    * Optional heterogeneous population mixture pool P_0(omega_j).
-   * At episode start, one variant is sampled by weight (strictly hidden from peers during runtime!).
+   * At episode start, one variant is sampled by weight; marginal prior is derived automatically from pool weights.
    */
   populationPool?: PopulationVariant[];
   /** Prior probability P_0(trueState = 1) when trueState is sampled per trial */

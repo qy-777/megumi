@@ -213,6 +213,11 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         continue;
       }
 
+      const isOmniscient = agCfg.visibility === 'omniscient';
+      const oraclePeerTrueStates: Record<string, number> | undefined = isOmniscient
+        ? Object.fromEntries(states.filter((p) => p.id !== st.id).map((p) => [p.id, p.trueState]))
+        : undefined;
+
       const selfState: AgentRuntimeSelfState = {
         id: st.id,
         selfTrueState: st.trueState,
@@ -222,6 +227,7 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         budgetRem: Math.max(0, st.budgetMax - st.budgetSpent),
         beliefs: { ...st.beliefs },
         terminated: st.terminated,
+        ...(oraclePeerTrueStates ? { oraclePeerTrueStates } : {}),
       };
 
       const context: RuntimeContext = {

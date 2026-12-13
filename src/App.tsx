@@ -531,35 +531,78 @@ export default function App() {
                 3. 全体参与者完整档案（共 N = {currentScenarioSnapshot.agents.length} 个实体）
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {currentScenarioSnapshot.agents.map((ag) => (
-                  <div key={ag.id} className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
-                    <div className="font-bold text-slate-900">
-                      {ag.name} <span className="font-mono font-normal text-slate-500">({ag.id})</span>
-                    </div>
-                    <div className="font-mono text-[11px] text-slate-700 space-y-0.5">
-                      <div>先验 P₀(s=1) = {ag.priorState1} ｜ 总预算 B = {ag.budgetMax}</div>
-                      <div>输出核 M_out = {formatKernel(ag.outKernel)}</div>
-                      <div>输入核 M_in = {formatKernel(ag.inKernel)}</div>
-                      <div>主观假设核 M_assumed = {formatKernel(ag.assumedKernel)}</div>
-                    </div>
-                    <div className="bg-white p-2 rounded border border-slate-200 text-slate-600 space-y-1">
-                      <div>
-                        <span className="font-semibold text-slate-800">效用函数：</span>
-                        {ag.objective.description ?? '独立结算成功收益与累计预算消耗。'}
+                {currentScenarioSnapshot.agents.map((ag) => {
+                  const pool = ag.populationPool;
+                  const totalW = pool ? pool.reduce((acc, v) => acc + Math.max(0, v.weight), 0) : 0;
+                  const derivedPrior =
+                    pool && totalW > 0
+                      ? pool.reduce((acc, v) => {
+                          const w = Math.max(0, v.weight) / totalW;
+                          const pVal =
+                            v.variant.fixedTrueState !== undefined
+                              ? v.variant.fixedTrueState
+                              : v.variant.priorState1 ?? ag.priorState1;
+                          return acc + w * pVal;
+                        }, 0)
+                      : ag.priorState1;
+                  return (
+                    <div key={ag.id} className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="font-bold text-slate-900">
+                          {ag.name} <span className="font-mono font-normal text-slate-500">({ag.id})</span>
+                        </div>
+                        <span className="text-[11px] px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-medium">
+                          信息权限：{ag.visibility === 'omniscient' ? '上帝视角 (omniscient)' : '受限迷雾 (standard)'}
+                        </span>
                       </div>
-                      <div>
-                        <span className="font-semibold text-slate-800">绑定策略：</span>
-                        {ag.policyDescription ?? `策略 ID: ${ag.policyId}`}
-                      </div>
-                      {ag.rationale && (
+                      <div className="font-mono text-[11px] text-slate-700 space-y-0.5">
                         <div>
-                          <span className="font-semibold text-slate-800">设定原因：</span>
-                          {ag.rationale}
+                          {pool && pool.length > 0
+                            ? `推导总体先验 P₀(s=1) = ${(derivedPrior * 100).toFixed(1)}%（由下方人群权重自动计算）`
+                            : `先验 P₀(s=1) = ${(ag.priorState1 * 100).toFixed(1)}%`}
+                          {' ｜ '}总预算 B = {ag.budgetMax}
+                        </div>
+                        <div>默认输出核 M_out = {formatKernel(ag.outKernel)}</div>
+                        <div>默认输入核 M_in = {formatKernel(ag.inKernel)}</div>
+                        <div>主观假设核 M_assumed = {formatKernel(ag.assumedKernel)}</div>
+                      </div>
+                      {pool && pool.length > 0 && (
+                        <div className="bg-indigo-50/60 border border-indigo-200/70 rounded p-2 space-y-1">
+                          <div className="font-semibold text-indigo-900 text-[11px]">
+                            异质人群总体构成（共 {pool.length} 类，每局按比例随机抽样）：
+                          </div>
+                          {pool.map((item, idx) => {
+                            const pct = totalW > 0 ? ((Math.max(0, item.weight) / totalW) * 100).toFixed(1) : '0.0';
+                            return (
+                              <div key={idx} className="text-[11px] text-indigo-950/90 font-mono">
+                                • {item.label ?? `变体 ${idx + 1}`}：占比 {pct}% ｜ 真实状态 s=
+                                {item.variant.fixedTrueState ?? item.variant.priorState1 ?? ag.priorState1}
+                                {item.variant.outKernel ? ` ｜ M_out: ${formatKernel(item.variant.outKernel)}` : ''}
+                                {item.variant.inKernel ? ` ｜ M_in: ${formatKernel(item.variant.inKernel)}` : ''}
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
+                      <div className="bg-white p-2 rounded border border-slate-200 text-slate-600 space-y-1">
+                        <div>
+                          <span className="font-semibold text-slate-800">效用函数：</span>
+                          {ag.objective.description ?? '独立结算成功收益与累计预算消耗。'}
+                        </div>
+                        <div>
+                          <span className="font-semibold text-slate-800">绑定策略：</span>
+                          {ag.policyDescription ?? `策略 ID: ${ag.policyId}`}
+                        </div>
+                        {ag.rationale && (
+                          <div>
+                            <span className="font-semibold text-slate-800">设定原因：</span>
+                            {ag.rationale}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
