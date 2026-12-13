@@ -120,7 +120,7 @@ export default function App() {
   const [utilWinWeight, setUtilWinWeight] = useState<number>(1.0);
   const [utilCostLambda, setUtilCostLambda] = useState<number>(1.0);
   const [utilExtraRuin, setUtilExtraRuin] = useState<number>(0);
-  const [phaseRankBy, setPhaseRankBy] = useState<'score' | 'winRate'>('score');
+  const [phaseRankBy, setPhaseRankBy] = useState<'score' | 'winRate'>('winRate');
   const [solverResult, setSolverResult] = useState<DualSolverResult | null>(null);
   const [hoveredCell, setHoveredCell] = useState<{ yIdx: number; xIdx: number } | null>(null);
   const [selectedCell, setSelectedCell] = useState<{ yIdx: number; xIdx: number } | null>(null);
@@ -557,16 +557,16 @@ export default function App() {
                   <h3 className="text-sm font-bold text-slate-900">2D 策略相变图</h3>
                   <div className="inline-flex rounded-md border border-slate-300 overflow-hidden text-[11px]">
                     <button
-                      onClick={() => setPhaseRankBy('score')}
-                      className={`px-2 py-0.5 font-medium ${phaseRankBy === 'score' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'}`}
-                    >
-                      按期望净值 (EV)
-                    </button>
-                    <button
                       onClick={() => setPhaseRankBy('winRate')}
                       className={`px-2 py-0.5 font-medium ${phaseRankBy === 'winRate' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'}`}
                     >
                       按纯胜率 (WinRate)
+                    </button>
+                    <button
+                      onClick={() => setPhaseRankBy('score')}
+                      className={`px-2 py-0.5 font-medium ${phaseRankBy === 'score' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'}`}
+                    >
+                      按期望净值 (EV)
                     </button>
                   </div>
                 </div>
@@ -661,7 +661,7 @@ export default function App() {
             <div className="mb-4 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
               <div className="flex items-center justify-between mb-2.5 flex-wrap gap-2">
                 <span className="text-xs font-bold text-slate-900">
-                  当前参数下：策略胜率与期望净值对比（严格受限信息权限）
+                  当前参数下：策略胜率排行与翻车归因（严格受限信息权限）
                 </span>
                 <div className="flex items-center gap-2">
                   <button
