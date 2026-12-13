@@ -306,3 +306,37 @@ export function subjectiveBayesianUpdate(
   if (!Number.isFinite(den) || den <= 0) return priorState1;
   return Math.min(1, Math.max(0, num / den));
 }
+
+/**
+ * Receiver-Side Bayesian Inversion (High-EQ Restoration Decoder):
+ * Given an observed action index `observedIdx` (a_hat) and the receiver's own subjective
+ * estimate of the sender & environment distortion kernels (assumedOutKernel, assumedBaseKernel),
+ * computes the posterior distribution P_j(a | a_hat) over original intended actions a in {0..K-1}.
+ *
+ * Strictly zero God-view peeking: NEVER reads the true intended action or true environment kernels.
+ */
+export function bayesianInvertAction(
+  observedIdx: number,
+  assumedOutKernel: KernelConfig | undefined,
+  assumedBaseKernel: KernelConfig | undefined,
+  K: number,
+  actionPrior?: ProbVector,
+  penetrations?: PenetrationSpec[],
+  epsilon = 1e-12
+): ProbVector {
+  const unnormalized = new Array<number>(K).fill(0);
+  let total = 0;
+  for (let a = 0; a < K; a++) {
+    const priorA = actionPrior ? Math.max(0, actionPrior[a] ?? 0) : 1 / K;
+    const pen = penetrations ? penetrations[a] ?? 0 : 0;
+    const dist = computeEffectiveObservationDist(a, pen, assumedOutKernel, assumedBaseKernel, undefined, K);
+    const likelihood = Math.max(0, dist[observedIdx] ?? 0) + epsilon;
+    const post = priorA * likelihood;
+    unnormalized[a] = post;
+    total += post;
+  }
+  if (!Number.isFinite(total) || total <= 0) {
+    return new Array<number>(K).fill(1 / K);
+  }
+  return unnormalized.map((v) => v / total);
+}

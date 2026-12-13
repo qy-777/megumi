@@ -13,6 +13,7 @@
  * 3. Pure Megumi Win Condition & Continuous Rare-Trait Response xi_A in [0, 1].
  */
 
+import { bayesianInvertAction } from '../core/channel.js';
 import { ScenarioTemplate } from '../core/template.js';
 import { ActionSpec, FullHistoryRecord, Matrix, PolicyFn, ScenarioConfig } from '../core/types.js';
 
@@ -160,24 +161,31 @@ function bindRareTraitObjectives(sc: ScenarioConfig, xiA: number, pRare: number)
  * - Cold Bystander (s=0): always idle.
  */
 function makeSmartTargetPolicy(isPoliteTrap: boolean): PolicyFn {
+  // Megumi's internal cognitive model of general sender & environment noise (for Bayesian Inversion)
+  const megumiAssumedOut = { enabled: true, beta: BETA_C, gamma: 1.0, S: S_BANDED };
+  const megumiAssumedBase = { enabled: true, beta: BETA_C, gamma: 1.0, S: S_BANDED };
+
   return (s, h) => {
     const suitors = ['player_A', 'rival_1', 'rival_2'];
     if (s.selfTrueState === 2) {
-      // Smart Megumi: check who actually invested high-cost focused_date (observed idx >= 3)
+      // Smart Megumi: applies Bayesian Inversion P(a | a_hat) on each incoming observation to restore genuine deep intent!
       const scored = suitors.map((sid) => {
-        const deepCount = h.filter(
-          (r) => r.direction === 'incoming' && r.peerId === sid && (r.observedOpponentActionIdx ?? 0) >= 3
-        ).length;
-        const shallowCount = h.filter(
-          (r) => r.direction === 'incoming' && r.peerId === sid && (r.observedOpponentActionIdx ?? 0) === 2
-        ).length;
-        return { sid, deepCount, shallowCount };
+        const incoming = h.filter((r) => r.direction === 'incoming' && r.peerId === sid);
+        let restoredDeepProb = 0;
+        let deliveredExp = 0;
+        for (const r of incoming) {
+          const obsIdx = r.observedOpponentActionIdx ?? 1;
+          const postA = bayesianInvertAction(obsIdx, megumiAssumedOut, megumiAssumedBase, 6);
+          restoredDeepProb += (postA[3] ?? 0) + (postA[4] ?? 0);
+          deliveredExp += dotValue(r.deliveredValue, MEGUMI_PREF_WEIGHTS);
+        }
+        return { sid, score: restoredDeepProb * 10 + deliveredExp, restoredDeepProb };
       });
-      scored.sort((a, b) => b.deepCount - a.deepCount || b.shallowCount - a.shallowCount);
+      scored.sort((a, b) => b.score - a.score);
       return scored.map((item, idx) => ({
         targetId: item.sid,
-        // Anti-counterfeiting: reliably reciprocates focused_date to sincere deep-interaction suitor!
-        actionId: item.deepCount >= 1 && idx === 0 ? 'focused_date' : item.shallowCount >= 1 ? 'casual_social' : 'idle',
+        // High-EQ restoration: reciprocates focused_date once Bayesian-restored sincere intent crosses threshold
+        actionId: item.restoredDeepProb >= 0.45 && idx === 0 ? 'focused_date' : item.restoredDeepProb >= 0.2 ? 'casual_social' : 'idle',
       }));
     }
     if (isPoliteTrap) {
@@ -306,6 +314,18 @@ function buildScenarioWithPoolSize(poolSize: number): ScenarioConfig {
     return { targetId: targetIds[0], actionId: 'commit_push' };
   };
 
+  const parallelVerifyPolicy: PolicyFn = (_s, h) => {
+    const probed = new Set(h.filter((r) => r.direction === 'outgoing').map((r) => r.peerId));
+    const verified = targetIds.find((tid) =>
+      h.some((r) => r.direction === 'incoming' && r.peerId === tid && (r.observedOpponentActionIdx ?? 0) >= 3)
+    );
+    if (verified) return { targetId: verified, actionId: 'commit_push' };
+    // Parallel anti-forgery screening: probe up to 2 unprobed candidates simultaneously per turn!
+    const batch = targetIds.filter((tid) => !probed.has(tid)).slice(0, 2);
+    if (batch.length > 0) return batch.map((tid) => ({ targetId: tid, actionId: 'focused_date' }));
+    return { targetId: targetIds[0], actionId: 'commit_push' };
+  };
+
   const improveThenVerifyPolicy: PolicyFn = (s, h) => {
     if (s.t === 0) return { targetId: 'target_1', actionId: 'self_improve' };
     return multiVerifyPolicy(s, h, { horizonT: 10, actionSpace: actions, peerIds: targetIds });
@@ -334,7 +354,8 @@ function buildScenarioWithPoolSize(poolSize: number): ScenarioConfig {
     policyPool: [
       { id: 'W', shortCode: 'W', name: '佛系撤退策略 (W)', category: 'human', policyFn: () => ({ targetId: 'target_1', actionId: 'withdraw' }) },
       { id: 'F', shortCode: 'F', name: '单点深挖策略 (F)', category: 'human', policyFn: focusPolicy },
-      { id: 'M', shortCode: 'M', name: '序贯防伪筛查策略 (M)', category: 'human', policyFn: multiVerifyPolicy },
+      { id: 'M', shortCode: 'M', name: '单线序贯筛查 (M)', category: 'human', policyFn: multiVerifyPolicy },
+      { id: 'P', shortCode: 'P', name: '双线并行防伪筛查 (P)', category: 'human', policyFn: parallelVerifyPolicy },
       { id: 'D', shortCode: 'D', name: '先修炼再防伪筛查 (D)', category: 'human', policyFn: improveThenVerifyPolicy },
     ],
   };
