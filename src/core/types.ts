@@ -258,6 +258,13 @@ export interface ScenarioConfig {
     baseKernel: KernelConfig;
   };
   agents: AgentConfig[];
+  /**
+   * Optional without-replacement anonymous permutation group (e.g. ['target_1', 'target_2', 'target_3']).
+   * Guarantees every concrete entity exists in the episode while randomly shuffling their anonymous slot IDs
+   * and deriving each slot's prior naturally from the exact group proportion.
+   * (Preserves `populationPool` i.i.d. sampling as an orthogonal template-configurable option.)
+   */
+  shuffleGroupIds?: string[];
   /** Focal agent index whose policy is swapped across policyPool during sweeps (default 0) */
   focalAgentIndex?: number;
   /** Candidate policies evaluated against the scenario */

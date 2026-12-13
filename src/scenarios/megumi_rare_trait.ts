@@ -110,8 +110,6 @@ function bindRareTraitObjectives(sc: ScenarioConfig, xiA: number, pRare: number)
     },
     ruinReason: (h, f) => {
       const bKey = Math.round(f.budgetSpent * 100);
-      const hasMegumi = targetIds.some((tid) => (f.peerTrueStates[tid] ?? 0) === 2);
-      if (!hasMegumi) return '本局候选池无加藤惠';
       const preempted = targetIds.some((tid) => {
         const w = findMegumiWinner(h, tid, f.peerTrueStates[tid] ?? 0, xiA, f.peerTrueStates, bKey);
         return w !== null && w !== 'player_A';
@@ -141,7 +139,7 @@ export const MEGUMI_RARE_TRAIT_TEMPLATE: ScenarioTemplate = {
   name: '★ 旗舰2：稀缺内生特质、高解码筛选与等待窗口（控制变量实验台）',
   displayMode: 'focal_policy_phase',
   envRationale: '严格纯化胜率口径（仅计成功打动真·加藤惠 s=2），并将主角稀缺特质 ξ_A 连续化（去除硬阶跃），提供 5 个正交控制变量旋钮，支持自由切换 X/Y 轴执行实验 A（等待窗口）、实验 B（特质 vs 表达/精力瓶颈）与实验 C（高解码反事实对照）。',
-  sceneContext: '【实验设计】本模板不预设结论，而是提供干净的控制变量对照环境：3 名候选人按 25% 比例随机出现高解码加藤惠（s=2），2 名情敌按人群稀缺比例 p_rare 独立抽样是否具备该不可锻造特质。你可以通过切换 X/Y 轴与冻结其余旋钮，直接观察纯胜率热力图、被截胡率热力图与求解器最优策略的真实数据。',
+  sceneContext: '【实验设计】圈子里确定存在 3 名候选实体（1 位高解码真·加藤惠 + 1 位高颜值客套陷阱 + 1 位普通冷淡对象），每局对其匿名编号无放回随机洗牌（先验自然由实体构成比例 1/3 导出，主角不可知谁是谁）；2 名情敌按人群稀缺比例 p_rare 独立抽样是否具备该不可锻造特质。',
   coreConclusion: '请切换上方「数学最优策略 / 纯胜率热力图 / 被截胡率热力图」三图层，并点击任意格点查看该控制变量组合下的真实策略排行与翻车原因占比。',
   participants: {
     activePlayer: '你（player_A）：携带不可被 self_improve 改变的内生稀缺特质 ξ_A ∈ [0, 1]（连续匹配概率）。',
@@ -156,7 +154,7 @@ export const MEGUMI_RARE_TRAIT_TEMPLATE: ScenarioTemplate = {
     { parameter: '精力预算倍率 κ = B / C_path', valueSummary: '0.8 → 2.8（默认 1.5）', realityMeaning: '以单条完整推进路径为基准的无量纲时间/情绪精力倍率。' },
     { parameter: '加藤惠解码清晰度 β_in', valueSummary: '1.2 → 5.0（默认 3.76）', realityMeaning: '控制对象识别信号噪声的能力，用于反事实对照实验。' },
   ],
-  limitations: ['本局候选池有 (0.75)^3 ≈ 42.2% 概率不含加藤惠，因此无条件纯胜率上限约为 57.8%。'],
+  limitations: ['采用“确定实体集合 + 无放回匿名洗牌”（每局必含 1 位真·加藤惠，先验自然为 1/3）；如需模拟陌生人池有放回抽样，可在模板 JSON 中改用 populationPool。'],
   meta: {
     id: 'megumi_rare_trait',
     name: '★ 旗舰2：稀缺特质与等待窗口对照实验台',
@@ -213,12 +211,8 @@ export const MEGUMI_RARE_TRAIT_TEMPLATE: ScenarioTemplate = {
       sweepValues: [1.2, 2.35, 3.76, 5.0],
       apply: (sc, val) => {
         for (const ag of sc.agents) {
-          if (ag.populationPool) {
-            for (const entry of ag.populationPool) {
-              if (entry.variant.fixedTrueState === 2 && entry.variant.inKernel) {
-                entry.variant.inKernel.beta = val;
-              }
-            }
+          if (ag.fixedTrueState === 2 && ag.inKernel) {
+            ag.inKernel.beta = val;
           }
         }
       },
@@ -236,11 +230,17 @@ export const MEGUMI_RARE_TRAIT_TEMPLATE: ScenarioTemplate = {
     ];
 
     const targetIds = ['target_1', 'target_2', 'target_3'];
-    const makeTarget = (id: string, name: string) => ({
-      id, name, priorState1: 0.5, budgetMax: { time: 30, emotion: 30 },
+    const makeConcreteTarget = (
+      id: string,
+      name: string,
+      fixedTrueState: number,
+      outKernel = { enabled: true, beta: BETA_C, gamma: 1.0, S: S_BANDED } as ScenarioConfig['agents'][number]['outKernel'],
+      inKernel = { enabled: true, beta: BETA_C, gamma: 1.0, S: S_BANDED } as ScenarioConfig['agents'][number]['inKernel']
+    ) => ({
+      id, name, priorState1: 1 / 3, fixedTrueState, budgetMax: { time: 30, emotion: 30 },
       actionSpace: actions.map((a) => ({ ...a })),
-      outKernel: { enabled: true, beta: BETA_C, gamma: 1.0, S: S_BANDED },
-      inKernel: { enabled: true, beta: BETA_C, gamma: 1.0, S: S_BANDED },
+      outKernel,
+      inKernel,
       policyId: 'target_rare',
       policyFn: ((s: { selfTrueState: number }) =>
         ['player_A', 'rival_1', 'rival_2'].map((sid) => ({
@@ -252,19 +252,6 @@ export const MEGUMI_RARE_TRAIT_TEMPLATE: ScenarioTemplate = {
         successCondition: () => false,
         utilityFn: (_h: readonly FullHistoryRecord[], f: { budgetSpent: number }) => -f.budgetSpent,
       },
-      populationPool: [
-        {
-          weight: 0.25, label: '高颜值 + 高筛选力加藤惠 (只认稀缺特质, s=2)',
-          variant: {
-            fixedTrueState: 2,
-            outKernel: { enabled: true, beta: BETA_C, gamma: 0, S: S_BANDED, h: [0, 1.5, 0, -0.5, -1, -1] },
-            inKernel: { enabled: true, beta: Number((BETA_C * 1.6).toFixed(2)), gamma: 1.0, S: S_BANDED },
-          },
-        },
-        { weight: 0.25, label: '普通靠谱对象 (s=1)', variant: { fixedTrueState: 1 } },
-        { weight: 0.25, label: '高颜值客套陷阱 (s=0)', variant: { fixedTrueState: 0, outKernel: { enabled: true, beta: BETA_C, gamma: 0, S: S_BANDED, h: [0, -0.5, 1.8, 0.5, 0, -1] } } },
-        { weight: 0.25, label: '普通冷淡无感 (s=0)', variant: { fixedTrueState: 0 } },
-      ],
     });
 
     const makeRival = (id: string, name: string) => ({
@@ -313,12 +300,24 @@ export const MEGUMI_RARE_TRAIT_TEMPLATE: ScenarioTemplate = {
           policyId: 'M', policyFn: multiPolicy,
           objective: { description: '', successCondition: () => false, utilityFn: () => 0 },
         },
-        makeTarget('target_1', '候选人 1'),
-        makeTarget('target_2', '候选人 2'),
-        makeTarget('target_3', '候选人 3'),
+        makeConcreteTarget(
+          'target_1',
+          '候选人 1（确定实体洗牌池：真·加藤惠）',
+          2,
+          { enabled: true, beta: BETA_C, gamma: 0, S: S_BANDED, h: [0, 1.5, 0, -0.5, -1, -1] },
+          { enabled: true, beta: Number((BETA_C * 1.6).toFixed(2)), gamma: 1.0, S: S_BANDED }
+        ),
+        makeConcreteTarget(
+          'target_2',
+          '候选人 2（确定实体洗牌池：高颜值客套陷阱）',
+          0,
+          { enabled: true, beta: BETA_C, gamma: 0, S: S_BANDED, h: [0, -0.5, 1.8, 0.5, 0, -1] }
+        ),
+        makeConcreteTarget('target_3', '候选人 3（确定实体洗牌池：普通冷淡对象）', 0),
         makeRival('rival_1', '情敌 1'),
         makeRival('rival_2', '情敌 2'),
       ],
+      shuffleGroupIds: ['target_1', 'target_2', 'target_3'],
       focalAgentIndex: 0,
       policyPool: [
         { id: 'W', shortCode: 'W', name: '佛系撤退策略 (W)', category: 'human', policyFn: () => ({ targetId: 'target_1', actionId: 'withdraw' }) },

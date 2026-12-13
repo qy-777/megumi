@@ -188,6 +188,46 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
     };
   });
 
+  // Optional without-replacement anonymous permutation (concrete entities guaranteed to exist; priors derived from exact group composition)
+  if (scenario.shuffleGroupIds && scenario.shuffleGroupIds.length > 1) {
+    const groupIndices = scenario.shuffleGroupIds
+      .map((id) => agents.findIndex((a) => a.id === id))
+      .filter((idx) => idx >= 0);
+    if (groupIndices.length > 1) {
+      let sumPrior = 0;
+      for (const idx of groupIndices) {
+        const ag = agents[idx];
+        sumPrior += ag.fixedTrueState !== undefined ? (ag.fixedTrueState > 0 ? 1 : 0) : ag.priorState1;
+      }
+      const groupPrior = sumPrior / groupIndices.length;
+      for (const idx of groupIndices) {
+        marginalPriors[agents[idx].id] = groupPrior;
+      }
+      const payloads = groupIndices.map((idx) => ({
+        fixedTrueState: agents[idx].fixedTrueState,
+        priorState1: agents[idx].priorState1,
+        outKernel: agents[idx].outKernel,
+        inKernel: agents[idx].inKernel,
+      }));
+      for (let i = payloads.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        const tmp = payloads[i];
+        payloads[i] = payloads[j];
+        payloads[j] = tmp;
+      }
+      for (let k = 0; k < groupIndices.length; k++) {
+        const idx = groupIndices[k];
+        agents[idx] = {
+          ...agents[idx],
+          fixedTrueState: payloads[k].fixedTrueState,
+          priorState1: payloads[k].priorState1,
+          outKernel: payloads[k].outKernel,
+          inKernel: payloads[k].inKernel,
+        };
+      }
+    }
+  }
+
   const K = agents[0].actionSpace.length;
   for (const ag of agents) {
     if (ag.actionSpace.length !== K) {
