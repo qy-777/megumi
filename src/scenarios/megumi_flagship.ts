@@ -123,10 +123,16 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
       sweepValues: [0.4, 1.2, 2.0, 2.8, 3.6],
     },
     {
-      path: 'agents[0].budgetMax',
-      label: '自身总精力预算 B₀',
-      min: 30, max: 120, step: 30, defaultValue: 80,
-      sweepValues: [30, 60, 90, 120],
+      path: 'agents[0].budgetMax.time',
+      label: '自身时间预算 B_time',
+      min: 10, max: 60, step: 10, defaultValue: 40,
+      sweepValues: [10, 20, 30, 40, 50, 60],
+    },
+    {
+      path: 'agents[0].budgetMax.money',
+      label: '自身金钱预算 B_money',
+      min: 10, max: 60, step: 10, defaultValue: 40,
+      sweepValues: [10, 20, 30, 40, 50, 60],
     },
   ],
   defaultAxes: {
@@ -135,12 +141,12 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
   },
   buildScenario: (): ScenarioConfig => {
     const actions: ActionSpec[] = [
-      { id: 'withdraw', index: 0, name: '体面退场', cost: 0, penetration: 0, isTerminal: true, bypassChannel: true, rationale: '零成本体面撤退，不入局或及时止损。' },
-      { id: 'idle', index: 1, name: '日常路过', cost: 0, penetration: 0, isTerminal: false, rationale: '零成本观望；也是加藤惠与无感型最常发出的平淡信号。' },
-      { id: 'probe', index: 2, name: '日常约饭试探', cost: 6, penetration: { out: 0.5, base: 1.5, in: 1.0 }, isTerminal: false, rationale: '付出小额约饭成本，自带温和的破冰与抗噪穿透力。' },
-      { id: 'grand_confess', index: 3, name: '高调大场面表白', cost: 24, penetration: { out: 0, base: 8, in: 0 }, isTerminal: true, rationale: '声势大能强力击穿环境噪声，但穿透不了加藤惠的内心防备。' },
-      { id: 'sincere_private', index: 4, name: '私下用心破冰', cost: 24, penetration: { out: 2.0, base: 1.5, in: 8.0 }, isTerminal: true, rationale: '专门穿透平淡外壳与个人防备，同时具备一定抗环境噪声能力。' },
-      { id: 'self_improve', index: 5, name: '修炼表达与提升自身', cost: 12, penetration: 0, isTerminal: false, bypassChannel: true, selfEffects: { deltaOutBeta: 1.8, deltaSelfValue: 18 }, rationale: '花成本提升自身表达清晰度（β_out +1.8）并积累自身长期价值（+18），不向对手发信号。' },
+      { id: 'withdraw', index: 0, name: '体面退场', cost: { time: 0, money: 0, emotion: 0 }, penetration: 0, isTerminal: true, bypassChannel: true, rationale: '零成本体面撤退，不入局或及时止损。' },
+      { id: 'idle', index: 1, name: '日常路过', cost: { time: 1, money: 0, emotion: 0 }, penetration: 0, isTerminal: false, rationale: '极低时间成本观望；也是加藤惠与无感型最常发出的平淡信号。' },
+      { id: 'probe', index: 2, name: '日常约饭试探', cost: { time: 4, money: 4, emotion: 2 }, penetration: { out: 0.5, base: 1.5, in: 1.0 }, isTerminal: false, rationale: '均衡消耗少量时间/金钱/情绪，自带温和破冰穿透力。' },
+      { id: 'grand_confess', index: 3, name: '高调大场面表白', cost: { time: 2, money: 28, emotion: 18 }, penetration: { out: 0, base: 8, in: 0 }, isTerminal: true, rationale: '极省时间，但极度消耗金钱与面子情绪，能击穿环境噪声却穿透不了加藤惠防备。' },
+      { id: 'sincere_private', index: 4, name: '私下用心破冰', cost: { time: 16, money: 6, emotion: 10 }, penetration: { out: 2.0, base: 1.5, in: 8.0 }, isTerminal: true, rationale: '省钱但极耗时间与情绪精力，专门穿透平淡外壳与个人防备。' },
+      { id: 'self_improve', index: 5, name: '修炼表达（无鸡汤加分）', cost: { time: 14, money: 4, emotion: 4 }, penetration: 0, isTerminal: false, bypassChannel: true, selfEffects: { deltaOutBeta: 2.0 }, rationale: '不白送任何鸡汤分，唯一收益是提升 β_out (+2.0)，真实代价是消耗大量时间与机会窗口（可能被情敌抢先截胡！）。' },
     ];
 
     // Exclusive winner check: first agent to deliver idx>=3 to target wins exclusively
@@ -161,7 +167,8 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
       environment: { baseKernel: { enabled: true, beta: 2.0, gamma: 1.0, h: [0, 0, 0, 0, 0, 0] } },
       agents: [
         {
-          id: 'player_A', name: '你（主角）', priorState1: 0.5, fixedTrueState: 1, budgetMax: 80,
+          id: 'player_A', name: '你（主角）', priorState1: 0.5, fixedTrueState: 1,
+          budgetMax: { time: 40, money: 40, emotion: 40 },
           rationale: '携带自身表达核 M_out（β_out 可调，且可通过 self_improve 动作在局内付费提升），并通过 λ 调节成本敏感度。',
           actionSpace: actions.map((a) => ({ ...a })),
           outKernel: { enabled: true, beta: 2.0, gamma: 1.0, h: [0, 1.5, 0, -0.5, -0.5, 0] },
@@ -341,10 +348,10 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
           },
         },
         {
-          id: 'T', shortCode: 'T', name: '先修炼自身再破冰 (T)',
+          id: 'T', shortCode: 'T', name: '先修炼2轮再破冰 (T)',
           policyFn: (selfState) => {
-            if (selfState.t === 0) return { targetId: 'target', actionId: 'self_improve' };
-            if (selfState.t === 1) return { targetId: 'target', actionId: 'sincere_private' };
+            if (selfState.t <= 1) return { targetId: 'target', actionId: 'self_improve' };
+            if (selfState.t === 2) return { targetId: 'target', actionId: 'sincere_private' };
             return { targetId: 'target', actionId: 'withdraw' };
           },
         },

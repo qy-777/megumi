@@ -42,6 +42,13 @@ function buildAxisValues(min: number, max: number, step: number, preset?: number
   return vals;
 }
 
+function formatCost(c: number | Record<string, number>): string {
+  if (typeof c === 'number') return String(c);
+  return Object.entries(c)
+    .map(([k, v]) => `${k}:${v}`)
+    .join(' / ');
+}
+
 function formatPenetration(p: number | { out?: number; base?: number; in?: number }): string {
   if (typeof p === 'number') return `统一 ${p}`;
   return `out:${p.out ?? 0} / base:${p.base ?? 0} / in:${p.in ?? 0}`;
@@ -775,7 +782,7 @@ export default function App() {
                         <td className="py-2 px-3 font-mono font-semibold text-slate-800">
                           [{act.index}] {act.name} ({act.id})
                         </td>
-                        <td className="py-2 px-3 font-mono">{act.cost}</td>
+                        <td className="py-2 px-3 font-mono">{formatCost(act.cost)}</td>
                         <td className="py-2 px-3 font-mono">{formatPenetration(act.penetration)}</td>
                         <td className="py-2 px-3">{act.isTerminal ? '是 (isTerminal)' : '否'}</td>
                         <td className="py-2 px-3 text-slate-600">
@@ -823,7 +830,7 @@ export default function App() {
                           {pool && pool.length > 0
                             ? `推导总体先验 P₀(s=1) = ${(derivedPrior * 100).toFixed(1)}%（由下方人群权重自动计算）`
                             : `先验 P₀(s=1) = ${(ag.priorState1 * 100).toFixed(1)}%`}
-                          {' ｜ '}总预算 B = {ag.budgetMax}
+                          {' ｜ '}总预算 B = {formatCost(ag.budgetMax)}
                         </div>
                         <div>默认输出核 M_out = {formatKernel(ag.outKernel)}</div>
                         <div>默认输入核 M_in = {formatKernel(ag.inKernel)}</div>

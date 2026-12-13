@@ -14,6 +14,9 @@ export type ProbVector = number[];
 
 export type ChannelLayer = 'out' | 'base' | 'in';
 
+/** Scalar cost or multi-dimensional vector cost (e.g. { time: 15, money: 5, emotion: 10 }) */
+export type CostSpec = number | Record<string, number>;
+
 export type PenetrationSpec =
   | number
   | {
@@ -26,11 +29,11 @@ export interface ActionSpec {
   id: string;
   index: number;          // 0..K-1 isomorphic index in the generalized K-action space
   name: string;
-  cost: number;           // Objective resource cost C(a) >= 0
+  cost: CostSpec;         // Scalar or multi-dimensional objective resource cost C(a) >= 0
   /** Scalar applies uniformly to out/base/in; object specifies per-layer penetration (omitted defaults to 0) */
   penetration: PenetrationSpec;
   isTerminal?: boolean;   // Natural terminal/disengage action rule (default false; no hardcoded STOP)
-  /** If true (or if isTerminal && cost === 0), bypasses noisy channel sampling so disengage cannot freeload via noise */
+  /** If true (or if isTerminal && zero cost), bypasses noisy channel sampling so disengage cannot freeload via noise */
   bypassChannel?: boolean;
   /** Optional self-directed effects (defined freely by templates, e.g. improving own outKernel.beta or selfValue) */
   selfEffects?: {
@@ -109,6 +112,8 @@ export interface AgentRuntimeSelfState {
   budgetMax: number;
   budgetSpent: number;
   budgetRem: number;
+  /** Multi-dimensional remaining budgets (when budgetMax is a vector, e.g. { time, money, emotion }) */
+  budgetVecRem?: Record<string, number>;
   /** Auxiliary Bayesian belief map: beliefs[otherAgentId] = P(other.trueState === 1) */
   beliefs: Record<string, number>;
   terminated: boolean;
@@ -151,6 +156,8 @@ export interface AgentFinalState {
   budgetMax: number;
   budgetSpent: number;
   budgetRem: number;
+  /** Multi-dimensional spent budgets (when vector costs are used) */
+  budgetVecSpent?: Record<string, number>;
   terminated: boolean;
   peerTrueStates: Record<string, number>;
 }
@@ -194,7 +201,8 @@ export interface AgentConfig {
   priorState1: number;
   /** Optional fixed trueState (0 or 1); if omitted, sampled from priorState1 each trial */
   fixedTrueState?: number;
-  budgetMax: number;
+  /** Scalar or multi-dimensional budget limit B_i (e.g. { time: 40, money: 60, emotion: 50 }) */
+  budgetMax: CostSpec;
   /** Generalized complete K-action space A_i */
   actionSpace: ActionSpec[];
   /** Output action distortion kernel M_out */

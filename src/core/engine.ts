@@ -22,6 +22,7 @@ import {
   AgentFinalState,
   AgentRuntimeSelfState,
   AgentSettlementResult,
+  CostSpec,
   EpisodeResult,
   FullHistoryRecord,
   KernelConfig,
@@ -30,6 +31,41 @@ import {
   ScenarioConfig,
 } from './types.js';
 
+function scalarTotal(c: CostSpec): number {
+  if (typeof c === 'number') return c;
+  return Object.values(c).reduce((a, b) => a + b, 0);
+}
+
+function isZeroCost(c: CostSpec): boolean {
+  return scalarTotal(c) <= 1e-9;
+}
+
+function canAfford(cost: CostSpec, scalarRem: number, vecRem?: Record<string, number>): boolean {
+  if (typeof cost === 'number') {
+    return cost <= scalarRem + 1e-9;
+  }
+  if (!vecRem) return scalarTotal(cost) <= scalarRem + 1e-9;
+  for (const [k, v] of Object.entries(cost)) {
+    if (v > (vecRem[k] ?? 0) + 1e-9) return false;
+  }
+  return true;
+}
+
+function deductCost(
+  cost: CostSpec,
+  vecSpent?: Record<string, number>,
+  vecRem?: Record<string, number>
+): number {
+  if (typeof cost === 'number') return cost;
+  let total = 0;
+  for (const [k, v] of Object.entries(cost)) {
+    total += v;
+    if (vecSpent) vecSpent[k] = (vecSpent[k] ?? 0) + v;
+    if (vecRem) vecRem[k] = Math.max(0, (vecRem[k] ?? 0) - v);
+  }
+  return total;
+}
+
 interface InternalAgentState {
   id: string;
   trueState: number;
@@ -37,6 +73,8 @@ interface InternalAgentState {
   runtimeOutKernel: KernelConfig;
   budgetMax: number;
   budgetSpent: number;
+  budgetVecMax?: Record<string, number>;
+  budgetVecSpent?: Record<string, number>;
   terminated: boolean;
   stepsActive: number;
   beliefs: Record<string, number>;
@@ -173,13 +211,20 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         beliefs[peer.id] = marginalPriors[peer.id];
       }
     }
+    const isVecBudget = typeof ag.budgetMax !== 'number';
+    const vecMax = isVecBudget ? { ...(ag.budgetMax as Record<string, number>) } : undefined;
+    const vecSpent = isVecBudget
+      ? Object.fromEntries(Object.keys(vecMax!).map((k) => [k, 0]))
+      : undefined;
     return {
       id: ag.id,
       trueState,
       selfValueBonus: 0,
       runtimeOutKernel: { ...ag.outKernel },
-      budgetMax: ag.budgetMax,
+      budgetMax: scalarTotal(ag.budgetMax),
       budgetSpent: 0,
+      budgetVecMax: vecMax,
+      budgetVecSpent: vecSpent,
       terminated: false,
       stepsActive: 0,
       beliefs,
@@ -224,6 +269,15 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         ? Object.fromEntries(states.filter((p) => p.id !== st.id).map((p) => [p.id, p.trueState]))
         : undefined;
 
+      const currentVecRem = st.budgetVecMax
+        ? Object.fromEntries(
+            Object.entries(st.budgetVecMax).map(([k, maxV]) => [
+              k,
+              Math.max(0, maxV - (st.budgetVecSpent?.[k] ?? 0)),
+            ])
+          )
+        : undefined;
+
       const selfState: AgentRuntimeSelfState = {
         id: st.id,
         selfTrueState: st.trueState,
@@ -231,6 +285,7 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         budgetMax: st.budgetMax,
         budgetSpent: st.budgetSpent,
         budgetRem: Math.max(0, st.budgetMax - st.budgetSpent),
+        ...(currentVecRem ? { budgetVecRem: { ...currentVecRem } } : {}),
         beliefs: { ...st.beliefs },
         terminated: st.terminated,
         ...(oraclePeerTrueStates ? { oraclePeerTrueStates } : {}),
@@ -269,11 +324,11 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
           throw new Error(`Agent ${agCfg.id} returned unknown actionId "${decision.actionId}".`);
         }
 
-        // Enforce hard shared budget constraint across all simultaneous actions in round t
-        if (chosenAction.cost > roundBudgetRem + 1e-9) {
+        // Enforce hard shared budget constraint (scalar or per-dimension vector) across all simultaneous actions
+        if (!canAfford(chosenAction.cost, roundBudgetRem, currentVecRem)) {
           const affordable = [...agCfg.actionSpace]
-            .filter((a) => a.cost <= roundBudgetRem + 1e-9)
-            .sort((a, b) => a.cost - b.cost);
+            .filter((a) => canAfford(a.cost, roundBudgetRem, currentVecRem))
+            .sort((a, b) => scalarTotal(a.cost) - scalarTotal(b.cost));
           if (affordable.length === 0) {
             st.terminated = true;
             break;
@@ -281,7 +336,7 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
           chosenAction = affordable[0];
         }
 
-        roundBudgetRem -= chosenAction.cost;
+        roundBudgetRem -= deductCost(chosenAction.cost, undefined, currentVecRem);
         pendingActions.push({
           senderIdx: i,
           targetIdx: targetEntry.idx,
@@ -303,7 +358,7 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
       // P0 Fix: Zero-cost terminal disengage actions (or explicit bypassChannel) bypass noisy channel
       // so `withdraw` cannot freeload into a positive action via random noise.
       let observedIdx: number;
-      if (actionSpec.bypassChannel || (actionSpec.isTerminal && actionSpec.cost === 0)) {
+      if (actionSpec.bypassChannel || (actionSpec.isTerminal && isZeroCost(actionSpec.cost))) {
         observedIdx = actionSpec.index;
       } else {
         const probs = computeEffectiveObservationDist(
@@ -332,7 +387,8 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         }
       }
 
-      senderState.budgetSpent += actionSpec.cost;
+      const paidScalar = deductCost(actionSpec.cost, senderState.budgetVecSpent);
+      senderState.budgetSpent += paidScalar;
       senderState.stepsActive += 1;
 
       // Natural disengage via generic `isTerminal` property (zero hardcoded STOP branch)
@@ -348,7 +404,7 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         intendedActionIdx: actionSpec.index,
         observedActionId: observedSpec.id,
         observedActionIdx: observedIdx,
-        costPaidBySender: actionSpec.cost,
+        costPaidBySender: paidScalar,
       });
 
       // Subjective Bayesian update using ONLY receiver's own assumedKernel & assumedSignalMap
@@ -382,6 +438,7 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
       budgetMax: st.budgetMax,
       budgetSpent: st.budgetSpent,
       budgetRem: Math.max(0, st.budgetMax - st.budgetSpent),
+      ...(st.budgetVecSpent ? { budgetVecSpent: { ...st.budgetVecSpent } } : {}),
       terminated: st.terminated,
       peerTrueStates,
     };
