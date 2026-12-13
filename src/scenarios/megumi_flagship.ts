@@ -120,12 +120,13 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
       { id: 'self_improve', index: 7, name: '修炼自身表达', cost: { time: 10, money: 3, emotion: 3 }, penetration: 0, isTerminal: false, bypassChannel: true, selfEffects: { deltaOutBeta: 1.5 }, rationale: '不送鸡汤分，纯粹提升自身 β_out (+1.5)，代价是消耗时间窗口与被情敌抢先的风险。' },
     ];
 
-    // True Omniscient Oracle Benchmark (uses visibility: 'omniscient' to quantify theoretical upper bound & VoI)
+    // True Omniscient Oracle Benchmark: withdraws immediately on s=0 (zero cost/ruin),
+    // and on s>=1 boosts own expression once then executes optimal sincere_deep!
     const oracleBenchmarkPolicy: PolicyFn = (selfState) => {
       const tState = selfState.oraclePeerTrueStates?.['target'] ?? 0;
       if (tState === 0) return { targetId: 'target', actionId: 'withdraw' };
-      // For s=2 (Megumi) or s=1 (Normal Reliable), immediately execute optimal sincere_deep
-      if (selfState.t === 0) return { targetId: 'target', actionId: 'sincere_deep' };
+      if (selfState.t === 0) return { targetId: 'target', actionId: 'self_improve' };
+      if (selfState.t === 1) return { targetId: 'target', actionId: 'sincere_deep' };
       return { targetId: 'target', actionId: 'withdraw' };
     };
 
