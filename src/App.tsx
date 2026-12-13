@@ -7,14 +7,21 @@ import {
   SerializableTemplateJSON,
   templateToEditableJSON,
 } from './core/templateSerialization';
+import { MEGUMI_FLAGSHIP_TEMPLATE } from './scenarios/megumi_flagship';
 import { V2_TEMPLATES } from './scenarios/v2_orthogonal_suite';
+
+const ALL_BUILTIN_TEMPLATES: ScenarioTemplate[] = [
+  MEGUMI_FLAGSHIP_TEMPLATE,
+  ...V2_TEMPLATES,
+];
 
 const POLICY_COLORS: Record<string, string> = {
   W: '#64748b', // Slate (Withdraw)
   P: '#2563eb', // Blue (Probe)
   D: '#dc2626', // Red (Direct)
   S: '#0891b2', // Cyan (Strict / Spread)
-  L: '#d97706', // Amber (Lenient)
+  L: '#d97706', // Amber (Lenient / Sincere)
+  G: '#db2777', // Pink (Grand Confess)
   B: '#7c3aed', // Violet (Base push)
   I: '#059669', // Emerald (In proof)
   O: '#ea580c', // Orange (Out structured)
@@ -73,10 +80,10 @@ function loadSavedTemplates(): ScenarioTemplate[] {
 
 export default function App() {
   const [templates, setTemplates] = useState<ScenarioTemplate[]>(() => [
-    ...V2_TEMPLATES,
+    ...ALL_BUILTIN_TEMPLATES,
     ...loadSavedTemplates(),
   ]);
-  const [selectedId, setSelectedId] = useState<string>(V2_TEMPLATES[0].id);
+  const [selectedId, setSelectedId] = useState<string>(ALL_BUILTIN_TEMPLATES[0].id);
   const template: ScenarioTemplate = useMemo(
     () => templates.find((t) => t.id === selectedId) ?? templates[0],
     [templates, selectedId]
@@ -90,17 +97,17 @@ export default function App() {
 
   const [knobValues, setKnobValues] = useState<Record<string, number>>(() => {
     const init: Record<string, number> = {};
-    for (const k of V2_TEMPLATES[0].knobs) init[knobKey(k.path)] = k.defaultValue;
+    for (const k of ALL_BUILTIN_TEMPLATES[0].knobs) init[knobKey(k.path)] = k.defaultValue;
     return init;
   });
-  const [xPath, setXPath] = useState<string>(V2_TEMPLATES[0].defaultAxes.xPath);
-  const [yPath, setYPath] = useState<string>(V2_TEMPLATES[0].defaultAxes.yPath);
+  const [xPath, setXPath] = useState<string>(ALL_BUILTIN_TEMPLATES[0].defaultAxes.xPath);
+  const [yPath, setYPath] = useState<string>(ALL_BUILTIN_TEMPLATES[0].defaultAxes.yPath);
   const [mcRuns, setMcRuns] = useState<number>(300);
   const [zThreshold, setZThreshold] = useState<number>(1.96);
   const [hoveredCell, setHoveredCell] = useState<{ yIdx: number; xIdx: number } | null>(null);
 
   const persistCustomTemplates = (all: ScenarioTemplate[]) => {
-    const builtInIds = new Set(V2_TEMPLATES.map((t) => t.id));
+    const builtInIds = new Set(ALL_BUILTIN_TEMPLATES.map((t) => t.id));
     const customs = all.filter((t) => !builtInIds.has(t.id)).map(templateToEditableJSON);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(customs));
