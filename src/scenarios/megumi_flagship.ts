@@ -15,6 +15,30 @@ import { ScenarioTemplate } from '../core/template.js';
 import { ActionSpec, FullHistoryRecord, PolicyFn, ScenarioConfig } from '../core/types.js';
 import { createNeutralObjective } from '../utilities/presets.js';
 
+function didWinTarget(h: readonly FullHistoryRecord[], agentId: string): boolean {
+  for (const r of h) {
+    if (r.toId === 'target' && r.intendedActionIdx >= 3 && r.observedActionIdx >= 3) {
+      return r.fromId === agentId;
+    }
+  }
+  return false;
+}
+
+/** Rebinds player_A's utilityFn cleanly on a cloned ScenarioConfig (avoids closure staleness!) */
+function bindPlayerAUtility(sc: ScenarioConfig, uNormal: number, lam: number): void {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (sc as any)._uNormal = uNormal;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (sc as any)._lambda = lam;
+  sc.agents[0].objective.utilityFn = (h, f) => {
+    const won = didWinTarget(h, f.id);
+    const tState = f.peerTrueStates['target'];
+    const reward = won ? (tState === 2 ? 100 : tState === 1 ? uNormal : 0) : 0;
+    const ruined = h.some((r) => r.fromId === f.id && r.intendedActionIdx >= 3 && tState === 0);
+    return reward - lam * ((ruined ? 15 : 0) + f.budgetSpent);
+  };
+}
+
 export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
   id: 'megumi_flagship',
   shortLabel: '★ 旗舰：追加藤惠',
@@ -22,7 +46,7 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
   displayMode: 'focal_policy_phase',
   envRationale: 'T=6 轮模拟从初识到确立关系的完整窗口；引入活跃情敌 B（排他名额先到先得），打破“理想加藤惠没人追”的动漫童话假设。',
   sceneContext: '【情境】你在现实人群中寻找像“加藤惠”一样表面平淡如路人、内心却极其靠谱的理想伴侣，而且她身边大概率还有活跃的情敌在竞争。 【冲突】真·加藤惠表面极其冷淡（和真没兴趣的人几乎一模一样），客套海王反而热情十倍；你自身表达可能跑偏，预算也有限，拖太久还可能被情敌抢先。 【问题】当你提升自身表达（β_out）、稍微放宽目标预期（U_normal）或面临不同情敌强度时，该佛系撤退、快刀严筛、慢热私下破冰，还是高调抢跑？',
-  coreConclusion: '当自身表达清晰度低（β_out ≤ 1.2）时，无论预期怎么放宽都容易陷入必亏死区（W）；随着自身表达提升（β_out ≥ 2.0），若你死磕完美加藤惠（U_normal ≤ 20），慢热私下破冰（L）是唯一解，而当你稍微放宽对普通靠谱对象的预期（U_normal ≥ 60）后，快刀严筛（S）或直接抢跑（G）迅速反超并大幅拉高正收益。',
+  coreConclusion: '（500次仿真实测）在默认半计成本（λ=0.5）与情敌竞争下：若死磕完美加藤惠（U_normal=0），因占比仅 15% 且存在情敌截胡，全线为必亏死区（W）；只有当你同时“放宽对普通靠谱对象的预期（U_normal ≥ 60）”并“提升自身表达清晰度（β_out ≥ 1.2~2.8）”时，右上角才会相变为慢热私下破冰（L）占优。若将成本敏感度调至 λ=0（不在乎过程花费、只看成功率），则全线翻转为 L 占优。',
   participants: {
     activePlayer: '你（player_A）：携带自身输出表达核 M_out（β_out 可调），在撤退（W）、快刀严筛（S）、慢热私下破冰（L）与高调抢跑（G）中择优。',
     opponents: '活跃情敌 B（rival_B，预算 B_rival 可调，先到先得排他竞争）+ 4 类不可知目标人群池（15% 真·加藤惠 / 25% 普通靠谱 / 25% 热情客套 / 35% 真·冷淡无感）。',
@@ -64,9 +88,20 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
       min: 0, max: 80, step: 20, defaultValue: 40,
       sweepValues: [0, 20, 40, 60, 80],
       apply: (sc, val) => {
-        // Store U_normal cleanly on focal agent's extra metadata via closure-safe budget/action or custom property
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (sc as any)._uNormal = val;
+        const lam = (sc as any)._lambda ?? 0.5;
+        bindPlayerAUtility(sc, val, lam);
+      },
+    },
+    {
+      path: 'cost_weight_lambda',
+      label: '成本敏感度 λ（0=只看成功率, 1=算净收益）',
+      min: 0, max: 1, step: 0.25, defaultValue: 0.5,
+      sweepValues: [0, 0.25, 0.5, 0.75, 1.0],
+      apply: (sc, val) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const uNormal = (sc as any)._uNormal ?? 40;
+        bindPlayerAUtility(sc, uNormal, val);
       },
     },
     {
@@ -102,9 +137,9 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
     const actions: ActionSpec[] = [
       { id: 'withdraw', index: 0, name: '体面退场', cost: 0, penetration: 0, isTerminal: true, bypassChannel: true, rationale: '零成本体面撤退，不入局或及时止损。' },
       { id: 'idle', index: 1, name: '日常路过', cost: 0, penetration: 0, isTerminal: false, rationale: '零成本观望；也是加藤惠与无感型最常发出的平淡信号。' },
-      { id: 'probe', index: 2, name: '日常约饭试探', cost: 5, penetration: 0, isTerminal: false, rationale: '低成本共同活动试探，无额外穿透力。' },
-      { id: 'grand_confess', index: 3, name: '高调大场面表白', cost: 24, penetration: { out: 0, base: 10, in: 0 }, isTerminal: true, rationale: '声势大能击穿环境噪声，但穿透不了加藤惠的内心防备。' },
-      { id: 'sincere_private', index: 4, name: '私下用心破冰', cost: 24, penetration: { out: 2, base: 0, in: 10 }, isTerminal: true, rationale: '专门穿透平淡外壳与个人防备，但依赖自身基础表达。' },
+      { id: 'probe', index: 2, name: '日常约饭试探', cost: 6, penetration: { out: 0.5, base: 1.5, in: 1.0 }, isTerminal: false, rationale: '付出小额约饭成本，自带温和的破冰与抗噪穿透力。' },
+      { id: 'grand_confess', index: 3, name: '高调大场面表白', cost: 24, penetration: { out: 0, base: 8, in: 0 }, isTerminal: true, rationale: '声势大能强力击穿环境噪声，但穿透不了加藤惠的内心防备。' },
+      { id: 'sincere_private', index: 4, name: '私下用心破冰', cost: 24, penetration: { out: 2.0, base: 1.5, in: 8.0 }, isTerminal: true, rationale: '专门穿透平淡外壳与个人防备，同时具备一定抗环境噪声能力。' },
     ];
 
     // Exclusive winner check: first agent to deliver idx>=3 to target wins exclusively
@@ -117,22 +152,23 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
       return false;
     };
 
-    const scenario: ScenarioConfig & { _uNormal?: number } = {
+    const scenario: ScenarioConfig & { _uNormal?: number; _lambda?: number } = {
       _uNormal: 40,
+      _lambda: 0.5,
       meta: MEGUMI_FLAGSHIP_TEMPLATE.meta,
       horizonT: 6,
       environment: { baseKernel: { enabled: true, beta: 2.0, gamma: 1.0, h: [0, 0, 0, 0, 0] } },
       agents: [
         {
           id: 'player_A', name: '你（主角）', priorState1: 0.5, fixedTrueState: 1, budgetMax: 80,
-          rationale: '携带自身表达核 M_out（β_out 可调），在 4 种人际策略间权衡。',
+          rationale: '携带自身表达核 M_out（β_out 可调），并通过 λ 调节“只看成功率”还是“精算净收益”。',
           actionSpace: actions.map((a) => ({ ...a })),
-          outKernel: { enabled: true, beta: 2.0, gamma: 1.0, h: [0, 2.2, 0, -1.0, -1.0] },
+          outKernel: { enabled: true, beta: 2.0, gamma: 1.0, h: [0, 1.5, 0, -0.5, -0.5] },
           inKernel: { enabled: false },
           policyId: 'L',
           policyFn: () => ({ targetId: 'target', actionId: 'withdraw' }),
           objective: {
-            description: '抢先打动真·加藤惠得 +100，打动普通靠谱对象得 +U_normal，误向客套/无感型表白额外扣 -25，减累计成本。',
+            description: '抢先打动真·加藤惠得 +100，打动普通靠谱得 +U_normal；扣除 λ*(累计成本 + 误投惩罚15)。λ=0 表示完全不在乎过程损失、只在乎成功率。',
             successCondition: (h, f) => didWinTarget(h, f.id) && f.peerTrueStates['target'] >= 1,
             ruinCondition: (h, f) =>
               h.some((r) => r.fromId === f.id && r.intendedActionIdx >= 3 && f.peerTrueStates['target'] === 0),
@@ -140,10 +176,10 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
               const won = didWinTarget(h, f.id);
               const tState = f.peerTrueStates['target'];
               const uNormal = scenario._uNormal ?? 40;
-              // tState === 2 => True Megumi (100); tState === 1 => Normal Reliable (uNormal); tState === 0 => Low value
+              const lam = scenario._lambda ?? 0.5;
               const reward = won ? (tState === 2 ? 100 : tState === 1 ? uNormal : 0) : 0;
               const ruined = h.some((r) => r.fromId === f.id && r.intendedActionIdx >= 3 && tState === 0);
-              return reward - (ruined ? 25 : 0) - f.budgetSpent;
+              return reward - lam * ((ruined ? 15 : 0) + f.budgetSpent);
             },
           },
         },
