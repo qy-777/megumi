@@ -32,6 +32,11 @@ export interface ActionSpec {
   isTerminal?: boolean;   // Natural terminal/disengage action rule (default false; no hardcoded STOP)
   /** If true (or if isTerminal && cost === 0), bypasses noisy channel sampling so disengage cannot freeload via noise */
   bypassChannel?: boolean;
+  /** Optional self-directed effects (defined freely by templates, e.g. improving own outKernel.beta or selfValue) */
+  selfEffects?: {
+    deltaOutBeta?: number;
+    deltaSelfValue?: number;
+  };
   /** Explains WHY this action's cost & penetration are set to these values */
   rationale?: string;
 }
@@ -141,6 +146,8 @@ export type PolicyFn = (
 export interface AgentFinalState {
   id: string;
   trueState: number; // 0 or 1 (only visible at post-episode settlement!)
+  /** Cumulative self-value investment gained during the episode (default 0) */
+  selfValueBonus: number;
   budgetMax: number;
   budgetSpent: number;
   budgetRem: number;

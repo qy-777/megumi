@@ -33,10 +33,9 @@ function bindPlayerAUtility(sc: ScenarioConfig, uNormal: number, lam: number): v
   sc.agents[0].objective.utilityFn = (h, f) => {
     const won = didWinTarget(h, f.id);
     const tState = f.peerTrueStates['target'];
-    // Visible low-noise value (V_face=30 for Megumi) + hidden high-noise gentle value (V_gentle=70)
     const reward = won ? (tState === 2 ? 30 + 70 : tState === 1 ? uNormal : 0) : 0;
-    const ruined = h.some((r) => r.fromId === f.id && r.intendedActionIdx >= 3 && tState === 0);
-    return reward - lam * ((ruined ? 15 : 0) + f.budgetSpent);
+    const ruined = h.some((r) => r.fromId === f.id && r.intendedActionIdx >= 3 && r.intendedActionIdx <= 4 && tState === 0);
+    return reward + f.selfValueBonus - lam * ((ruined ? 15 : 0) + f.budgetSpent);
   };
 }
 
@@ -141,6 +140,7 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
       { id: 'probe', index: 2, name: '日常约饭试探', cost: 6, penetration: { out: 0.5, base: 1.5, in: 1.0 }, isTerminal: false, rationale: '付出小额约饭成本，自带温和的破冰与抗噪穿透力。' },
       { id: 'grand_confess', index: 3, name: '高调大场面表白', cost: 24, penetration: { out: 0, base: 8, in: 0 }, isTerminal: true, rationale: '声势大能强力击穿环境噪声，但穿透不了加藤惠的内心防备。' },
       { id: 'sincere_private', index: 4, name: '私下用心破冰', cost: 24, penetration: { out: 2.0, base: 1.5, in: 8.0 }, isTerminal: true, rationale: '专门穿透平淡外壳与个人防备，同时具备一定抗环境噪声能力。' },
+      { id: 'self_improve', index: 5, name: '修炼表达与提升自身', cost: 12, penetration: 0, isTerminal: false, bypassChannel: true, selfEffects: { deltaOutBeta: 1.8, deltaSelfValue: 18 }, rationale: '花成本提升自身表达清晰度（β_out +1.8）并积累自身长期价值（+18），不向对手发信号。' },
     ];
 
     // Exclusive winner check: first agent to deliver idx>=3 to target wins exclusively
@@ -158,39 +158,39 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
       _lambda: 0.5,
       meta: MEGUMI_FLAGSHIP_TEMPLATE.meta,
       horizonT: 6,
-      environment: { baseKernel: { enabled: true, beta: 2.0, gamma: 1.0, h: [0, 0, 0, 0, 0] } },
+      environment: { baseKernel: { enabled: true, beta: 2.0, gamma: 1.0, h: [0, 0, 0, 0, 0, 0] } },
       agents: [
         {
           id: 'player_A', name: '你（主角）', priorState1: 0.5, fixedTrueState: 1, budgetMax: 80,
-          rationale: '携带自身表达核 M_out（β_out 可调），并通过 λ 调节“只看成功率”还是“精算净收益”。',
+          rationale: '携带自身表达核 M_out（β_out 可调，且可通过 self_improve 动作在局内付费提升），并通过 λ 调节成本敏感度。',
           actionSpace: actions.map((a) => ({ ...a })),
-          outKernel: { enabled: true, beta: 2.0, gamma: 1.0, h: [0, 1.5, 0, -0.5, -0.5] },
+          outKernel: { enabled: true, beta: 2.0, gamma: 1.0, h: [0, 1.5, 0, -0.5, -0.5, 0] },
           inKernel: { enabled: false },
           policyId: 'L',
           policyFn: () => ({ targetId: 'target', actionId: 'withdraw' }),
           objective: {
-            description: 'U_A = (V_face[30] + V_gentle[70])·I(win ∧ s_T=2) + U_normal·I(win ∧ s_T=1) - λ·[ΣC(a_t) + 15·I(commit ∧ s_T=0)]',
-            rationale: '将加藤惠价值拆分为低噪声显性颜值(30)与高噪声隐性温柔(70)；普通靠谱女生收益 U_normal 可自由调至 0（非加藤惠不可）；λ 控制是否计较过程花费与翻车损失。',
+            description: 'U_A = (V_face[30] + V_gentle[70])·I(win ∧ s_T=2) + U_normal·I(win ∧ s_T=1) + V_self - λ·[ΣC(a_t) + 15·I(commit ∧ s_T=0)]',
+            rationale: '颜值与温柔正交分布；普通靠谱女生收益 U_normal 可调至 0；V_self 记录局内修炼自身带来的长期价值积累；λ 控制是否计较过程花费。',
             successCondition: (h, f) => didWinTarget(h, f.id) && f.peerTrueStates['target'] >= 1,
             ruinCondition: (h, f) =>
-              h.some((r) => r.fromId === f.id && r.intendedActionIdx >= 3 && f.peerTrueStates['target'] === 0),
+              h.some((r) => r.fromId === f.id && r.intendedActionIdx >= 3 && r.intendedActionIdx <= 4 && f.peerTrueStates['target'] === 0),
             utilityFn: (h, f) => {
               const won = didWinTarget(h, f.id);
               const tState = f.peerTrueStates['target'];
               const uNormal = scenario._uNormal ?? 40;
               const lam = scenario._lambda ?? 0.5;
               const reward = won ? (tState === 2 ? 100 : tState === 1 ? uNormal : 0) : 0;
-              const ruined = h.some((r) => r.fromId === f.id && r.intendedActionIdx >= 3 && tState === 0);
-              return reward - lam * ((ruined ? 15 : 0) + f.budgetSpent);
+              const ruined = h.some((r) => r.fromId === f.id && r.intendedActionIdx >= 3 && r.intendedActionIdx <= 4 && tState === 0);
+              return reward + f.selfValueBonus - lam * ((ruined ? 15 : 0) + f.budgetSpent);
             },
           },
         },
         {
           id: 'rival_B', name: '异质情敌池 B（3类人类竞争者）', priorState1: 0.5, fixedTrueState: 1, budgetMax: 60,
-          rationale: '加藤惠自带低噪声显性颜值（V_face=30），天然吸引三类不同人类情敌：高调直球海王（40%）、慢热真诚劲敌（35%）、犹豫观望暗恋者（25%）。',
-          policyDescription: '每局按比例抽样：海王快速大场面施压无果即撤；真诚劲敌持续试探并私下破冰；犹豫者仅观望试探。',
+          rationale: '显性颜值不止加藤惠有，高颜值群体天然吸引三类不同人类情敌：高调直球型（40%）、慢热真诚劲敌（35%）、犹豫观望型（25%）。',
+          policyDescription: '每局按比例抽样：海王快速大场面施压；真诚劲敌持续试探并私下破冰；犹豫者仅观望试探。',
           actionSpace: actions.map((a) => ({ ...a })),
-          outKernel: { enabled: true, beta: 2.0, gamma: 1.0, h: [0, 1.0, 0, 0, 0] },
+          outKernel: { enabled: true, beta: 2.0, gamma: 1.0, h: [0, 1.0, 0, 0, 0, 0] },
           inKernel: { enabled: false },
           policyId: 'rival_pool',
           policyFn: (selfState) => ({ targetId: 'target', actionId: selfState.t === 0 ? 'probe' : 'idle' }),
@@ -274,10 +274,10 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
           objective: createNeutralObjective(),
           populationPool: [
             {
-              weight: 0.15, label: '理想真·加藤惠 (s=2)',
+              weight: 0.15, label: '高颜值 + 隐性温柔（真·加藤惠, s=2）',
               variant: {
                 fixedTrueState: 2,
-                outKernel: { enabled: true, beta: 0.8, gamma: 0, h: [0, 2.5, -1.0, -2.0, -2.0] },
+                outKernel: { enabled: true, beta: 0.8, gamma: 0, h: [0, 2.5, -1.0, -2.0, -2.0, -2.0] },
                 inKernel: { enabled: false },
                 objective: {
                   description: 'U_M = 100·I(sincere_private) + 15·N(probe) - 30·I(grand_confess) - ΣC(a_t)',
@@ -293,7 +293,7 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
               },
             },
             {
-              weight: 0.25, label: '普通靠谱女生 (s=1)',
+              weight: 0.25, label: '普通颜值 + 隐性温柔靠谱 (s=1)',
               variant: {
                 fixedTrueState: 1,
                 outKernel: { enabled: false },
@@ -307,11 +307,11 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
               },
             },
             {
-              weight: 0.25, label: '高热情客套型 (s=0)',
-              variant: { fixedTrueState: 0, outKernel: { enabled: true, beta: 1.0, gamma: 0, h: [0, -1.0, 2.5, 0, 0] } },
+              weight: 0.25, label: '高颜值 + 热情客套陷阱 (s=0)',
+              variant: { fixedTrueState: 0, outKernel: { enabled: true, beta: 1.0, gamma: 0, h: [0, -1.0, 2.5, 0, 0, -2.0] } },
             },
             {
-              weight: 0.35, label: '真·冷淡无感型 (s=0)',
+              weight: 0.35, label: '普通颜值 + 真·冷淡无感 (s=0)',
               variant: { fixedTrueState: 0, outKernel: { enabled: false }, inKernel: { enabled: false } },
             },
           ],
@@ -338,6 +338,14 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
             const pos = inc.filter((h) => (h.observedOpponentActionIdx ?? 0) >= 2).length;
             if (pos >= 1 || selfState.t >= 1) return { targetId: 'target', actionId: 'sincere_private' };
             return { targetId: 'target', actionId: 'probe' };
+          },
+        },
+        {
+          id: 'T', shortCode: 'T', name: '先修炼自身再破冰 (T)',
+          policyFn: (selfState) => {
+            if (selfState.t === 0) return { targetId: 'target', actionId: 'self_improve' };
+            if (selfState.t === 1) return { targetId: 'target', actionId: 'sincere_private' };
+            return { targetId: 'target', actionId: 'withdraw' };
           },
         },
         {

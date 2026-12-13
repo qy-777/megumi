@@ -22,6 +22,7 @@ const POLICY_COLORS: Record<string, string> = {
   S: '#0891b2', // Cyan (Strict / Spread)
   L: '#d97706', // Amber (Lenient / Sincere)
   G: '#db2777', // Pink (Grand Confess)
+  T: '#9333ea', // Purple (Self-Improve then Sincere)
   B: '#7c3aed', // Violet (Base push)
   I: '#059669', // Emerald (In proof)
   O: '#ea580c', // Orange (Out structured)

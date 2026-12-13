@@ -33,6 +33,8 @@ import {
 interface InternalAgentState {
   id: string;
   trueState: number;
+  selfValueBonus: number;
+  runtimeOutKernel: KernelConfig;
   budgetMax: number;
   budgetSpent: number;
   terminated: boolean;
@@ -174,6 +176,8 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
     return {
       id: ag.id,
       trueState,
+      selfValueBonus: 0,
+      runtimeOutKernel: { ...ag.outKernel },
       budgetMax: ag.budgetMax,
       budgetSpent: 0,
       terminated: false,
@@ -305,7 +309,7 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         const probs = computeEffectiveObservationDist(
           actionSpec.index,
           actionSpec.penetration,
-          senderCfg.outKernel,
+          senderState.runtimeOutKernel,
           scenario.environment.baseKernel,
           receiverCfg.inKernel,
           K
@@ -314,6 +318,19 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         observedIdx = sampleDiscrete(probs, rng);
       }
       const observedSpec = receiverCfg.actionSpace[observedIdx];
+
+      // Apply optional template-defined self-directed effects (e.g. improving own expression or value)
+      if (actionSpec.selfEffects) {
+        if (actionSpec.selfEffects.deltaOutBeta && senderState.runtimeOutKernel.enabled) {
+          senderState.runtimeOutKernel = {
+            ...senderState.runtimeOutKernel,
+            beta: (senderState.runtimeOutKernel.beta ?? 0) + actionSpec.selfEffects.deltaOutBeta,
+          };
+        }
+        if (actionSpec.selfEffects.deltaSelfValue) {
+          senderState.selfValueBonus += actionSpec.selfEffects.deltaSelfValue;
+        }
+      }
 
       senderState.budgetSpent += actionSpec.cost;
       senderState.stepsActive += 1;
@@ -361,6 +378,7 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
     const finalState: AgentFinalState = {
       id: st.id,
       trueState: st.trueState,
+      selfValueBonus: st.selfValueBonus,
       budgetMax: st.budgetMax,
       budgetSpent: st.budgetSpent,
       budgetRem: Math.max(0, st.budgetMax - st.budgetSpent),
