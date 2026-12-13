@@ -374,12 +374,18 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
       }
       const observedSpec = receiverCfg.actionSpace[observedIdx];
 
-      // Apply optional template-defined self-directed effects (e.g. improving own expression or value)
+      // Apply optional template-defined self-directed effects (with optional diminishing returns above anchor)
       if (actionSpec.selfEffects) {
         if (actionSpec.selfEffects.deltaOutBeta && senderState.runtimeOutKernel.enabled) {
+          const curBeta = senderState.runtimeOutKernel.beta ?? 0;
+          const anchor = actionSpec.selfEffects.diminishingAnchor;
+          const effDelta =
+            anchor !== undefined && curBeta > anchor
+              ? actionSpec.selfEffects.deltaOutBeta / (1 + (curBeta - anchor))
+              : actionSpec.selfEffects.deltaOutBeta;
           senderState.runtimeOutKernel = {
             ...senderState.runtimeOutKernel,
-            beta: (senderState.runtimeOutKernel.beta ?? 0) + actionSpec.selfEffects.deltaOutBeta,
+            beta: curBeta + effDelta,
           };
         }
         if (actionSpec.selfEffects.deltaSelfValue) {

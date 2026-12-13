@@ -35,9 +35,11 @@ export interface ActionSpec {
   isTerminal?: boolean;   // Natural terminal/disengage action rule (default false; no hardcoded STOP)
   /** If true (or if isTerminal && zero cost), bypasses noisy channel sampling so disengage cannot freeload via noise */
   bypassChannel?: boolean;
-  /** Optional self-directed effects (defined freely by templates, e.g. improving own outKernel.beta or selfValue) */
+  /** Optional self-directed effects (defined freely by templates, e.g. improving own outKernel.beta with diminishing returns) */
   selfEffects?: {
     deltaOutBeta?: number;
+    /** Optional baseline anchor (e.g. beta_c); above this anchor, deltaOutBeta diminishes as delta / (1 + (beta - anchor)) */
+    diminishingAnchor?: number;
     deltaSelfValue?: number;
   };
   /** Explains WHY this action's cost & penetration are set to these values */

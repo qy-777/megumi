@@ -123,7 +123,7 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
       { id: 'casual_social', index: 2, name: '一般社交 (基准1:1)', cost: { time: 1, emotion: 1 }, penetration: { out: 0.3, base: 0.5, in: 0.3 }, isTerminal: false, rationale: '无量纲成本基准 1:1；低穿透力，易在底噪下混叠。' },
       { id: 'focused_date', index: 3, name: '一对一真诚约会', cost: { time: 2.5, emotion: 2 }, penetration: { out: 0.8, base: 1.5, in: 1.2 }, isTerminal: false, rationale: '耗时与心力约为一般社交的 2~2.5 倍，高清晰度互动。' },
       { id: 'commit_push', index: 4, name: '明确表白推进', cost: { time: 1, emotion: 5 }, penetration: { out: 1.5, base: 3.0, in: 3.0 }, isTerminal: true, rationale: '耗时短但情绪压迫极高（5倍心力），强穿透力。' },
-      { id: 'self_improve', index: 5, name: '修炼自身表达', cost: { time: 1.5, emotion: 3.5 }, penetration: 0, isTerminal: false, bypassChannel: true, selfEffects: { deltaOutBeta: 1.5 }, rationale: '核心消耗刻意练习心力（3.5）+ 少量时间（1.5），提升 β_out (+1.5)。' },
+      { id: 'self_improve', index: 5, name: '修炼自身表达(边际递减)', cost: { time: 1.5, emotion: 3.5 }, penetration: 0, isTerminal: false, bypassChannel: true, selfEffects: { deltaOutBeta: 1.5, diminishingAnchor: BETA_C }, rationale: '低于一般人基准 β_c=2.35 时全额提升 +1.5；高于常人后边际收益按 1/(1+β-β_c) 递减（越偏离常人越难拔高）。' },
     ];
 
     const targetIds = ['target_1', 'target_2', 'target_3'];
@@ -246,6 +246,17 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
             successCondition: (h, f) => {
               const wonId = findWonTarget(h, f.id);
               return wonId !== null && (f.peerTrueStates[wonId] ?? 0) >= 1;
+            },
+            ruinCondition: (h, f) => {
+              // Explicitly tracks whether a rival preempted a high-value target before player_A!
+              const r1Won = findWonTarget(h, 'rival_1');
+              const r2Won = findWonTarget(h, 'rival_2');
+              const myWon = findWonTarget(h, f.id);
+              if (myWon && (f.peerTrueStates[myWon] ?? 0) >= 1) return false;
+              return Boolean(
+                (r1Won && (f.peerTrueStates[r1Won] ?? 0) >= 1) ||
+                (r2Won && (f.peerTrueStates[r2Won] ?? 0) >= 1)
+              );
             },
             utilityFn: (h, f) => {
               const wonId = findWonTarget(h, f.id);
