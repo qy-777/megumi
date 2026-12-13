@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { runSweep2D, setByDotPath, Sweep2DResult } from './core/sweeper';
 import { ScenarioTemplate } from './core/template';
-import { ORTHOGONAL_TEMPLATES } from './scenarios/orthogonal_suite';
+import { V2_TEMPLATES as ORTHOGONAL_TEMPLATES } from './scenarios/v2_orthogonal_suite';
 
 const POLICY_COLORS: Record<string, string> = {
   W: '#64748b', // Slate (Withdraw)
