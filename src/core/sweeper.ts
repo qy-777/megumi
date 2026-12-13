@@ -260,7 +260,7 @@ export function evaluateCell(
     }
     const varDiff = monteCarloRuns > 1 ? sumDiffSq / (monteCarloRuns - 1) : 0;
     const seDiff = Math.sqrt(varDiff / monteCarloRuns);
-    if (meanDiff < zThreshold * seDiff) {
+    if (meanDiff <= 1e-12 || meanDiff < zThreshold * seDiff) {
       isCriticalBand = true;
     }
   }
