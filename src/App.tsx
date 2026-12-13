@@ -16,6 +16,7 @@ import {
   materializeStructureWithKnobs,
   scoreMetricsUnderObjective,
   simulateScenarioPolicies,
+  simulateSymmetricBilateralMatrix,
 } from './engine/mathCore';
 import {
   project2DGridUnderObjective,
@@ -42,6 +43,7 @@ export function App() {
   const [sweepX, setSweepX] = useState<string>(activeTpl.exposedKnobs.defaultSweepX);
   const [sweepY, setSweepY] = useState<string>(activeTpl.exposedKnobs.defaultSweepY);
   const [studioOpen, setStudioOpen] = useState<boolean>(false);
+  const [showBimatrix, setShowBimatrix] = useState<boolean>(false);
 
   const selectTemplate = (idx: number) => {
     const t = templates[idx];
@@ -81,6 +83,11 @@ export function App() {
   const projected2D = useMemo(() => {
     return project2DGridUnderObjective(raw2D, objective);
   }, [raw2D, objective]);
+
+  const bimatrix = useMemo(() => {
+    if (!showBimatrix) return null;
+    return simulateSymmetricBilateralMatrix(currentStruct, activeTpl.policyPool, 1500);
+  }, [showBimatrix, currentStruct, activeTpl.policyPool]);
 
   const rankedCurrent = useMemo(() => {
     return currentRawMetrics
@@ -507,6 +514,69 @@ export function App() {
 
               <PhaseRadar2DChart diagram={projected2D} />
             </div>
+          </div>
+
+          {/* SYMMETRIC BILATERAL FIXED-POLICY MATCHUP BIMATRIX (Guardrail 5) */}
+          <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+                  对称双边固定策略互打矩阵 (Peer-A π_A × Peer-B π_B → 静态评估映射，非 PBE 演化)
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  检验两个对等实体各自绑定策略池中的固定策略函数双向交互时，双方各自的期望净收益 (EV_A, EV_B)
+                </p>
+              </div>
+              <button
+                onClick={() => setShowBimatrix((v) => !v)}
+                className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-indigo-300 border border-indigo-500/30 transition"
+              >
+                {showBimatrix ? '收起双边互打矩阵' : '计算展开双边互打矩阵'}
+              </button>
+            </div>
+
+            {showBimatrix && bimatrix && (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs border-collapse bg-slate-950/60 rounded-lg">
+                  <thead>
+                    <tr className="border-b border-slate-800 text-slate-400">
+                      <th className="p-2 text-left">实体 A 策略 \ 实体 B 策略</th>
+                      {activeTpl.policyPool
+                        .filter((p) => p.enabled)
+                        .map((p) => (
+                          <th key={p.id} className="p-2 text-center">
+                            <span style={{ color: p.color }}>{p.shortLabel}</span>
+                          </th>
+                        ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeTpl.policyPool
+                      .filter((p) => p.enabled)
+                      .map((rowPol, rIdx) => (
+                        <tr key={rowPol.id} className="border-b border-slate-800/50">
+                          <td className="p-2 font-medium" style={{ color: rowPol.color }}>
+                            {rowPol.shortLabel}
+                          </td>
+                          {(bimatrix[rIdx] || []).map((cell, cIdx) => (
+                            <td key={cIdx} className="p-2 text-center font-mono text-[11px]">
+                              <span className={cell.evA >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                                {cell.evA >= 0 ? '+' : ''}
+                                {cell.evA.toFixed(1)}
+                              </span>
+                              <span className="text-slate-600 mx-1">/</span>
+                              <span className={cell.evB >= 0 ? 'text-sky-300' : 'text-rose-400'}>
+                                {cell.evB >= 0 ? '+' : ''}
+                                {cell.evB.toFixed(1)}
+                              </span>
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </section>
       </main>

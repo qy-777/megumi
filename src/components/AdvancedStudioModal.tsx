@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   Play,
   CopyPlus,
+  Sparkles,
 } from 'lucide-react';
 import {
   DiscreteActionDef,
@@ -43,28 +44,38 @@ export const AdvancedStudioModal: React.FC<{
   // --- Adders ---
   const addEntity = () => {
     mutate((d) => {
-      const idx = d.templateStructure.entities.length + 1;
+      const idx = d.templateStructure.entities.length + 2;
       const newEnt: EntityDef = {
         id: `ent_${Date.now().toString().slice(-4)}`,
-        name: `候选实体 #${idx}`,
+        name: `对称实体 #${idx}`,
         priorP0: 0.30,
         etaHuman: 0.0,
+        budgetB: d.templateStructure.budgetMax,
         rewardU: 90,
         falseCommitLoss: 0,
+        boundPolicyId: 'DummyPassivePolicy',
       };
       d.templateStructure.entities.push(newEnt);
     });
   };
 
-  const addAction = () => {
+  const addAction = (highSkillPreset: boolean = false) => {
     mutate((d) => {
-      const newAct: DiscreteActionDef = {
-        id: `a_act_${Date.now().toString().slice(-3)}`,
-        name: '新探测动作',
-        kind: 'probe',
-        cost: 8,
-        deltaPenetration: 0.25,
-      };
+      const newAct: DiscreteActionDef = highSkillPreset
+        ? {
+            id: `a_skill_${Date.now().toString().slice(-3)}`,
+            name: '高技巧精准提问 (低成本高穿透 C=3, δ=0.38)',
+            kind: 'probe',
+            cost: 3,
+            deltaPenetration: 0.38,
+          }
+        : {
+            id: `a_act_${Date.now().toString().slice(-3)}`,
+            name: '新探测动作',
+            kind: 'probe',
+            cost: 8,
+            deltaPenetration: 0.25,
+          };
       d.templateStructure.actions.push(newAct);
     });
   };
@@ -108,16 +119,21 @@ export const AdvancedStudioModal: React.FC<{
     const colors = ['#14b8a6', '#f43f5e', '#eab308', '#8b5cf6'];
     const probeId = struct.actions.find((a) => a.kind === 'probe')?.id || 'STOP';
     const commitId = struct.actions.find((a) => a.kind === 'commit')?.id || 'STOP';
-    const defaultCode = `// 标准签名: (state, context) => ({ targetId, actionId })
-// state.beliefs[i]: 各实体当前后验信念, state.budgetRem: 剩余预算, state.t: 当前轮次
-// context.entities[i].eta: 有符号人噪, context.entities[i].rewardU: 实体价值
+    const defaultCode = `// 公理 3 标准签名: (state, context) => ({ targetId, actionId })
+// state.history: 完整局部交互历史 [{ t, fromId, toId, actionId, costPaid, obsBucket }] (可跳过朴素贝叶斯!)
+// state.beliefs[i]: 可选辅助朴素贝叶斯后验, state.budgetRem: 剩余预算 B_t^(i)
+// context.entities[i].eta: 独立人噪 η_j, context.actions: 可用动作集 (含独立 C 与 δ)
 let bestIdx = -1;
 let bestScore = -1;
 for (let i = 0; i < context.entities.length; i++) {
   const ent = context.entities[i];
-  if (state.lockedIds.includes(ent.id)) continue;
-  // 自定义启发式评分：用期望价值扣减人噪惩罚
-  const score = state.beliefs[i] * ent.rewardU - 25 * Math.max(0, ent.eta);
+  if (ent.id === state.selfId || state.lockedIds.includes(ent.id)) continue;
+  // 示例：直接读取完整交互历史 state.history 回溯该实体的真实历史正反馈率
+  const myEvents = state.history.filter(e => e.toId === ent.id && e.obsBucket !== null);
+  const rawPosHits = myEvents.filter(e => e.obsBucket === 0).length;
+  const rawNegHits = myEvents.filter(e => e.obsBucket === 2).length;
+  if (rawNegHits >= 1) continue; // 历史出现明确拒绝即淘汰
+  const score = (state.beliefs[i] + 0.12 * rawPosHits) * ent.rewardU - 20 * Math.max(0, ent.eta);
   if (score > bestScore) {
     bestScore = score;
     bestIdx = i;
@@ -125,19 +141,17 @@ for (let i = 0; i < context.entities.length; i++) {
 }
 if (bestIdx < 0) return { targetId: '', actionId: 'STOP' };
 const target = context.entities[bestIdx];
-if (state.beliefs[bestIdx] >= 0.55) {
+if (state.beliefs[bestIdx] >= 0.54) {
   return { targetId: target.id, actionId: '${commitId}' };
 }
-if (state.beliefs[bestIdx] < 0.16 || state.t === context.T) {
-  return { targetId: '', actionId: 'STOP' };
-}
+if (state.t === context.T) return { targetId: '', actionId: 'STOP' };
 return { targetId: target.id, actionId: '${probeId}' };`;
 
     mutate((d) => {
       const newPol: PolicyDefinition = {
         id: `pol_js_${Date.now().toString().slice(-4)}`,
-        name: `自定义JS函数策略 #${d.policyPool.length + 1}`,
-        shortLabel: `JS函数#${d.policyPool.length + 1}`,
+        name: `历史回溯JS函数策略 #${d.policyPool.length + 1}`,
+        shortLabel: `历史JS#${d.policyPool.length + 1}`,
         color: colors[d.policyPool.length % colors.length],
         enabled: true,
         sourceType: 'js_function',
@@ -155,9 +169,11 @@ return { targetId: target.id, actionId: '${probeId}' };`;
     }
     const dummyOut = res.fn(
       {
+        selfId: 'focal_0',
         t: 1,
-        beliefs: struct.entities.map((e) => e.priorP0),
         budgetRem: struct.budgetMax,
+        history: [],
+        beliefs: struct.entities.map((e) => e.priorP0),
         lockedIds: [],
         probedCounts: struct.entities.map(() => 0),
         posCounts: struct.entities.map(() => 0),
@@ -168,6 +184,7 @@ return { targetId: target.id, actionId: '${probeId}' };`;
         T: struct.horizonT,
         uWin: struct.uWinAnchor,
         epsBase: struct.epsBase,
+        selfEta: struct.focalSelfEta ?? 0,
         entities: struct.entities.map((e) => ({
           id: e.id,
           name: e.name,
@@ -186,9 +203,11 @@ return { targetId: target.id, actionId: '${probeId}' };`;
       }
     );
     setJsTestMsg(
-      `编译通过！t=1 试运行输出 => { targetId: "${dummyOut.targetId}", actionId: "${dummyOut.actionId}" }`
+      `编译通过！t=1 (空历史 history=[]) 试运行输出 => { targetId: "${dummyOut.targetId}", actionId: "${dummyOut.actionId}" }`
     );
   };
+
+  const spilloverEnabled = Boolean(struct.optionalExtensions?.spilloverZ?.enabled);
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
@@ -197,10 +216,10 @@ return { targetId: target.id, actionId: '${probeId}' };`;
         <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-950/80">
           <div>
             <h2 className="text-base font-bold text-white">
-              高级建模工作台 & 策略工厂 (Template Structure & Policy Studio)
+              对称多实体交互建模工作台 & 策略工厂 (Peer Agents & Policy Studio)
             </h2>
             <p className="text-xs text-slate-400">
-              直接编辑底层 template_structure (N≥1 实体、成本穿透 δ(C)、失真矩阵 D) 与可编程纯函数策略
+              严守 4 大正交原子构件：对称实体 (s_i, η_i, B_i) · 穿透解耦信道 (ε_base, D, C(a), δ(a)) · 自由策略函数 · 统一目标 (λ, α)
             </p>
           </div>
           <button
@@ -215,11 +234,11 @@ return { targetId: target.id, actionId: '${probeId}' };`;
         <div className="flex flex-wrap border-b border-slate-800 bg-slate-950/40 px-4 text-xs font-medium">
           {(
             [
-              ['entities', '1. 实体与分组 (N & E_g)', Users],
-              ['actions', '2. 动作与成本穿透 C/δ', Zap],
-              ['distortion', '3. 失真结构矩阵 D', Grid],
-              ['utility', '4. 效用与多元预算/溢出', ShieldCheck],
-              ['policy_studio', '5. 策略工厂 (Policy Studio)', Code2],
+              ['entities', '1. 对称实体与自由拓扑 (Peer Agents)', Users],
+              ['actions', '2. 动作集 A_i (成本 C 与穿透 δ 解耦)', Zap],
+              ['distortion', '3. 非对称失真矩阵 D', Grid],
+              ['utility', '4. 预算/风控与可选扩展挂载', ShieldCheck],
+              ['policy_studio', '5. 策略工厂 (含完整历史 H_t)', Code2],
             ] as const
           ).map(([key, label, Icon]) => (
             <button
@@ -239,19 +258,66 @@ return { targetId: target.id, actionId: '${probeId}' };`;
 
         {/* Panel Body */}
         <div className="p-5 overflow-y-auto flex-1 space-y-4 text-xs">
-          {/* PANEL 1: ENTITIES & GROUPS */}
+          {/* PANEL 1: SYMMETRIC PEER ENTITIES */}
           {tab === 'entities' && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-white">
-                  星型交互候选实体列表 (当前 N = {struct.entities.length}，支持定理 3 线性解耦)
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-sm font-semibold text-white">
+                    公理 1：对称交互实体列表 (Peer Agents, 自由拓扑无锁死)
+                  </span>
+                  <p className="text-[11px] text-slate-400">
+                    每个实体独立拥有 (s_i, η_i, B_i) 并可对称绑定任意主动策略（或绑定 DummyPassivePolicy 退化为单边受测对象）
+                  </p>
+                </div>
                 <button
                   onClick={addEntity}
                   className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1"
                 >
-                  <Plus className="w-3.5 h-3.5" /> 新增候选实体
+                  <Plus className="w-3.5 h-3.5" /> 新增对称实体
                 </button>
+              </div>
+
+              {/* Focal Agent #1 selfEta & Budget */}
+              <div className="p-3 rounded-lg bg-indigo-950/30 border border-indigo-500/30 grid grid-cols-2 sm:grid-cols-4 gap-3 items-center">
+                <div className="col-span-2">
+                  <span className="text-indigo-300 font-semibold block">
+                    焦点观测实体 #1 (当前评估视角)
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    其策略遍历下方策略池同台比较，信道叠加其自身人噪 η₁ + 对方人噪 η_j
+                  </span>
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-400 block">自身人噪 η₁ (-降/+增)</label>
+                  <input
+                    type="number"
+                    step="0.05"
+                    min={-0.8}
+                    max={0.8}
+                    value={struct.focalSelfEta ?? 0}
+                    onChange={(e) =>
+                      mutate((d) => {
+                        d.templateStructure.focalSelfEta = parseFloat(e.target.value) || 0;
+                      })
+                    }
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono text-amber-300"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-400 block">自身预算上限 B₁</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={struct.budgetMax}
+                    onChange={(e) =>
+                      mutate((d) => {
+                        d.templateStructure.budgetMax = Math.max(1, parseFloat(e.target.value) || 30);
+                      })
+                    }
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono text-white"
+                  />
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -273,7 +339,7 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                       />
                     </div>
                     <div className="col-span-2">
-                      <label className="text-[10px] text-slate-400 block">先验 P₀(s₁)</label>
+                      <label className="text-[10px] text-slate-400 block">先验 P₀(s_i=1)</label>
                       <input
                         type="number"
                         step="0.05"
@@ -290,9 +356,7 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                       />
                     </div>
                     <div className="col-span-2">
-                      <label className="text-[10px] text-slate-400 block">
-                        有符号人噪 η (-降/+增)
-                      </label>
+                      <label className="text-[10px] text-slate-400 block">独立人噪 η_i</label>
                       <input
                         type="number"
                         step="0.05"
@@ -309,7 +373,7 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                       />
                     </div>
                     <div className="col-span-2">
-                      <label className="text-[10px] text-slate-400 block">匹配回报 U</label>
+                      <label className="text-[10px] text-slate-400 block">成功基准价值 U</label>
                       <input
                         type="number"
                         value={ent.rewardU}
@@ -323,18 +387,23 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                       />
                     </div>
                     <div className="col-span-2">
-                      <label className="text-[10px] text-slate-400 block">所属派系组 ID</label>
-                      <input
-                        placeholder="无 (独立)"
-                        value={ent.groupId || ''}
+                      <label className="text-[10px] text-slate-400 block">对称绑定策略 π_i</label>
+                      <select
+                        value={ent.boundPolicyId || 'DummyPassivePolicy'}
                         onChange={(e) =>
                           mutate((d) => {
-                            d.templateStructure.entities[idx].groupId =
-                              e.target.value || undefined;
+                            d.templateStructure.entities[idx].boundPolicyId = e.target.value;
                           })
                         }
-                        className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono text-slate-300"
-                      />
+                        className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-indigo-300"
+                      >
+                        <option value="DummyPassivePolicy">DummyPassive (被动响应)</option>
+                        {draft.policyPool.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            主动: {p.shortLabel}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div className="col-span-1 flex justify-end pt-3">
                       {struct.entities.length > 1 && (
@@ -356,24 +425,32 @@ return { targetId: target.id, actionId: '${probeId}' };`;
             </div>
           )}
 
-          {/* PANEL 2: ACTIONS & COST PENETRATION */}
+          {/* PANEL 2: DECOUPLED C(a) AND DELTA(a) */}
           {tab === 'actions' && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="text-sm font-semibold text-white">
-                    离散动作集 A 与客观成本穿透量 δ(C(a))
+                    公理 2：离散动作集 A_i（成本 C(a) 与穿透力 δ(a) 独立解耦）
                   </span>
                   <p className="text-[11px] text-slate-400">
-                    有效噪声公式：ε_eff = clip(ε_base + η_human - δ(C(a)), ε_min, ε_max)
+                    ε_eff(i→j, a) = clip(ε_base + η_i + η_j - δ(a), ε_min, ε_max)。允许定义“低成本、高穿透”的特定高技巧动作！
                   </p>
                 </div>
-                <button
-                  onClick={addAction}
-                  className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" /> 新增离散动作
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => addAction(true)}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-500/40 hover:bg-emerald-600/30 text-emerald-300 flex items-center gap-1"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" /> + 低成本高穿透技巧动作
+                  </button>
+                  <button
+                    onClick={() => addAction(false)}
+                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> + 常规动作
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -420,14 +497,14 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                         }
                         className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-indigo-300"
                       >
-                        <option value="probe">probe (探测消歧)</option>
+                        <option value="probe">probe (信号探测)</option>
                         <option value="commit">commit (重仓锁定)</option>
-                        <option value="stop">stop (止损终止)</option>
+                        <option value="stop">stop (终止 STOP)</option>
                       </select>
                     </div>
                     <div className="col-span-2">
                       <label className="text-[10px] text-slate-400 block">
-                        无量纲成本 C(a)
+                        独立客观成本 C(a)
                       </label>
                       <input
                         type="number"
@@ -446,7 +523,9 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                     </div>
                     <div className="col-span-2 flex items-center gap-1">
                       <div className="flex-1">
-                        <label className="text-[10px] text-slate-400 block">穿透量 δ(C)</label>
+                        <label className="text-[10px] text-slate-400 block">
+                          独立穿透力 δ(a)
+                        </label>
                         <input
                           type="number"
                           step="0.05"
@@ -487,10 +566,10 @@ return { targetId: target.id, actionId: '${probeId}' };`;
             <div className="space-y-4">
               <div>
                 <h3 className="text-sm font-semibold text-white">
-                  3×3 典型失真结构矩阵 D (行自动归一化)
+                  3×3 非对称失真矩阵 D (行自动归一化)
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  M_eff = (1 - ε_eff)·I + ε_eff·D。行 0 为真匹配态 s₁ 发生失真时的去向分布（高 D[0][2] 代表假阴性冷淡）；行 2 为非匹配态 s₀ 发生失真时的去向分布（高 D[2][0] 代表假阳性客套混入）。
+                  M_eff(i→j, a) = (1 - ε_eff)I + ε_eff D。行 0 为隐状态 s₁ 失真分布；行 2 为隐状态 s₀ 失真分布。
                 </p>
               </div>
 
@@ -498,7 +577,7 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                 <table className="w-full text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-slate-800 text-slate-400">
-                      <th className="py-2 text-left">基准信号 \ 失真后落入桶</th>
+                      <th className="py-2 text-left">基准信号 \ 失真后观测信号 â</th>
                       {struct.obsBuckets.map((bName, cIdx) => (
                         <th key={cIdx} className="py-2 px-2 text-center">
                           {bName}
@@ -518,11 +597,15 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                                 step="0.05"
                                 min={0}
                                 max={1}
-                                value={Number((struct.distortionD[rIdx]?.[cIdx] ?? 0.33).toFixed(2))}
+                                value={Number(
+                                  (struct.distortionD[rIdx]?.[cIdx] ?? 0.33).toFixed(2)
+                                )}
                                 onChange={(e) => {
                                   const v = Math.max(0, parseFloat(e.target.value) || 0);
                                   mutate((d) => {
-                                    const row = [...(d.templateStructure.distortionD[rIdx] || [0.2, 0.6, 0.2])];
+                                    const row = [
+                                      ...(d.templateStructure.distortionD[rIdx] || [0.2, 0.6, 0.2]),
+                                    ];
                                     row[cIdx] = v;
                                     d.templateStructure.distortionD[rIdx] = normalizeRow3(row);
                                   });
@@ -540,14 +623,14 @@ return { targetId: target.id, actionId: '${probeId}' };`;
             </div>
           )}
 
-          {/* PANEL 4: UTILITY, MULTI-BUDGETS & SPILLOVER */}
+          {/* PANEL 4: CORE BUDGET/RUIN & STRICTLY ISOLATED OPTIONAL EXTENSIONS */}
           {tab === 'utility' && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="bg-slate-950/70 p-4 rounded-xl border border-slate-800 space-y-3">
-                <h3 className="text-sm font-semibold text-white">全局轮次、总预算与排他规则</h3>
+                <h3 className="text-sm font-semibold text-white">核心层参数 (公理 1～4)</h3>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-slate-400 block mb-1">规划轮次上限 T</label>
+                    <label className="text-slate-400 block mb-1">最大轮次 T</label>
                     <input
                       type="number"
                       min={1}
@@ -562,21 +645,7 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                     />
                   </div>
                   <div>
-                    <label className="text-slate-400 block mb-1">综合预算上限 B_max</label>
-                    <input
-                      type="number"
-                      min={5}
-                      value={struct.budgetMax}
-                      onChange={(e) =>
-                        mutate((d) => {
-                          d.templateStructure.budgetMax = Math.max(1, parseFloat(e.target.value) || 30);
-                        })
-                      }
-                      className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1 font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-slate-400 block mb-1">环境底噪 ε_base</label>
+                    <label className="text-slate-400 block mb-1">环境固有底噪 ε_base</label>
                     <input
                       type="number"
                       step="0.05"
@@ -592,7 +661,7 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                     />
                   </div>
                   <div>
-                    <label className="text-slate-400 block mb-1">排他获胜名额上限</label>
+                    <label className="text-slate-400 block mb-1">成功名额上限</label>
                     <input
                       type="number"
                       min={1}
@@ -609,27 +678,8 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                       className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1 font-mono"
                     />
                   </div>
-                </div>
-              </div>
-
-              <div className="bg-slate-950/70 p-4 rounded-xl border border-slate-800 space-y-3">
-                <h3 className="text-sm font-semibold text-white">翻车判定 (Ruin) 与 z_t 溢出惩罚</h3>
-                <div className="space-y-2.5">
-                  <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={struct.utilityRules.ruinOnFalseCommit}
-                      onChange={(e) =>
-                        mutate((d) => {
-                          d.templateStructure.utilityRules.ruinOnFalseCommit = e.target.checked;
-                        })
-                      }
-                      className="accent-indigo-500"
-                    />
-                    <span>对非匹配态 s₀ 错误执行重仓锁定 (commit) 直接判定为翻车 (Ruin)</span>
-                  </label>
                   <div>
-                    <label className="text-slate-400 block mb-1">净收益翻车红线阈值 (≤ 该负值计为 Ruin)</label>
+                    <label className="text-slate-400 block mb-1">净亏损翻车阈值 (Ruin)</label>
                     <input
                       type="number"
                       value={struct.utilityRules.ruinNetThreshold}
@@ -642,35 +692,90 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                       className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1 font-mono text-rose-400"
                     />
                   </div>
+                </div>
+                <label className="flex items-center gap-2 text-slate-200 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={struct.utilityRules.ruinOnFalseCommit}
+                    onChange={(e) =>
+                      mutate((d) => {
+                        d.templateStructure.utilityRules.ruinOnFalseCommit = e.target.checked;
+                      })
+                    }
+                    className="accent-indigo-500"
+                  />
+                  <span>对隐状态 s₀ 错误执行重仓锁定直接计为翻车事件 (Ruin)</span>
+                </label>
+              </div>
+
+              {/* Isolated Optional Extensions Box */}
+              <div className="bg-slate-950/50 p-4 rounded-xl border border-dashed border-slate-700 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-slate-300">
+                    可选应用扩展包 (特例剥离，非核心公理)
+                  </h3>
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400">
+                    Optional Extension
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  全局公开状态 z_t 或跨组切换溢出惩罚严格剥离在核心层之外，仅在此开关显式挂载时对特定模板生效：
+                </p>
+                <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={spilloverEnabled}
+                    onChange={(e) =>
+                      mutate((d) => {
+                        if (!d.templateStructure.optionalExtensions) {
+                          d.templateStructure.optionalExtensions = {};
+                        }
+                        d.templateStructure.optionalExtensions.spilloverZ = {
+                          enabled: e.target.checked,
+                          factionSwitchPenalty:
+                            d.templateStructure.optionalExtensions.spilloverZ
+                              ?.factionSwitchPenalty ?? 15,
+                        };
+                      })
+                    }
+                    className="accent-amber-500"
+                  />
+                  <span>挂载跨组公开状态溢出插件 (spilloverZ)</span>
+                </label>
+                {spilloverEnabled && (
                   <div>
-                    <label className="text-slate-400 block mb-1">跨派系摇摆/排他溢出惩罚系数 (z_t)</label>
+                    <label className="text-slate-400 block mb-1">跨组摇摆溢出惩罚值</label>
                     <input
                       type="number"
-                      value={struct.utilityRules.spilloverPenalty}
+                      value={
+                        struct.optionalExtensions?.spilloverZ?.factionSwitchPenalty ?? 15
+                      }
                       onChange={(e) =>
                         mutate((d) => {
-                          d.templateStructure.utilityRules.spilloverPenalty =
-                            parseFloat(e.target.value) || 0;
+                          if (d.templateStructure.optionalExtensions?.spilloverZ) {
+                            d.templateStructure.optionalExtensions.spilloverZ.factionSwitchPenalty =
+                              parseFloat(e.target.value) || 0;
+                          }
                         })
                       }
                       className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1 font-mono text-amber-300"
                     />
                   </div>
-                </div>
+                )}
               </div>
             </div>
           )}
 
-          {/* PANEL 5: POLICY STUDIO (Rule Builder & Custom JS Function) */}
+          {/* PANEL 5: POLICY STUDIO */}
           {tab === 'policy_studio' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold text-white">
-                    策略工厂 (Policy-as-Template & Policy-as-Function)
+                    公理 3：自由静态策略工厂 (完整历史 H_t^(i) 完全开放)
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    所有策略统一编译为纯函数 <code className="text-indigo-300">policyFn(state, context) =&gt; {'{ targetId, actionId }'}</code> 同台争夺相图领地
+                    <code className="text-indigo-300">state.history</code> 提供完整局部交互序列；朴素贝叶斯 <code className="text-indigo-300">state.beliefs</code> 仅作可选压缩统计量
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -678,13 +783,13 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                     onClick={addRulePolicy}
                     className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 flex items-center gap-1"
                   >
-                    <Plus className="w-3.5 h-3.5" /> 新增低代码规则策略
+                    <Plus className="w-3.5 h-3.5" /> 新增规则链策略
                   </button>
                   <button
                     onClick={addJsPolicy}
                     className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white flex items-center gap-1"
                   >
-                    <Code2 className="w-3.5 h-3.5" /> 新增自定义 JS 函数策略
+                    <Code2 className="w-3.5 h-3.5" /> 新增完整历史 JS 函数策略
                   </button>
                 </div>
               </div>
@@ -752,7 +857,6 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                       </div>
                     </div>
 
-                    {/* Built-in Template Parameters */}
                     {pol.sourceType === 'template' && (
                       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
                         <div>
@@ -768,16 +872,16 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                             className="w-full bg-slate-900 border border-slate-700 rounded px-1.5 py-1"
                           >
                             <option value="low_cost_tau">阈值试探 (low_cost_tau)</option>
-                            <option value="high_cost_penetrate">高成本穿透直球</option>
+                            <option value="high_cost_penetrate">高穿透动作优先</option>
                             <option value="tolerant_recheck">高容忍复核防误杀</option>
                             <option value="low_eta_first">低人噪优先 (省验证税)</option>
                             <option value="star_reward_first">名义高回报优先</option>
-                            <option value="fence_sit_then_pick">骑墙后站队 (t_switch)</option>
+                            <option value="fence_sit_then_pick">观望后择优锁定</option>
                             <option value="direct_commit">跳过试探直接重注</option>
                           </select>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">锁定信念门槛 τ_high</span>
+                          <span className="text-slate-400 block">锁定门槛 τ_high</span>
                           <input
                             type="number"
                             step="0.05"
@@ -794,7 +898,7 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                           />
                         </div>
                         <div>
-                          <span className="text-slate-400 block">放弃信念下限 τ_low</span>
+                          <span className="text-slate-400 block">放弃下限 τ_low</span>
                           <input
                             type="number"
                             step="0.05"
@@ -811,7 +915,7 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                           />
                         </div>
                         <div>
-                          <span className="text-slate-400 block">最大容忍非推进次数</span>
+                          <span className="text-slate-400 block">容忍非推进次数</span>
                           <input
                             type="number"
                             min={0}
@@ -829,7 +933,7 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                           />
                         </div>
                         <div>
-                          <span className="text-slate-400 block">探测动作选择</span>
+                          <span className="text-slate-400 block">选用探测动作</span>
                           <select
                             value={pol.params?.probeActionId || ''}
                             onChange={(e) =>
@@ -854,11 +958,13 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                       </div>
                     )}
 
-                    {/* Low-Code Rule Builder */}
                     {pol.sourceType === 'rule_chain' && (
                       <div className="space-y-1.5">
                         {(pol.rules || []).map((rule, rIdx) => (
-                          <div key={rule.id} className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <div
+                            key={rule.id}
+                            className="flex flex-wrap items-center gap-1.5 text-[11px]"
+                          >
                             <span className="font-mono text-indigo-400">IF</span>
                             <select
                               value={rule.metric}
@@ -870,8 +976,9 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                               }
                               className="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5"
                             >
-                              <option value="max_belief">目标信念 belief</option>
+                              <option value="max_belief">辅助信念 belief</option>
                               <option value="fail_streak">连续非推进次数</option>
+                              <option value="history_len">历史事件长度 |H_t|</option>
                               <option value="step_t">当前轮次 t</option>
                               <option value="budget_rem">剩余预算 B_rem</option>
                             </select>
@@ -913,8 +1020,8 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                               }
                               className="bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5"
                             >
-                              <option value="highest_belief">期望信念最高对象</option>
-                              <option value="lowest_eta">人噪 η 最低透明对象</option>
+                              <option value="highest_belief">期望信念最高实体</option>
+                              <option value="lowest_eta">人噪 η 最低透明实体</option>
                               <option value="entity_0">实体 #1</option>
                               <option value="entity_1">实体 #2</option>
                             </select>
@@ -939,10 +1046,9 @@ return { targetId: target.id, actionId: '${probeId}' };`;
                       </div>
                     )}
 
-                    {/* Custom JS Code Editor */}
                     {pol.sourceType === 'js_function' && (
                       <textarea
-                        rows={8}
+                        rows={10}
                         value={pol.jsCode || ''}
                         onChange={(e) =>
                           mutate((d) => {

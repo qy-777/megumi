@@ -2,15 +2,16 @@ import { buildDistortionMatrixFromBias } from './mathCore';
 import { ScenarioTemplate } from './types';
 
 /**
- * 模板 1 (对应鲁棒性案例 1): 失真方向极值测试 —— 假阳性客套 vs. 假阴性冷淡
+ * 模板 1 (鲁棒性基准 1): 失真方向极值测试 —— 假阳性客套 vs. 假阴性冷淡
+ * 纯核心 4 构件 (零可选扩展挂载，被测实体默认绑定 DummyPassivePolicy)
  */
 export function createTemplate1DistortionExtremes(): ScenarioTemplate {
   const bDefault = 0.6;
   return {
     id: 'tpl_1_distortion_dir',
-    name: '单人高底噪筛选：客套假阳性 vs 冷淡假阴性',
-    subtitle: '鲁棒性基准 1：测试失真矩阵 D 非对称方向对容忍度 τ 与高成本穿透领地的反向驱动',
-    badge: 'N=1 · 失真方向相变',
+    name: '单边退化筛选：客套假阳性 vs 冷淡假阴性',
+    subtitle: '鲁棒性基准 1：测试失真矩阵 D 非对称方向对策略容忍度与高成本穿透领地的反向驱动',
+    badge: '失真方向相变',
     objectiveDefaults: {
       mode: 'ev',
       lambda: 1.0,
@@ -41,7 +42,7 @@ export function createTemplate1DistortionExtremes(): ScenarioTemplate {
         },
         {
           key: 'p0',
-          label: '初始匹配先验 P₀(s₁)',
+          label: '实体隐状态先验 P₀(s₁)',
           bindPath: 'entity0_prior_p0',
           min: 0.05,
           max: 0.70,
@@ -49,18 +50,17 @@ export function createTemplate1DistortionExtremes(): ScenarioTemplate {
           value: 0.25,
         },
         {
-          key: 'bold_cost',
-          label: '高成本穿透动作占比 C_deep / U_win',
-          unit: '%',
-          bindPath: 'bold_probe_cost',
-          min: 6,
-          max: 24,
-          step: 2,
-          value: 11,
+          key: 'self_eta',
+          label: '发起方自身人噪 η₁ (<0降噪, >0增噪)',
+          bindPath: 'focal_self_eta',
+          min: -0.30,
+          max: 0.30,
+          step: 0.05,
+          value: 0.0,
         },
         {
           key: 'budget_max',
-          label: '总预算上限 B_max',
+          label: '实体预算上限 B₁',
           bindPath: 'budget_max',
           min: 25,
           max: 70,
@@ -73,6 +73,7 @@ export function createTemplate1DistortionExtremes(): ScenarioTemplate {
       uWinAnchor: 100,
       horizonT: 4,
       budgetMax: 48,
+      focalSelfEta: 0.0,
       epsBase: 0.60,
       epsBounds: [0.02, 0.95],
       obsBuckets: ['0: 推进 (Pos)', '1: 模糊 (Amb)', '2: 拒绝 (Neg)'],
@@ -81,11 +82,13 @@ export function createTemplate1DistortionExtremes(): ScenarioTemplate {
       entities: [
         {
           id: 'ent_1',
-          name: '候选对象 #1',
+          name: '对称实体 #2 (绑定 DummyPassive)',
           priorP0: 0.25,
           etaHuman: 0.0,
+          budgetB: 48,
           rewardU: 100,
           falseCommitLoss: 15,
+          boundPolicyId: 'DummyPassivePolicy',
         },
       ],
       actions: [
@@ -116,8 +119,6 @@ export function createTemplate1DistortionExtremes(): ScenarioTemplate {
         maxWinners: 1,
         ruinNetThreshold: -28,
         ruinOnFalseCommit: true,
-        exclusivityBonus: 0,
-        spilloverPenalty: 0,
       },
     },
     policyPool: [
@@ -174,14 +175,14 @@ export function createTemplate1DistortionExtremes(): ScenarioTemplate {
 }
 
 /**
- * 模板 2 (对应鲁棒性案例 2 & 4): 低成本试探 vs 高成本直球 & 目标函数翻转 & 零套利死区
+ * 模板 2 (鲁棒性基准 2 & 4): 目标函数相变 (EV λ=1 vs 成功率 λ=0 vs 保底 α) & 零套利死区
  */
 export function createTemplate2ProbeVsBoldAndDeadZone(): ScenarioTemplate {
   return {
     id: 'tpl_2_probe_vs_bold',
-    name: '低成本试探 vs 强穿透直球（含零套利死区 & λ相变）',
-    subtitle: '鲁棒性基准 2 & 4：切换 EV(λ=1) / 一锤子成功率(λ=0) / 保底红线 α，检验灰色必亏死区与直球反超',
-    badge: 'N=1 · 目标翻转 & 死区',
+    name: '低成本试探 vs 强穿透直球（目标翻转 & 必亏死区）',
+    subtitle: '鲁棒性基准 2 & 4：切换 EV(λ=1) / 成功率(λ=0) / 保底 α，并支持展开双边对称互打矩阵',
+    badge: '目标相变 & 双边互打',
     objectiveDefaults: {
       mode: 'ev',
       lambda: 1.0,
@@ -212,7 +213,7 @@ export function createTemplate2ProbeVsBoldAndDeadZone(): ScenarioTemplate {
         },
         {
           key: 'eta',
-          label: '个体人噪 η_human (<0降噪, >0增噪)',
+          label: '对方个体人噪 η₂ (<0降噪, >0增噪)',
           bindPath: 'entity0_eta',
           min: -0.35,
           max: 0.40,
@@ -230,7 +231,7 @@ export function createTemplate2ProbeVsBoldAndDeadZone(): ScenarioTemplate {
         },
         {
           key: 'budget_max',
-          label: '总预算上限 B_max',
+          label: '预算上限 B_i',
           bindPath: 'budget_max',
           min: 25,
           max: 65,
@@ -243,6 +244,7 @@ export function createTemplate2ProbeVsBoldAndDeadZone(): ScenarioTemplate {
       uWinAnchor: 100,
       horizonT: 3,
       budgetMax: 48,
+      focalSelfEta: 0.0,
       epsBase: 0.45,
       epsBounds: [0.0, 0.95],
       obsBuckets: ['0: 推进 (Pos)', '1: 模糊 (Amb)', '2: 拒绝 (Neg)'],
@@ -254,11 +256,13 @@ export function createTemplate2ProbeVsBoldAndDeadZone(): ScenarioTemplate {
       entities: [
         {
           id: 'ent_target',
-          name: '目标标的 #1',
+          name: '对称实体 #2',
           priorP0: 0.26,
           etaHuman: 0.05,
+          budgetB: 48,
           rewardU: 100,
           falseCommitLoss: 0,
+          boundPolicyId: 'DummyPassivePolicy',
         },
       ],
       actions: [
@@ -289,8 +293,6 @@ export function createTemplate2ProbeVsBoldAndDeadZone(): ScenarioTemplate {
         maxWinners: 1,
         ruinNetThreshold: -30,
         ruinOnFalseCommit: true,
-        exclusivityBonus: 0,
-        spilloverPenalty: 0,
       },
     },
     policyPool: [
@@ -312,7 +314,7 @@ export function createTemplate2ProbeVsBoldAndDeadZone(): ScenarioTemplate {
       },
       {
         id: 'pol_bold_penetrate',
-        name: '强穿透直球破雾 (买高信噪比)',
+        name: '强穿透直球破雾 (付C买δ)',
         shortLabel: '高成本强穿透',
         color: '#6366f1',
         enabled: true,
@@ -344,14 +346,14 @@ export function createTemplate2ProbeVsBoldAndDeadZone(): ScenarioTemplate {
 }
 
 /**
- * 模板 3 (对应鲁棒性案例 3): N>1 跨实体预算竞争与“验证税”测试 (高价值高人噪 vs 中价值负人噪)
+ * 模板 3 (鲁棒性基准 3): 多实体预算竞争与“验证税”测试 (高价值高人噪 vs 中价值负人噪)
  */
 export function createTemplate3VerificationTax(): ScenarioTemplate {
   return {
     id: 'tpl_3_verification_tax',
-    name: '多标的预算竞争：明星高噪组 vs 务实透明组（验证税）',
-    subtitle: '鲁棒性基准 3：测试定理 3 O(N) 解耦下，“隐性验证税”如何迫使有限预算从高估值黑箱转向次高估值负人噪对象',
-    badge: 'N=2 · 跨实体预算 & 验证税',
+    name: '多实体预算竞争：明星高噪组 vs 务实降噪组（验证税）',
+    subtitle: '鲁棒性基准 3：同环境(ε_base)不同人噪(η_i)正交对比，测试“隐性验证税”引发的策略偏移',
+    badge: '多实体 · 验证税相变',
     objectiveDefaults: {
       mode: 'ev',
       lambda: 1.0,
@@ -364,7 +366,7 @@ export function createTemplate3VerificationTax(): ScenarioTemplate {
       knobs: [
         {
           key: 'budget_max',
-          label: '共享总考察与锁定预算 B_max',
+          label: '中心实体预算上限 B₁',
           bindPath: 'budget_max',
           min: 25,
           max: 70,
@@ -373,7 +375,7 @@ export function createTemplate3VerificationTax(): ScenarioTemplate {
         },
         {
           key: 'eta_gap',
-          label: '两队人噪差 Δη = η_明星 - η_务实',
+          label: '两实体人噪差 Δη = η_明星 - η_务实',
           bindPath: 'eta_gap_star_vs_pragmatic',
           min: 0.0,
           max: 0.70,
@@ -382,7 +384,7 @@ export function createTemplate3VerificationTax(): ScenarioTemplate {
         },
         {
           key: 'pragmatic_u',
-          label: '务实透明组回报 U₂ (明星组锚定100)',
+          label: '务实降噪组回报 U (明星组锚定100)',
           bindPath: 'pragmatic_reward_u',
           min: 50,
           max: 98,
@@ -391,7 +393,7 @@ export function createTemplate3VerificationTax(): ScenarioTemplate {
         },
         {
           key: 'eps_base',
-          label: '环境底噪 ε_base',
+          label: '环境固有底噪 ε_base',
           bindPath: 'eps_base',
           min: 0.15,
           max: 0.60,
@@ -400,7 +402,7 @@ export function createTemplate3VerificationTax(): ScenarioTemplate {
         },
         {
           key: 'all_p0',
-          label: '双方初始真实匹配率 P₀',
+          label: '双方初始有效先验 P₀',
           bindPath: 'all_prior_p0',
           min: 0.15,
           max: 0.60,
@@ -413,6 +415,7 @@ export function createTemplate3VerificationTax(): ScenarioTemplate {
       uWinAnchor: 100,
       horizonT: 5,
       budgetMax: 34,
+      focalSelfEta: 0.0,
       epsBase: 0.35,
       epsBounds: [0.02, 0.95],
       obsBuckets: ['0: 推进 (Pos)', '1: 模糊 (Amb)', '2: 拒绝 (Neg)'],
@@ -424,40 +427,42 @@ export function createTemplate3VerificationTax(): ScenarioTemplate {
       entities: [
         {
           id: 'ent_star',
-          name: '明星高噪组 (U=100, η=+0.30 爱画饼)',
+          name: '明星高噪实体 (U=100, η=+0.30)',
           priorP0: 0.35,
           etaHuman: 0.30,
           rewardU: 100,
           falseCommitLoss: 0,
+          boundPolicyId: 'DummyPassivePolicy',
         },
         {
           id: 'ent_pragmatic',
-          name: '务实透明组 (U=78, η=-0.25 主动降噪)',
+          name: '务实降噪实体 (U=78, η=-0.25)',
           priorP0: 0.35,
           etaHuman: -0.25,
           rewardU: 78,
           falseCommitLoss: 0,
+          boundPolicyId: 'DummyPassivePolicy',
         },
       ],
       actions: [
         { id: 'STOP', name: '停止考察放弃 (STOP)', kind: 'stop', cost: 0, deltaPenetration: 0 },
         {
           id: 'a_probe',
-          name: '单轮考察面谈 (C=5, δ=0.0)',
+          name: '单轮低成本试探 (C=5, δ=0.0)',
           kind: 'probe',
           cost: 5,
           deltaPenetration: 0.0,
         },
         {
           id: 'a_audit',
-          name: '深度背调穿透 (C=13, δ=0.38)',
+          name: '深度背调强穿透 (C=13, δ=0.38)',
           kind: 'probe',
           cost: 13,
           deltaPenetration: 0.38,
         },
         {
           id: 'a_join',
-          name: '正式签约入局锁定 (C=20)',
+          name: '正式锁定签约 (C=20)',
           kind: 'commit',
           cost: 20,
           deltaPenetration: 0,
@@ -467,14 +472,12 @@ export function createTemplate3VerificationTax(): ScenarioTemplate {
         maxWinners: 1,
         ruinNetThreshold: -25,
         ruinOnFalseCommit: true,
-        exclusivityBonus: 0,
-        spilloverPenalty: 0,
       },
     },
     policyPool: [
       {
         id: 'pol_low_eta_first',
-        name: '低人噪优先筛选 (先花5块速验透明组，省验证税)',
+        name: '低人噪优先筛选 (先速验透明对象，省验证税)',
         shortLabel: '低人噪优先(省验证税)',
         color: '#10b981',
         enabled: true,
@@ -490,7 +493,7 @@ export function createTemplate3VerificationTax(): ScenarioTemplate {
       },
       {
         id: 'pol_star_first',
-        name: '名义高回报优先 (优先死磕 U=100 明星组)',
+        name: '名义高回报优先 (优先死磕 U=100 明星实体)',
         shortLabel: '名义高回报优先',
         color: '#ef4444',
         enabled: true,
@@ -506,7 +509,7 @@ export function createTemplate3VerificationTax(): ScenarioTemplate {
       },
       {
         id: 'pol_star_audit',
-        name: '重金背调明星组 (花C=13强穿透明星组)',
+        name: '重金强穿透明星实体 (花C=13买δ=0.38)',
         shortLabel: '重金强穿透明星组',
         color: '#6366f1',
         enabled: true,
@@ -525,14 +528,14 @@ export function createTemplate3VerificationTax(): ScenarioTemplate {
 }
 
 /**
- * 模板 4: 多对象并行海选 vs 双派系小团体站队 (展示定理 3.2 分组共享先验 E_g 与排他溢出 z_t)
+ * 模板 4 (可选扩展挂载演示): 多对象并行与可选分组扩展挂载
  */
 export function createTemplate4FactionCoalition(): ScenarioTemplate {
   return {
     id: 'tpl_4_factions',
-    name: '双派系小团体站队与并行海选（N=4 共享先验 E_g）',
-    subtitle: '展示定理 3 树状解耦：探测甲派系单人同步刷新同派系先验，对比“早早站队”与“骑墙观望后择优”',
-    badge: 'N=4 · 双派系共享先验',
+    name: '多实体并行与可选分组扩展（挂载 optionalExtensions）',
+    subtitle: '演示非核心特例（分组关联先验与跨组切换溢出）如何作为可选扩展包按需挂载而不污染核心公理',
+    badge: '可选扩展包挂载演示',
     objectiveDefaults: {
       mode: 'ev',
       lambda: 1.0,
@@ -554,7 +557,7 @@ export function createTemplate4FactionCoalition(): ScenarioTemplate {
         },
         {
           key: 'budget_max',
-          label: '总筛选与站队预算 B_max',
+          label: '总预算上限 B₁',
           bindPath: 'budget_max',
           min: 25,
           max: 70,
@@ -572,7 +575,7 @@ export function createTemplate4FactionCoalition(): ScenarioTemplate {
         },
         {
           key: 'horizon_T',
-          label: '最大决策窗口轮次 T',
+          label: '最大轮次 T',
           bindPath: 'horizon_T',
           min: 2,
           max: 7,
@@ -585,6 +588,7 @@ export function createTemplate4FactionCoalition(): ScenarioTemplate {
       uWinAnchor: 100,
       horizonT: 5,
       budgetMax: 42,
+      focalSelfEta: 0.0,
       epsBase: 0.35,
       epsBounds: [0.02, 0.92],
       obsBuckets: ['0: 推进 (Pos)', '1: 模糊 (Amb)', '2: 拒绝 (Neg)'],
@@ -593,48 +597,38 @@ export function createTemplate4FactionCoalition(): ScenarioTemplate {
         [0.20, 0.60, 0.20],
         [0.25, 0.55, 0.20],
       ],
-      groups: [
-        {
-          groupId: 'grp_alpha',
-          name: 'Alpha 激进派系 (高上限高噪声)',
-          sharedPriorGood: 0.35,
-          condProbS1GivenGood: 0.85,
-          condProbS1GivenBad: 0.05,
-          rivalryPenaltyZ: 15,
-        },
-        {
-          groupId: 'grp_beta',
-          name: 'Beta 稳健派系 (透明低人噪)',
-          sharedPriorGood: 0.40,
-          condProbS1GivenGood: 0.80,
-          condProbS1GivenBad: 0.08,
-          rivalryPenaltyZ: 15,
-        },
-      ],
       entities: [
-        { id: 'a1', name: 'Alpha派系-核心A1', groupId: 'grp_alpha', priorP0: 0.33, etaHuman: 0.20, rewardU: 100, falseCommitLoss: 10 },
-        { id: 'a2', name: 'Alpha派系-成员A2', groupId: 'grp_alpha', priorP0: 0.33, etaHuman: 0.10, rewardU: 95, falseCommitLoss: 10 },
-        { id: 'b1', name: 'Beta派系-核心B1', groupId: 'grp_beta', priorP0: 0.37, etaHuman: -0.20, rewardU: 86, falseCommitLoss: 5 },
-        { id: 'b2', name: 'Beta派系-成员B2', groupId: 'grp_beta', priorP0: 0.37, etaHuman: -0.15, rewardU: 84, falseCommitLoss: 5 },
+        { id: 'a1', name: 'Alpha组-A1 (η=+0.20)', groupId: 'grp_alpha', priorP0: 0.33, etaHuman: 0.20, rewardU: 100, falseCommitLoss: 10, boundPolicyId: 'DummyPassivePolicy' },
+        { id: 'a2', name: 'Alpha组-A2 (η=+0.10)', groupId: 'grp_alpha', priorP0: 0.33, etaHuman: 0.10, rewardU: 95, falseCommitLoss: 10, boundPolicyId: 'DummyPassivePolicy' },
+        { id: 'b1', name: 'Beta组-B1 (η=-0.20)', groupId: 'grp_beta', priorP0: 0.37, etaHuman: -0.20, rewardU: 86, falseCommitLoss: 5, boundPolicyId: 'DummyPassivePolicy' },
+        { id: 'b2', name: 'Beta组-B2 (η=-0.15)', groupId: 'grp_beta', priorP0: 0.37, etaHuman: -0.15, rewardU: 84, falseCommitLoss: 5, boundPolicyId: 'DummyPassivePolicy' },
       ],
       actions: [
-        { id: 'STOP', name: '保持中立退出 (STOP)', kind: 'stop', cost: 0, deltaPenetration: 0 },
-        { id: 'a_probe', name: '低成本接触试探 (C=4)', kind: 'probe', cost: 4, deltaPenetration: 0.05 },
-        { id: 'a_deep', name: '小范围专项合作验证 (C=10, δ=0.35)', kind: 'probe', cost: 10, deltaPenetration: 0.35 },
-        { id: 'a_ally', name: '正式站队锁定绑定 (C=20)', kind: 'commit', cost: 20, deltaPenetration: 0 },
+        { id: 'STOP', name: '退出 (STOP)', kind: 'stop', cost: 0, deltaPenetration: 0 },
+        { id: 'a_probe', name: '低成本试探 (C=4)', kind: 'probe', cost: 4, deltaPenetration: 0.05 },
+        { id: 'a_deep', name: '高穿透验证 (C=10, δ=0.35)', kind: 'probe', cost: 10, deltaPenetration: 0.35 },
+        { id: 'a_ally', name: '正式锁定绑定 (C=20)', kind: 'commit', cost: 20, deltaPenetration: 0 },
       ],
       utilityRules: {
         maxWinners: 1,
         ruinNetThreshold: -25,
         ruinOnFalseCommit: true,
-        exclusivityBonus: 0,
-        spilloverPenalty: 15,
+      },
+      optionalExtensions: {
+        groups: [
+          { groupId: 'grp_alpha', name: 'Alpha 组', sharedPriorGood: 0.35, condProbS1GivenGood: 0.85, condProbS1GivenBad: 0.05 },
+          { groupId: 'grp_beta', name: 'Beta 组', sharedPriorGood: 0.40, condProbS1GivenGood: 0.80, condProbS1GivenBad: 0.08 },
+        ],
+        spilloverZ: {
+          enabled: true,
+          factionSwitchPenalty: 15,
+        },
       },
     },
     policyPool: [
       {
         id: 'pol_low_eta_group',
-        name: '透明成员切入法 (先测低人噪成员推断整组)',
+        name: '透明成员切入法 (先测负人噪成员推断整组)',
         shortLabel: '透明切入推断整组',
         color: '#10b981',
         enabled: true,
@@ -650,8 +644,8 @@ export function createTemplate4FactionCoalition(): ScenarioTemplate {
       },
       {
         id: 'pol_fence_sit',
-        name: '骑墙观望至第 3 轮后择优站队 (t_switch=3)',
-        shortLabel: '骑墙观望后站队',
+        name: '观望至第 3 轮后择优锁定 (t_switch=3)',
+        shortLabel: '观望后择优锁定',
         color: '#6366f1',
         enabled: true,
         sourceType: 'template',
@@ -665,8 +659,8 @@ export function createTemplate4FactionCoalition(): ScenarioTemplate {
       },
       {
         id: 'pol_early_alpha',
-        name: '盲目早早站队高回报派系',
-        shortLabel: '早早盲目站队',
+        name: '跳过试探直接重注高名义组',
+        shortLabel: '早早盲目锁定',
         color: '#ef4444',
         enabled: true,
         sourceType: 'template',

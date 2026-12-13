@@ -4,7 +4,8 @@ import {
   materializeStructureWithKnobs,
   scoreMetricsUnderObjective,
   simulateScenarioPolicies,
-  updateSingleEntityBelief,
+  simulateSymmetricBilateralMatrix,
+  updateAuxiliaryBayesBelief,
 } from '../mathCore';
 import {
   createTemplate1DistortionExtremes,
@@ -114,10 +115,38 @@ assertCond(
 // Theorem 3 O(N) strict zero cross-talk check
 const beliefsN2 = [0.35, 0.35];
 const mEff0 = computeEffectiveNoiseMatrix(0.5, s3.distortionD);
-beliefsN2[0] = updateSingleEntityBelief(beliefsN2[0], 0, mEff0);
+beliefsN2[0] = updateAuxiliaryBayesBelief(beliefsN2[0], 0, mEff0);
 assertCond(
   Math.abs(beliefsN2[1] - 0.35) < 1e-15,
-  'Case 3B: Theorem 3 O(N) decoupling — probing Entity 1 leaves Entity 2 marginal belief with 0.000000000000 drift'
+  'Case 3B: Theorem 3 O(N) decoupling — probing Entity 1 leaves Entity 2 auxiliary belief with 0.000000000000 drift'
+);
+
+// Guardrail 4 & 5 Check: Full local history H_t^(i) policy skipping Naive Bayes + Symmetric Bilateral Bimatrix
+const historyOnlyPolicy = {
+  id: 'pol_raw_history',
+  name: '纯历史回溯策略 (完全不使用 state.beliefs)',
+  shortLabel: '纯历史回溯',
+  color: '#14b8a6',
+  enabled: true,
+  sourceType: 'js_function' as const,
+  jsCode: `
+    const ent = context.entities[0];
+    const myHist = state.history.filter(e => e.toId === ent.id && e.obsBucket !== null);
+    if (myHist.length === 0) return { targetId: ent.id, actionId: 'a_cheap' };
+    if (myHist[0].obsBucket === 0) return { targetId: ent.id, actionId: 'a_commit' };
+    return { targetId: ent.id, actionId: 'STOP' };
+  `,
+};
+const histRes = simulateScenarioPolicies(s2, [historyOnlyPolicy], 5000, 7001);
+assertCond(
+  histRes[0].winRate > 0.10,
+  `Guardrail 4: Pure history-based JS policy (ignoring Naive Bayes) executes cleanly (EV=${histRes[0].evLambda1.toFixed(2)})`
+);
+
+const bimat = simulateSymmetricBilateralMatrix(s2, tpl2.policyPool, 1000);
+assertCond(
+  bimat.length === 3 && Math.abs(bimat[0][0].evA - bimat[0][0].evB) < 1.5,
+  `Guardrail 5: Symmetric Peer-vs-Peer diagonal bimatrix symmetry verified (EV_A=${bimat[0][0].evA.toFixed(2)}, EV_B=${bimat[0][0].evB.toFixed(2)})`
 );
 
 // -----------------------------------------------------------------------------

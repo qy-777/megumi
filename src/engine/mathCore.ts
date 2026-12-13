@@ -1,9 +1,9 @@
 import {
+  BilateralMatchupCell,
   CompiledPolicyFn,
   DiscreteActionDef,
-  EntityDef,
+  InteractionHistoryEvent,
   ObjectiveConfig,
-  PolicyDecisionOutput,
   PolicyDefinition,
   PolicyRuntimeContext,
   PolicyRuntimeState,
@@ -25,20 +25,10 @@ export function normalizeRow3(row: number[]): [number, number, number] {
   return [c0 / s, c1 / s, c2 / s];
 }
 
-/**
- * 参数化失真方向矩阵构造器 D(b), b in [-1(强假阴性冷淡), +1(强假阳性客套)]
- * 行 0 (真 s_1 基准信号 '0:推进' 的失真去向)
- * 行 1 (中性基准信号 '1:模糊' 的失真去向)
- * 行 2 (真 s_0 基准信号 '2:拒绝' 的失真去向)
- */
 export function buildDistortionMatrixFromBias(b: number): number[][] {
   const pFP = Math.max(0, Math.min(1, b));
   const pFN = Math.max(0, Math.min(1, -b));
 
-  // 非对称失真矩阵 D(b):
-  // - 当 b -> -1 (强假阴性冷淡环境，低调骨干): s_1(行0)发生失真时极易表现为模糊/冷淡[0.0, 0.55, 0.45]，而 s_0(行2)本身就诚实表现为拒绝[0.02, 0.18, 0.80] (几乎无假阳性水分！)
-  // - 当 b -> +1 (强假阳性客套环境，高水分海选): s_0(行2)发生失真时大量伪装成推进/模糊[0.55, 0.40, 0.05]，而 s_1(行0)保持积极不掉线[0.80, 0.18, 0.02] (几乎无假阴性！)
-  // - 当 b = 0 (对称均衡模糊环境): 双方失真均主要落入中间模糊桶 1
   const row0 = normalizeRow3([
     0.75 * pFP + 0.10 * (1 - pFP) * (1 - pFN),
     0.20 * pFP + 0.65 * (1 - Math.abs(b)) + 0.50 * pFN,
@@ -54,21 +44,21 @@ export function buildDistortionMatrixFromBias(b: number): number[][] {
 }
 
 /**
- * 对称定向信道有效噪声公式:
- * 1. 有效噪声标量: \epsilon_eff(0 -> i, a) = clip(\epsilon_base + \eta_0 + \eta_i - \delta(C(a)), \epsilon_min, \epsilon_max)
- * 2. 有效噪声矩阵: M_eff(0 -> i, a) = (1 - \epsilon_eff) * I_3 + \epsilon_eff * D
+ * 铁律 1 & 3: 对称定向含噪成本穿透信道
+ * \epsilon_eff(i -> j, a) = clip(\epsilon_base + \eta_i + \eta_j - \delta(C(a)), \epsilon_min, \epsilon_max)
+ * 严禁将 \eta_i 合并进 \epsilon_base；支付客观成本换取 \delta(C(a)) 是压缩噪声的唯一合法路径。
  */
-export function computeEffectiveNoiseScalar(
-  struct: TemplateStructure,
-  entity: EntityDef,
-  action: DiscreteActionDef
+export function computeSymmetricEffectiveNoise(
+  epsBase: number,
+  etaSender: number,
+  etaReceiver: number,
+  deltaPenetration: number,
+  epsBounds: [number, number]
 ): number {
-  const [eMin, eMax] = struct.epsBounds;
-  const selfEta = struct.selfEta ?? 0.0;
   return clip(
-    struct.epsBase + selfEta + entity.etaHuman - action.deltaPenetration,
-    eMin,
-    eMax
+    epsBase + etaSender + etaReceiver - deltaPenetration,
+    epsBounds[0],
+    epsBounds[1]
   );
 }
 
@@ -92,25 +82,22 @@ export function computeEffectiveNoiseMatrix(
 }
 
 /**
- * 定理 2 & 定理 3 核心: O(1) 单实体标量贝叶斯更新 (其余 N-1 个独立实体信念严格保持不变!)
- * 无噪基准下: s_1 对应理想行 0 ('0:推进'), s_0 对应理想行 2 ('2:拒绝')
+ * 铁律 4: 可选默认辅助统计量 — 单步朴素贝叶斯信念算子
+ * (仅供策略按需参考，策略可直接读取 state.history 跳过本算子)
  */
-export function updateSingleEntityBelief(
+export function updateAuxiliaryBayesBelief(
   priorP: number,
   obsBucket: number,
   Meff: number[][]
 ): number {
-  const likeS1 = Meff[0][obsBucket]; // [e(s_1) * M_eff]_o = Row 0
-  const likeS0 = Meff[2][obsBucket]; // [e(s_0) * M_eff]_o = Row 2
+  const likeS1 = Meff[0][obsBucket];
+  const likeS0 = Meff[2][obsBucket];
   const num = priorP * likeS1;
   const den = num + (1 - priorP) * likeS0;
   if (den <= 1e-14) return priorP;
   return num / den;
 }
 
-/**
- * 将 exposed_knobs 的绑定值注入到 template_structure 中
- */
 export function applyKnobValueToStructure(
   baseStruct: TemplateStructure,
   bindPath: string,
@@ -122,6 +109,8 @@ export function applyKnobValueToStructure(
     s.epsBase = clip(val, 0, 0.98);
   } else if (bindPath === 'budget_max') {
     s.budgetMax = Math.max(0, val);
+  } else if (bindPath === 'focal_self_eta') {
+    s.focalSelfEta = clip(val, -0.8, 0.8);
   } else if (bindPath === 'horizon_T') {
     s.horizonT = Math.max(1, Math.round(val));
   } else if (bindPath === 'distortion_bias') {
@@ -135,7 +124,6 @@ export function applyKnobValueToStructure(
   } else if (bindPath === 'entity0_eta') {
     if (s.entities[0]) s.entities[0].etaHuman = clip(val, -0.8, 0.8);
   } else if (bindPath === 'eta_gap_star_vs_pragmatic') {
-    // 固定务实组 entity[1].eta = -0.25, 调节明星组与务实组的人噪差 \Delta\eta = \eta^(1) - \eta^(2)
     if (s.entities.length >= 2) {
       const basePrag = -0.25;
       s.entities[1].etaHuman = basePrag;
@@ -146,7 +134,6 @@ export function applyKnobValueToStructure(
   } else if (bindPath === 'pragmatic_reward_u') {
     if (s.entities[1]) s.entities[1].rewardU = Math.max(10, val);
   } else if (bindPath === 'bold_probe_cost') {
-    // 找到高穿透探测动作 (delta >= 0.25) 修改其成本
     const boldAct = s.actions.find((a) => a.kind === 'probe' && a.deltaPenetration >= 0.2);
     if (boldAct) boldAct.cost = Math.max(1, val);
   } else if (bindPath === 'cheap_probe_cost') {
@@ -155,8 +142,6 @@ export function applyKnobValueToStructure(
   } else if (bindPath === 'commit_cost') {
     const cAct = s.actions.find((a) => a.kind === 'commit');
     if (cAct) cAct.cost = Math.max(1, val);
-  } else if (bindPath === 'spillover_penalty') {
-    s.utilityRules.spilloverPenalty = Math.max(0, val);
   }
 
   return s;
@@ -171,8 +156,8 @@ export function materializeStructureWithKnobs(tpl: ScenarioTemplate): TemplateSt
 }
 
 /**
- * 策略编译器: 将内置模板 (Template)、低代码规则链 (Rule Builder) 或自定义 JS 函数 (Custom JS)
- * 统一编译为标准纯函数签名: policyFn(state, context) => { targetId, actionId }
+ * 策略编译器: 统一编译为 policyFn(state, context) => { targetId, actionId }
+ * 包含 `DummyPassivePolicy` (无记忆零消耗被动响应策略) 及任意完整历史读取策略。
  */
 export function compilePolicyToFunction(
   pol: PolicyDefinition,
@@ -186,10 +171,15 @@ export function compilePolicyToFunction(
   const deepProbe = probeActions[probeActions.length - 1]?.id || cheapProbe;
   const commitAct = struct.actions.find((a) => a.kind === 'commit')?.id || stopAct;
 
-  // 1. Custom JS Function Mode (Sandboxed Function Constructor)
+  if (pol.templateKey === 'DummyPassivePolicy') {
+    return {
+      fn: () => ({ targetId: '', actionId: stopAct }),
+    };
+  }
+
+  // 1. Custom JS Function Mode (with full access to `state.history`!)
   if (pol.sourceType === 'js_function' && pol.jsCode) {
     try {
-      // Construct pure function `(state, context) => { ... }`
       const rawFn = new Function(
         'state',
         'context',
@@ -225,7 +215,11 @@ export function compilePolicyToFunction(
     const fn: CompiledPolicyFn = (state, context) => {
       const unlockedIndices = context.entities
         .map((_, idx) => idx)
-        .filter((idx) => !state.lockedIds.includes(context.entities[idx].id));
+        .filter(
+          (idx) =>
+            context.entities[idx].id !== state.selfId &&
+            !state.lockedIds.includes(context.entities[idx].id)
+        );
       if (unlockedIndices.length === 0) {
         return { targetId: '', actionId: stopAct };
       }
@@ -238,15 +232,6 @@ export function compilePolicyToFunction(
             context.entities[idx].eta < context.entities[best].eta ? idx : best
           );
         }
-        if (selector === 'highest_ev_static') {
-          return unlockedIndices.reduce((best, idx) =>
-            state.beliefs[idx] * context.entities[idx].rewardU >
-            state.beliefs[best] * context.entities[best].rewardU
-              ? idx
-              : best
-          );
-        }
-        // Default: highest expected net belief * U
         return unlockedIndices.reduce((best, idx) =>
           state.beliefs[idx] * context.entities[idx].rewardU >
           state.beliefs[best] * context.entities[best].rewardU
@@ -263,6 +248,7 @@ export function compilePolicyToFunction(
         else if (r.metric === 'step_t') lhs = state.t;
         else if (r.metric === 'budget_rem') lhs = state.budgetRem;
         else if (r.metric === 'fail_streak') lhs = state.negOrAmbStreaks[tIdx];
+        else if (r.metric === 'history_len') lhs = state.history.length;
 
         let matched = false;
         if (r.operator === '>=') matched = lhs >= r.threshold - 1e-9;
@@ -283,7 +269,7 @@ export function compilePolicyToFunction(
     return { fn };
   }
 
-  // 3. Built-in Parameterized Strategy Templates
+  // 3. Built-in Parameterized Templates
   const p = pol.params || {};
   const tauHigh = p.tauHigh ?? 0.52;
   const tauLow = p.tauLow ?? 0.14;
@@ -291,16 +277,14 @@ export function compilePolicyToFunction(
   const chosenProbe = p.probeActionId || cheapProbe;
   const chosenCommit = p.commitActionId || commitAct;
   const commitCost = struct.actions.find((a) => a.id === chosenCommit)?.cost ?? 25;
-
   const key = pol.templateKey || 'low_cost_tau';
 
   const fn: CompiledPolicyFn = (state, context) => {
     const unlocked = context.entities
       .map((e, idx) => ({ e, idx }))
-      .filter(({ e }) => !state.lockedIds.includes(e.id));
+      .filter(({ e }) => e.id !== state.selfId && !state.lockedIds.includes(e.id));
     if (unlocked.length === 0) return { targetId: '', actionId: stopAct };
 
-    // Helper: check if committing to idx has positive expected net gain under belief (or if belief >= tauHigh)
     const bestCommitCandidate = unlocked.reduce((best, cur) =>
       state.beliefs[cur.idx] * cur.e.rewardU > state.beliefs[best.idx] * best.e.rewardU
         ? cur
@@ -308,7 +292,6 @@ export function compilePolicyToFunction(
     );
 
     if (key === 'direct_commit') {
-      // 直接重注冲刺模板: 跳过试探，只要预算够立即冲刺 commit (若极低先验必巨亏，由 __honest_stop 击败)!
       if (state.budgetRem >= commitCost) {
         return { targetId: bestCommitCandidate.e.id, actionId: chosenCommit };
       }
@@ -316,7 +299,6 @@ export function compilePolicyToFunction(
     }
 
     if (key === 'high_cost_penetrate') {
-      // 高成本强穿透直球: 若信念已达 tauHigh 直接 commit；若在最后一步且信念达中等门槛也冲刺；否则用高穿透 deepProbe 一锤消歧！
       const pBest = state.beliefs[bestCommitCandidate.idx];
       if (
         state.budgetRem >= commitCost &&
@@ -324,7 +306,6 @@ export function compilePolicyToFunction(
       ) {
         return { targetId: bestCommitCandidate.e.id, actionId: chosenCommit };
       }
-      // Pick candidate that either hasn't been probed at least once yet, OR remains above tauLow after probing
       const viable = unlocked.filter(
         ({ idx }) =>
           (state.probedCounts[idx] === 0 || state.beliefs[idx] >= tauLow) &&
@@ -335,7 +316,6 @@ export function compilePolicyToFunction(
       }
       const probeId = p.probeActionId || deepProbe;
       const pCost = context.actions.find((a) => a.id === probeId)?.cost ?? 10;
-      // Ensure after probing we still have budget to commit (unless T=1)
       if (state.budgetRem < pCost) return { targetId: '', actionId: stopAct };
       const target = viable.reduce((b, c) =>
         state.beliefs[c.idx] * c.e.rewardU > state.beliefs[b.idx] * b.e.rewardU ? c : b
@@ -344,22 +324,19 @@ export function compilePolicyToFunction(
     }
 
     if (key === 'low_eta_first') {
-      // N > 1 专杀验证税策略:
-      // 1) 若已有某实体经过验证后信念越过 tauHigh，立即重仓锁定兑现！
       if (
         state.budgetRem >= commitCost &&
         state.beliefs[bestCommitCandidate.idx] >= tauHigh
       ) {
         return { targetId: bestCommitCandidate.e.id, actionId: chosenCommit };
       }
-      // 2) 在尚未被淘汰 (belief >= tauLow 且连败 <= maxFail) 的候选人中，优先挑选人噪 \eta 最低的透明对象试探！
       const viable = unlocked.filter(
         ({ idx }) =>
-          state.beliefs[idx] >= tauLow && state.negOrAmbStreaks[idx] <= maxFail
+          (state.probedCounts[idx] === 0 || state.beliefs[idx] >= tauLow) &&
+          state.negOrAmbStreaks[idx] <= maxFail
       );
       if (viable.length === 0) return { targetId: '', actionId: stopAct };
       if (state.t === context.T) {
-        // 最后一轮若最优候选期望净利 > commitCost 则锁定，否则退
         if (
           state.budgetRem >= commitCost &&
           state.beliefs[bestCommitCandidate.idx] * bestCommitCandidate.e.rewardU > commitCost
@@ -368,7 +345,6 @@ export function compilePolicyToFunction(
         }
         return { targetId: '', actionId: stopAct };
       }
-      // Sort by lowest eta first among un-eliminated entities
       const lowestEtaTarget = viable.reduce((b, c) =>
         c.e.eta < b.e.eta - 1e-6
           ? c
@@ -381,7 +357,6 @@ export function compilePolicyToFunction(
     }
 
     if (key === 'star_reward_first') {
-      // N > 1 名义高回报优先 (优先死磕静态名义价值 U 最高的明星组)
       if (
         state.budgetRem >= commitCost &&
         state.beliefs[bestCommitCandidate.idx] >= tauHigh
@@ -390,7 +365,8 @@ export function compilePolicyToFunction(
       }
       const viable = unlocked.filter(
         ({ idx }) =>
-          state.beliefs[idx] >= tauLow && state.negOrAmbStreaks[idx] <= maxFail
+          (state.probedCounts[idx] === 0 || state.beliefs[idx] >= tauLow) &&
+          state.negOrAmbStreaks[idx] <= maxFail
       );
       if (viable.length === 0) return { targetId: '', actionId: stopAct };
       if (state.t === context.T) {
@@ -402,15 +378,11 @@ export function compilePolicyToFunction(
         }
         return { targetId: '', actionId: stopAct };
       }
-      // Prioritize highest nominal rewardU first! If its noise is high, use deepProbe if budget allows or cheapProbe
-      const starTarget = viable.reduce((b, c) =>
-        c.e.rewardU > b.e.rewardU ? c : b
-      );
+      const starTarget = viable.reduce((b, c) => (c.e.rewardU > b.e.rewardU ? c : b));
       return { targetId: starTarget.e.id, actionId: chosenProbe };
     }
 
     if (key === 'fence_sit_then_pick') {
-      // 双派系小团体骑墙观望至 tSwitch 轮，再挑后验最高派系站队锁定
       const tSwitch = p.tSwitch ?? Math.max(2, context.T - 1);
       if (state.t >= tSwitch) {
         if (
@@ -421,22 +393,18 @@ export function compilePolicyToFunction(
         }
         return { targetId: '', actionId: stopAct };
       }
-      // 在观望期轮流对探查次数最少的实体做低成本试探(不提前站队以避免触发派系排他溢出惩罚 z_t)
       const leastProbed = unlocked.reduce((b, c) =>
         state.probedCounts[c.idx] < state.probedCounts[b.idx] ? c : b
       );
       return { targetId: leastProbed.e.id, actionId: chosenProbe };
     }
 
-    // Default: 'low_cost_tau' and 'tolerant_recheck' (differs cleanly by tauLow & maxFailStreak)
-    // Active screening strategy probes at least once at t=1 before filtering by posterior tauLow;
-    // when even 1 probe loses money, __honest_stop (EV=0) wins the dead zone cleanly!
+    // Default: 'low_cost_tau' / 'tolerant_recheck'
     const pBest = state.beliefs[bestCommitCandidate.idx];
     if (state.budgetRem >= commitCost && pBest >= tauHigh) {
       return { targetId: bestCommitCandidate.e.id, actionId: chosenCommit };
     }
     if (state.t === context.T) {
-      // Final step check
       if (
         state.budgetRem >= commitCost &&
         pBest >= tauHigh * 0.88 &&
@@ -452,9 +420,7 @@ export function compilePolicyToFunction(
         (state.probedCounts[idx] === 0 || state.beliefs[idx] >= tauLow) &&
         state.negOrAmbStreaks[idx] <= maxFail
     );
-    if (viable.length === 0) {
-      return { targetId: '', actionId: stopAct };
-    }
+    if (viable.length === 0) return { targetId: '', actionId: stopAct };
     const target = viable.reduce((b, c) =>
       state.beliefs[c.idx] * c.e.rewardU > state.beliefs[b.idx] * b.e.rewardU ? c : b
     );
@@ -464,9 +430,6 @@ export function compilePolicyToFunction(
   return { fn };
 }
 
-/**
- * 根据当前“胜出判据切换器 (Objective Mode: \lambda, \alpha)”对原始蒙特卡洛统计量打分（零底层重算！）
- */
 export function scoreMetricsUnderObjective(
   raw: RawPolicySimMetrics,
   obj: ObjectiveConfig
@@ -475,20 +438,17 @@ export function scoreMetricsUnderObjective(
     return { feasible: false, score: -Infinity };
   }
   if (obj.mode === 'ev') {
-    // \lambda = 1.0 (or custom obj.lambda)
     return {
       feasible: true,
       score: raw.expectedGrossU - obj.lambda * raw.expectedCost,
     };
   }
   if (obj.mode === 'win_rate') {
-    // \lambda = 0: Maximize Win Rate (tie-break gently by tiny cost saving 1e-4 * cost)
     return {
       feasible: true,
       score: raw.winRate * 100 - 0.001 * raw.expectedCost,
     };
   }
-  // Safety mode feasible branch: rank by safetySecondary
   if (obj.safetySecondary === 'win_rate') {
     return {
       feasible: true,
@@ -502,9 +462,10 @@ export function scoreMetricsUnderObjective(
 }
 
 /**
- * 核心星型 (T >= 1, N >= 1) 蒙特卡洛仿真引擎
- * 严格遵循定理 1 / 定理 2 / 定理 3 (O(N) 边缘信念解耦 + 可选小团体共享先验更新)
- * 单次运行同步产出每个策略的: EV (lambda=1), Win Rate (lambda=0), Expected Cost, Ruin Rate
+ * 通用对称多实体含噪交互总线模拟器 (Universal Symmetric Multi-Agent Interaction Bus)
+ * - 核心循环绝不强绑定 z_t (仅当 optionalExtensions 显式开启时按需挂载)
+ * - 任意拓扑: 焦点实体与所有绑定了非 DummyPassivePolicy 的同行实体均可在总线上对称发起交互、扣减各自 B_i 并记录完整历史!
+ * - 完整历史 `history` 实时传入 `policyFn(state, context)`，朴素贝叶斯 `beliefs` 仅作默认辅助字段。
  */
 export function simulateScenarioPolicies(
   struct: TemplateStructure,
@@ -512,10 +473,9 @@ export function simulateScenarioPolicies(
   nTrials: number = 4000,
   baseSeed: number = 202612
 ): RawPolicySimMetrics[] {
-  const N = struct.entities.length;
+  const peerCount = struct.entities.length;
   const activePolicies = policies.filter((p) => p.enabled);
 
-  // Always include 'STOP (直接放弃 / 不入局)' as an honest zero-arbitrage baseline!
   const hasExplicitStopPolicy = activePolicies.some((p) => p.id === '__honest_stop');
   const allEvalPolicies: PolicyDefinition[] = hasExplicitStopPolicy
     ? activePolicies
@@ -532,23 +492,46 @@ export function simulateScenarioPolicies(
         },
       ];
 
-  // Precompute M_eff^(i)(a) for all (entity i, action a)
   const actionMap = new Map<string, DiscreteActionDef>();
   for (const a of struct.actions) actionMap.set(a.id, a);
 
-  const MeffCache: Record<string, number[][]> = {};
-  for (let i = 0; i < N; i++) {
+  const focalEta = struct.focalSelfEta ?? 0.0;
+
+  // Precompute directional channel matrices M_eff(0 -> i, a) and peer-to-peer M_eff(i -> j, a)
+  const getDirectionalMeff = (etaFrom: number, etaTo: number, act: DiscreteActionDef) => {
+    const epsEff = computeSymmetricEffectiveNoise(
+      struct.epsBase,
+      etaFrom,
+      etaTo,
+      act.deltaPenetration,
+      struct.epsBounds
+    );
+    return computeEffectiveNoiseMatrix(epsEff, struct.distortionD);
+  };
+
+  const MeffFocalToPeer: Record<string, number[][]> = {};
+  for (let i = 0; i < peerCount; i++) {
     for (const a of struct.actions) {
       if (a.kind === 'stop') continue;
-      const epsEff = computeEffectiveNoiseScalar(struct, struct.entities[i], a);
-      MeffCache[`${i}|${a.id}`] = computeEffectiveNoiseMatrix(epsEff, struct.distortionD);
+      MeffFocalToPeer[`${i}|${a.id}`] = getDirectionalMeff(
+        focalEta,
+        struct.entities[i].etaHuman,
+        a
+      );
     }
   }
 
-  const context: PolicyRuntimeContext = {
+  // Compile any non-passive peer policies for arbitrary-topology symmetric bus execution!
+  const policyById = new Map<string, CompiledPolicyFn>();
+  for (const p of policies) {
+    policyById.set(p.id, compilePolicyToFunction(p, struct).fn);
+  }
+
+  const focalContext: PolicyRuntimeContext = {
     T: struct.horizonT,
     uWin: struct.uWinAnchor,
     epsBase: struct.epsBase,
+    selfEta: focalEta,
     entities: struct.entities.map((e) => ({
       id: e.id,
       name: e.name,
@@ -569,12 +552,14 @@ export function simulateScenarioPolicies(
   const entityIdxById = new Map<string, number>();
   struct.entities.forEach((e, idx) => entityIdxById.set(e.id, idx));
 
-  const groupMap = new Map<string, NonNullable<TemplateStructure['groups']>[number]>();
-  if (struct.groups) {
-    for (const g of struct.groups) groupMap.set(g.groupId, g);
+  const extGroups = struct.optionalExtensions?.groups;
+  const groupMap = new Map<string, NonNullable<typeof extGroups>[number]>();
+  if (extGroups) {
+    for (const g of extGroups) groupMap.set(g.groupId, g);
   }
+  const extSpillover = struct.optionalExtensions?.spilloverZ;
 
-  // Pre-generate common random numbers (CRN) for variance reduction across policies!
+  // Common Random Numbers (CRN)
   let seed = baseSeed >>> 0;
   const rand = () => {
     seed |= 0;
@@ -584,35 +569,32 @@ export function simulateScenarioPolicies(
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 
-  // Sample true hidden states s^(i) in {0, 1} for nTrials
-  const trueStatesAll = new Uint8Array(nTrials * N);
+  const trueStatesAll = new Uint8Array(nTrials * peerCount);
   for (let tr = 0; tr < nTrials; tr++) {
-    // First sample group latent E_g if groups exist
     const groupGood: Record<string, boolean> = {};
-    if (struct.groups) {
-      for (const g of struct.groups) {
-        groupGood[g.groupId] = rand() < g.sharedPriorGood;
-      }
+    if (extGroups) {
+      for (const g of extGroups) groupGood[g.groupId] = rand() < g.sharedPriorGood;
     }
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < peerCount; i++) {
       const ent = struct.entities[i];
       let p1 = ent.priorP0;
       if (ent.groupId && groupMap.has(ent.groupId)) {
         const g = groupMap.get(ent.groupId)!;
         p1 = groupGood[ent.groupId] ? g.condProbS1GivenGood : g.condProbS1GivenBad;
       }
-      trueStatesAll[tr * N + i] = rand() < p1 ? 1 : 0;
+      trueStatesAll[tr * peerCount + i] = rand() < p1 ? 1 : 0;
     }
   }
 
-  // Pre-generate step uniform draws for observations so comparisons are smooth & deterministic!
-  const stepUniforms = new Float64Array(nTrials * Math.max(1, struct.horizonT));
+  const stepUniforms = new Float64Array(
+    nTrials * Math.max(1, struct.horizonT) * Math.max(1, peerCount + 1)
+  );
   for (let k = 0; k < stepUniforms.length; k++) stepUniforms[k] = rand();
 
   const results: RawPolicySimMetrics[] = [];
 
   for (const pol of allEvalPolicies) {
-    const { fn } = compilePolicyToFunction(pol, struct);
+    const { fn: focalFn } = compilePolicyToFunction(pol, struct);
 
     let winCount = 0;
     let ruinCount = 0;
@@ -621,7 +603,6 @@ export function simulateScenarioPolicies(
     let sumSteps = 0;
 
     for (let tr = 0; tr < nTrials; tr++) {
-      // Initialize O(N) marginal beliefs
       const beliefs = struct.entities.map((ent) => {
         if (ent.groupId && groupMap.has(ent.groupId)) {
           const g = groupMap.get(ent.groupId)!;
@@ -632,26 +613,25 @@ export function simulateScenarioPolicies(
         }
         return ent.priorP0;
       });
-      // Optional group belief P_t(E_g = 1)
+
       const groupBelief: Record<string, number> = {};
-      if (struct.groups) {
-        for (const g of struct.groups) groupBelief[g.groupId] = g.sharedPriorGood;
+      if (extGroups) {
+        for (const g of extGroups) groupBelief[g.groupId] = g.sharedPriorGood;
       }
 
       let budgetRem = struct.budgetMax;
-      const poolRem: Record<string, number> = {};
-      if (struct.multiBudgets?.enabled) {
-        for (const pool of struct.multiBudgets.pools) {
-          poolRem[pool.key] = pool.limit;
-        }
-      }
-
+      const peerBudgets = struct.entities.map((e) => e.budgetB ?? struct.budgetMax);
+      const history: InteractionHistoryEvent[] = [];
       const lockedIds: string[] = [];
-      const probedCounts = new Array(N).fill(0);
-      const posCounts = new Array(N).fill(0);
-      const negOrAmbStreaks = new Array(N).fill(0);
-      const lastObsByEntity: (number | null)[] = new Array(N).fill(null);
-      let zFactionCommitted: string | null = null;
+      const probedCounts = new Array(peerCount).fill(0);
+      const posCounts = new Array(peerCount).fill(0);
+      const negOrAmbStreaks = new Array(peerCount).fill(0);
+      const lastObsByEntity: (number | null)[] = new Array(peerCount).fill(null);
+
+      // Optional extension state ONLY initialized if template explicitly mounted spilloverZ
+      let optionalPublicExt: Record<string, unknown> | undefined = extSpillover?.enabled
+        ? { committedGroup: null }
+        : undefined;
 
       let trialGrossU = 0;
       let trialCost = 0;
@@ -663,84 +643,73 @@ export function simulateScenarioPolicies(
         if (trialWins >= struct.utilityRules.maxWinners) break;
 
         const stateObj: PolicyRuntimeState = {
+          selfId: 'focal_0',
           t,
-          beliefs,
           budgetRem,
-          poolRem,
+          history,
+          beliefs,
           lockedIds,
           probedCounts,
           posCounts,
           negOrAmbStreaks,
           lastObsByEntity,
-          zFactionCommitted,
+          optionalPublicExt,
         };
 
-        const decision = fn(stateObj, context);
+        const decision = focalFn(stateObj, focalContext);
         if (!decision || decision.actionId === 'STOP') break;
 
         const act = actionMap.get(decision.actionId);
-        if (!act || act.kind === 'stop') break;
-
-        // Check total & multi-pool budget feasibility
-        if (act.cost > budgetRem + 1e-9) break;
-        if (struct.multiBudgets?.enabled && act.poolCosts) {
-          let poolExceeded = false;
-          for (const p of struct.multiBudgets.pools) {
-            const need = act.poolCosts[p.key] ?? 0;
-            if (need > (poolRem[p.key] ?? 0) + 1e-9) {
-              poolExceeded = true;
-              break;
-            }
-          }
-          if (poolExceeded) break;
-        }
+        if (!act || act.kind === 'stop' || act.cost > budgetRem + 1e-9) break;
 
         const tIdx = entityIdxById.get(decision.targetId) ?? 0;
         const targetEnt = struct.entities[tIdx];
         if (lockedIds.includes(targetEnt.id)) break;
 
-        // Deduct objective cost C(a_t)
         trialSteps++;
         budgetRem -= act.cost;
         trialCost += act.cost;
-        if (struct.multiBudgets?.enabled && act.poolCosts) {
-          for (const p of struct.multiBudgets.pools) {
-            poolRem[p.key] -= act.poolCosts[p.key] ?? 0;
-          }
-        }
 
-        const sTrue = trueStatesAll[tr * N + tIdx]; // 1 or 0
+        const sTrue = trueStatesAll[tr * peerCount + tIdx];
 
         if (act.kind === 'commit') {
           lockedIds.push(targetEnt.id);
+          history.push({
+            t,
+            fromId: 'focal_0',
+            toId: targetEnt.id,
+            actionId: act.id,
+            actionKind: 'commit',
+            costPaid: act.cost,
+            obsBucket: null,
+          });
 
-          // Check faction spillover penalty z_t if switching faction commitment
-          if (targetEnt.groupId) {
-            if (zFactionCommitted && zFactionCommitted !== targetEnt.groupId) {
-              trialGrossU -= struct.utilityRules.spilloverPenalty;
+          if (extSpillover?.enabled && optionalPublicExt && targetEnt.groupId) {
+            const prevGrp = optionalPublicExt.committedGroup as string | null;
+            if (prevGrp && prevGrp !== targetEnt.groupId) {
+              trialGrossU -= extSpillover.factionSwitchPenalty;
             }
-            zFactionCommitted = targetEnt.groupId;
+            optionalPublicExt.committedGroup = targetEnt.groupId;
           }
 
           if (sTrue === 1) {
             trialWins++;
-            trialGrossU += targetEnt.rewardU + struct.utilityRules.exclusivityBonus;
+            trialGrossU += targetEnt.rewardU;
           } else {
-            // Committed to s_0!
             trialGrossU -= targetEnt.falseCommitLoss;
             if (struct.utilityRules.ruinOnFalseCommit) {
               falseCommitTriggered = true;
             }
           }
 
-          // If maxWinners == 1, single lock concludes the game!
           if (struct.utilityRules.maxWinners <= 1) break;
         } else {
-          // Probe action: sample 1D observation bucket o_t in {0, 1, 2} via M_eff^(i)(a)
+          // Bus Transmission: focal_0 -> targetEnt
           probedCounts[tIdx]++;
-          const Meff = MeffCache[`${tIdx}|${act.id}`];
+          const Meff = MeffFocalToPeer[`${tIdx}|${act.id}`];
           const distRow = sTrue === 1 ? Meff[0] : Meff[2];
-          const uDraw = stepUniforms[(tr * struct.horizonT + (t - 1)) % stepUniforms.length];
+          const uDraw =
+            stepUniforms[(tr * struct.horizonT + (t - 1)) % stepUniforms.length];
 
           let obs = 2;
           if (uDraw < distRow[0]) obs = 0;
@@ -754,13 +723,21 @@ export function simulateScenarioPolicies(
             negOrAmbStreaks[tIdx]++;
           }
 
-          // Theorem 3: Strict O(1) Marginal Belief Update! (All other j != tIdx untouched unless sharing group E_g)
-          const oldP = beliefs[tIdx];
-          const newP = updateSingleEntityBelief(oldP, obs, Meff);
-          beliefs[tIdx] = newP;
+          // Append full event to history (enabling non-Markov custom history policies)
+          history.push({
+            t,
+            fromId: 'focal_0',
+            toId: targetEnt.id,
+            actionId: act.id,
+            actionKind: 'probe',
+            costPaid: act.cost,
+            obsBucket: obs,
+          });
 
-          // Optional Theorem 3.2: Tree-structured group belief propagation O(|group|)
-          if (targetEnt.groupId && groupMap.has(targetEnt.groupId)) {
+          // Update optional auxiliary Naive Bayes belief
+          beliefs[tIdx] = updateAuxiliaryBayesBelief(beliefs[tIdx], obs, Meff);
+
+          if (extGroups && targetEnt.groupId && groupMap.has(targetEnt.groupId)) {
             const g = groupMap.get(targetEnt.groupId)!;
             const pG = groupBelief[g.groupId];
             const likeS1 = Meff[0][obs];
@@ -773,12 +750,75 @@ export function simulateScenarioPolicies(
               (pG * likeGood) / Math.max(1e-12, pG * likeGood + (1 - pG) * likeBad);
             groupBelief[g.groupId] = nextPG;
 
-            // Update sibling unprobed priors in the same faction smoothly
-            for (let j = 0; j < N; j++) {
-              if (j !== tIdx && struct.entities[j].groupId === g.groupId && probedCounts[j] === 0) {
+            for (let j = 0; j < peerCount; j++) {
+              if (
+                j !== tIdx &&
+                struct.entities[j].groupId === g.groupId &&
+                probedCounts[j] === 0
+              ) {
                 beliefs[j] =
                   nextPG * g.condProbS1GivenGood + (1 - nextPG) * g.condProbS1GivenBad;
               }
+            }
+          }
+        }
+
+        // Arbitrary Topology Peer-to-Peer Bus Step: any peer i bound to a non-passive policy executes symmetrically!
+        for (let pi = 0; pi < peerCount; pi++) {
+          const peerEnt = struct.entities[pi];
+          if (
+            !peerEnt.boundPolicyId ||
+            peerEnt.boundPolicyId === 'DummyPassivePolicy' ||
+            !policyById.has(peerEnt.boundPolicyId)
+          ) {
+            continue;
+          }
+          const peerFn = policyById.get(peerEnt.boundPolicyId)!;
+          const peerDec = peerFn(
+            {
+              selfId: peerEnt.id,
+              t,
+              budgetRem: peerBudgets[pi],
+              history,
+              beliefs,
+              lockedIds,
+              probedCounts,
+              posCounts,
+              negOrAmbStreaks,
+              lastObsByEntity,
+            },
+            {
+              ...focalContext,
+              selfEta: peerEnt.etaHuman,
+            }
+          );
+          if (peerDec && peerDec.actionId !== 'STOP') {
+            const pAct = actionMap.get(peerDec.actionId);
+            if (pAct && pAct.kind !== 'stop' && peerBudgets[pi] >= pAct.cost) {
+              peerBudgets[pi] -= pAct.cost;
+              const destIdx = entityIdxById.get(peerDec.targetId) ?? 0;
+              const destEnt = struct.entities[destIdx];
+              const mPeer = getDirectionalMeff(
+                peerEnt.etaHuman,
+                destEnt.etaHuman,
+                pAct
+              );
+              const sDest = trueStatesAll[tr * peerCount + destIdx];
+              const rowP = sDest === 1 ? mPeer[0] : mPeer[2];
+              const uP =
+                stepUniforms[
+                  (tr * struct.horizonT * (pi + 2) + t) % stepUniforms.length
+                ];
+              const obsP = uP < rowP[0] ? 0 : uP < rowP[0] + rowP[1] ? 1 : 2;
+              history.push({
+                t,
+                fromId: peerEnt.id,
+                toId: destEnt.id,
+                actionId: pAct.id,
+                actionKind: pAct.kind,
+                costPaid: pAct.cost,
+                obsBucket: pAct.kind === 'probe' ? obsP : null,
+              });
             }
           }
         }
@@ -812,4 +852,257 @@ export function simulateScenarioPolicies(
   }
 
   return results;
+}
+
+/**
+ * 铁律 5: 对称双边固定策略互打矩阵求解器 (Symmetric Peer-A vs Peer-B Payoff Bimatrix)
+ * 严禁引入 IBR 或 PBE 演化，仅在给定策略池 \Pi_A \times \Pi_B 下秒级精确计算双边耦合马尔可夫链收益映射!
+ */
+export function simulateSymmetricBilateralMatrix(
+  struct: TemplateStructure,
+  policies: PolicyDefinition[],
+  nTrials: number = 2000
+): BilateralMatchupCell[][] {
+  const active = policies.filter((p) => p.enabled);
+  const entA = struct.entities[0];
+  const entB = struct.entities[1] || {
+    ...entA,
+    id: 'peer_B',
+    name: '对称实体 B',
+  };
+
+  const actionMap = new Map<string, DiscreteActionDef>();
+  for (const a of struct.actions) actionMap.set(a.id, a);
+
+  const compiled = active.map((p) => ({
+    meta: p,
+    fn: compilePolicyToFunction(p, struct).fn,
+  }));
+
+  const matrix: BilateralMatchupCell[][] = [];
+
+  for (let i = 0; i < compiled.length; i++) {
+    const row: BilateralMatchupCell[] = [];
+    for (let j = 0; j < compiled.length; j++) {
+      const polA = compiled[i];
+      const polB = compiled[j];
+
+      let seed = (918273 + i * 31 + j * 7) >>> 0;
+      const rand = () => {
+        seed |= 0;
+        seed = (seed + 0x6d2b79f5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+
+      let sumNetA = 0;
+      let sumNetB = 0;
+      let winsA = 0;
+      let winsB = 0;
+
+      const ctxForA: PolicyRuntimeContext = {
+        T: struct.horizonT,
+        uWin: struct.uWinAnchor,
+        epsBase: struct.epsBase,
+        selfEta: entA.etaHuman,
+        entities: [
+          {
+            id: entB.id,
+            name: entB.name,
+            eta: entB.etaHuman,
+            rewardU: entB.rewardU,
+            priorP0: entB.priorP0,
+          },
+        ],
+        actions: struct.actions.map((a) => ({
+          id: a.id,
+          name: a.name,
+          kind: a.kind,
+          cost: a.cost,
+          delta: a.deltaPenetration,
+        })),
+      };
+
+      const ctxForB: PolicyRuntimeContext = {
+        T: struct.horizonT,
+        uWin: struct.uWinAnchor,
+        epsBase: struct.epsBase,
+        selfEta: entB.etaHuman,
+        entities: [
+          {
+            id: entA.id,
+            name: entA.name,
+            eta: entA.etaHuman,
+            rewardU: entA.rewardU,
+            priorP0: entA.priorP0,
+          },
+        ],
+        actions: ctxForA.actions,
+      };
+
+      for (let tr = 0; tr < nTrials; tr++) {
+        const sA = rand() < entA.priorP0 ? 1 : 0;
+        const sB = rand() < entB.priorP0 ? 1 : 0;
+
+        let pAonB = entB.priorP0;
+        let pBonA = entA.priorP0;
+        let bRemA = entA.budgetB ?? struct.budgetMax;
+        let bRemB = entB.budgetB ?? struct.budgetMax;
+
+        const histA: InteractionHistoryEvent[] = [];
+        const histB: InteractionHistoryEvent[] = [];
+        let probedA = 0, posA = 0, failA = 0;
+        let probedB = 0, posB = 0, failB = 0;
+        let activeA = true, activeB = true;
+        let lockedA = false, lockedB = false;
+
+        let grossA = 0, costA = 0;
+        let grossB = 0, costB = 0;
+
+        for (let t = 1; t <= struct.horizonT; t++) {
+          if (!activeA && !activeB) break;
+
+          // Symmetric Turn A -> B
+          if (activeA && !lockedA) {
+            const decA = polA.fn(
+              {
+                selfId: entA.id,
+                t,
+                budgetRem: bRemA,
+                history: histA,
+                beliefs: [pAonB],
+                lockedIds: lockedA ? [entB.id] : [],
+                probedCounts: [probedA],
+                posCounts: [posA],
+                negOrAmbStreaks: [failA],
+                lastObsByEntity: [histA.length ? histA[histA.length - 1].obsBucket : null],
+              },
+              ctxForA
+            );
+            const actA = decA ? actionMap.get(decA.actionId) : undefined;
+            if (!actA || actA.kind === 'stop' || actA.cost > bRemA + 1e-9) {
+              activeA = false;
+            } else {
+              bRemA -= actA.cost;
+              costA += actA.cost;
+              if (actA.kind === 'commit') {
+                lockedA = true;
+                activeA = false;
+                if (sB === 1) {
+                  grossA += entB.rewardU;
+                  winsA++;
+                } else {
+                  grossA -= entB.falseCommitLoss;
+                }
+              } else {
+                probedA++;
+                const epsAB = computeSymmetricEffectiveNoise(
+                  struct.epsBase,
+                  entA.etaHuman,
+                  entB.etaHuman,
+                  actA.deltaPenetration,
+                  struct.epsBounds
+                );
+                const mAB = computeEffectiveNoiseMatrix(epsAB, struct.distortionD);
+                const rRow = sB === 1 ? mAB[0] : mAB[2];
+                const u = rand();
+                const obs = u < rRow[0] ? 0 : u < rRow[0] + rRow[1] ? 1 : 2;
+                if (obs === 0) { posA++; failA = 0; } else { failA++; }
+                pAonB = updateAuxiliaryBayesBelief(pAonB, obs, mAB);
+                const ev: InteractionHistoryEvent = {
+                  t,
+                  fromId: entA.id,
+                  toId: entB.id,
+                  actionId: actA.id,
+                  actionKind: 'probe',
+                  costPaid: actA.cost,
+                  obsBucket: obs,
+                };
+                histA.push(ev);
+                histB.push(ev);
+              }
+            }
+          }
+
+          // Symmetric Turn B -> A
+          if (activeB && !lockedB) {
+            const decB = polB.fn(
+              {
+                selfId: entB.id,
+                t,
+                budgetRem: bRemB,
+                history: histB,
+                beliefs: [pBonA],
+                lockedIds: lockedB ? [entA.id] : [],
+                probedCounts: [probedB],
+                posCounts: [posB],
+                negOrAmbStreaks: [failB],
+                lastObsByEntity: [histB.length ? histB[histB.length - 1].obsBucket : null],
+              },
+              ctxForB
+            );
+            const actB = decB ? actionMap.get(decB.actionId) : undefined;
+            if (!actB || actB.kind === 'stop' || actB.cost > bRemB + 1e-9) {
+              activeB = false;
+            } else {
+              bRemB -= actB.cost;
+              costB += actB.cost;
+              if (actB.kind === 'commit') {
+                lockedB = true;
+                activeB = false;
+                if (sA === 1) {
+                  grossB += entA.rewardU;
+                  winsB++;
+                } else {
+                  grossB -= entA.falseCommitLoss;
+                }
+              } else {
+                probedB++;
+                const epsBA = computeSymmetricEffectiveNoise(
+                  struct.epsBase,
+                  entB.etaHuman,
+                  entA.etaHuman,
+                  actB.deltaPenetration,
+                  struct.epsBounds
+                );
+                const mBA = computeEffectiveNoiseMatrix(epsBA, struct.distortionD);
+                const rRow = sA === 1 ? mBA[0] : mBA[2];
+                const u = rand();
+                const obs = u < rRow[0] ? 0 : u < rRow[0] + rRow[1] ? 1 : 2;
+                if (obs === 0) { posB++; failB = 0; } else { failB++; }
+                pBonA = updateAuxiliaryBayesBelief(pBonA, obs, mBA);
+                const ev: InteractionHistoryEvent = {
+                  t,
+                  fromId: entB.id,
+                  toId: entA.id,
+                  actionId: actB.id,
+                  actionKind: 'probe',
+                  costPaid: actB.cost,
+                  obsBucket: obs,
+                };
+                histB.push(ev);
+                histA.push(ev);
+              }
+            }
+          }
+        }
+
+        sumNetA += grossA - costA;
+        sumNetB += grossB - costB;
+      }
+
+      row.push({
+        policyAId: polA.meta.id,
+        policyBId: polB.meta.id,
+        evA: sumNetA / nTrials,
+        evB: sumNetB / nTrials,
+        winRateA: winsA / nTrials,
+        winRateB: winsB / nTrials,
+      });
+    }
+    matrix.push(row);
+  }
+
+  return matrix;
 }

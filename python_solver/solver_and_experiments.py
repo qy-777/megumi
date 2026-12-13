@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Isomorphic Python / NumPy Engine for the Minimalist Cost-Noise Sequential Screening Model
-(U_win = 100 Anchor, Unified Effective Noise M_eff, O(N) Belief Decoupling, Objective \lambda & \alpha)
+Isomorphic Python / NumPy Engine for the Symmetric Fixed-Policy Multi-Agent Noisy Interaction Theory
+(U_win = 100 Anchor, Symmetric Channel eps_eff(i->j, a), Decoupled C(a) & delta(a), Full Local History H_t^(i))
 
-Formulas:
-  1. eps_eff^(i)(a) = clip(eps_base + eta_human^(i) - delta(C(a)), eps_min, eps_max)
-  2. M_eff^(i)(a)   = (1 - eps_eff) * I_3 + eps_eff * D
-  3. Objective      = max_{\pi} [ P(Success|\pi)*U_win - \lambda * E[\sum C(a_t)] ]  s.t. P(Ruin|\pi) <= \alpha
+Axioms 1-4 Core Formulas:
+  1. eps_eff(i->j, a) = clip(eps_base + eta_i + eta_j - delta(a), eps_min, eps_max)
+  2. M_eff(i->j, a)   = (1 - eps_eff) * I_3 + eps_eff * D
+  3. pi_i(H_t^(i), B_t^(i), t) -> (j, a_t^(i)) in I x A_i  (where zero-cost stop action is inside A_i)
+  4. Objective        = max_{pi_i} [ P(Success|pi)*U_win - lambda_i * E[sum C(a_t^(i))] ]  s.t. P(Ruin|pi) <= alpha_i
 """
 
 import json
@@ -60,10 +61,15 @@ class StarScreeningTemplate:
     actions: List[ActionSpec]
     ruin_on_false_commit: bool = True
     ruin_net_threshold: float = -30.0
+    focal_self_eta: float = 0.0
     eps_bounds: Tuple[float, float] = (0.02, 0.95)
 
     def effective_noise_matrix(self, ent: EntitySpec, act: ActionSpec) -> np.ndarray:
-        eps_eff = float(np.clip(self.eps_base + ent.eta_human - act.delta, self.eps_bounds[0], self.eps_bounds[1]))
+        eps_eff = float(np.clip(
+            self.eps_base + self.focal_self_eta + ent.eta_human - act.delta,
+            self.eps_bounds[0],
+            self.eps_bounds[1],
+        ))
         return (1.0 - eps_eff) * np.eye(3) + eps_eff * self.distortion_d
 
 
