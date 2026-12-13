@@ -84,11 +84,39 @@ export function buildRuntimeHistoryWhitelist(
  */
 export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
   const rng = createSeededRng(seed);
-  const agents = scenario.agents;
-  const n = agents.length;
+  const rawAgents = scenario.agents;
+  const n = rawAgents.length;
   if (n < 2) {
     throw new Error('Scenario requires at least 2 agents.');
   }
+
+  // Resolve heterogeneous population mixture pool P_0(omega_j) per agent slot at episode start
+  const agents = rawAgents.map((ag) => {
+    if (!ag.populationPool || ag.populationPool.length === 0) return ag;
+    const totalWeight = ag.populationPool.reduce((acc, v) => acc + Math.max(0, v.weight), 0);
+    if (totalWeight <= 0) return ag;
+    const u = rng() * totalWeight;
+    let cum = 0;
+    let chosen = ag.populationPool[ag.populationPool.length - 1];
+    for (const item of ag.populationPool) {
+      cum += Math.max(0, item.weight);
+      if (u < cum) {
+        chosen = item;
+        break;
+      }
+    }
+    return {
+      ...ag,
+      ...chosen.variant,
+      id: ag.id,
+      outKernel: chosen.variant.outKernel ?? ag.outKernel,
+      inKernel: chosen.variant.inKernel ?? ag.inKernel,
+      assumedKernel: chosen.variant.assumedKernel ?? ag.assumedKernel,
+      actionSpace: chosen.variant.actionSpace ?? ag.actionSpace,
+      objective: chosen.variant.objective ?? ag.objective,
+      policyFn: chosen.variant.policyFn ?? ag.policyFn,
+    };
+  });
 
   const K = agents[0].actionSpace.length;
   for (const ag of agents) {
@@ -148,9 +176,10 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
       if (st.terminated) continue;
 
       const agCfg = agents[i];
+      // Zero-overhead background bypass: if an agent has no policyFn or zero budget & no zero-cost action, skip
       const policyFn = agCfg.policyFn;
       if (!policyFn) {
-        throw new Error(`Agent ${agCfg.id} has no policyFn bound.`);
+        continue;
       }
 
       const selfState: AgentRuntimeSelfState = {
@@ -171,41 +200,47 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
       };
 
       const visibleHistory = buildRuntimeHistoryWhitelist(fullHistory, st.id);
-      const decision = policyFn(selfState, visibleHistory, context);
+      const rawDecision = policyFn(selfState, visibleHistory, context);
+      const decisions = Array.isArray(rawDecision) ? rawDecision : [rawDecision];
 
-      const targetEntry = agentById.get(decision.targetId);
-      if (!targetEntry || targetEntry.idx === i) {
-        throw new Error(`Agent ${agCfg.id} returned invalid targetId "${decision.targetId}".`);
-      }
+      let roundBudgetRem = st.budgetMax - st.budgetSpent;
+      for (const decision of decisions) {
+        const targetEntry = agentById.get(decision.targetId);
+        if (!targetEntry || targetEntry.idx === i) {
+          throw new Error(`Agent ${agCfg.id} returned invalid targetId "${decision.targetId}".`);
+        }
 
-      // If target already disengaged (isTerminal), skip interaction with that disengaged peer
-      if (states[targetEntry.idx].terminated) {
-        continue;
-      }
-
-      let chosenAction = agCfg.actionSpace.find((a) => a.id === decision.actionId);
-      if (!chosenAction) {
-        throw new Error(`Agent ${agCfg.id} returned unknown actionId "${decision.actionId}".`);
-      }
-
-      // Enforce hard budget constraint: budgetSpent + cost <= budgetMax
-      const budgetRem = st.budgetMax - st.budgetSpent;
-      if (chosenAction.cost > budgetRem + 1e-9) {
-        const affordable = [...agCfg.actionSpace]
-          .filter((a) => a.cost <= budgetRem + 1e-9)
-          .sort((a, b) => a.cost - b.cost);
-        if (affordable.length === 0) {
-          st.terminated = true;
+        // If target already disengaged (isTerminal), skip interaction with that disengaged peer
+        if (states[targetEntry.idx].terminated) {
           continue;
         }
-        chosenAction = affordable[0];
-      }
 
-      pendingActions.push({
-        senderIdx: i,
-        targetIdx: targetEntry.idx,
-        actionIdx: chosenAction.index,
-      });
+        let chosenAction = agCfg.actionSpace.find((a) => a.id === decision.actionId);
+        if (!chosenAction) {
+          throw new Error(`Agent ${agCfg.id} returned unknown actionId "${decision.actionId}".`);
+        }
+
+        // Enforce hard shared budget constraint across all simultaneous actions in round t
+        if (chosenAction.cost > roundBudgetRem + 1e-9) {
+          const affordable = [...agCfg.actionSpace]
+            .filter((a) => a.cost <= roundBudgetRem + 1e-9)
+            .sort((a, b) => a.cost - b.cost);
+          if (affordable.length === 0) {
+            st.terminated = true;
+            break;
+          }
+          chosenAction = affordable[0];
+        }
+
+        roundBudgetRem -= chosenAction.cost;
+        pendingActions.push({
+          senderIdx: i,
+          targetIdx: targetEntry.idx,
+          actionIdx: chosenAction.index,
+        });
+
+        if (chosenAction.isTerminal) break;
+      }
     }
 
     // Execute all pending actions through the 3-stage Energy-Field Softmax channel

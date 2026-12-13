@@ -103,10 +103,17 @@ export interface RuntimeContext {
   peerIds: readonly string[];         // Other agent IDs (zero access to their trueState or true noise kernels!)
 }
 
-export interface PolicyOutput {
+export interface SingleActionOutput {
   targetId: string;
   actionId: string;
 }
+
+/**
+ * Polymatrix-compatible PolicyOutput:
+ * Supports either a single action or an array of simultaneous actions to multiple peers in round t,
+ * naturally governed by the shared budget constraint sum C(a) <= B_i.
+ */
+export type PolicyOutput = SingleActionOutput | SingleActionOutput[];
 
 /**
  * Runtime Policy Signature: strictly isolated from trueStates, true noise kernels, and own distorted a_hat.
@@ -138,6 +145,14 @@ export interface AgentObjective {
   ruinCondition?: (history: readonly FullHistoryRecord[], finalState: AgentFinalState) => boolean;
 }
 
+export interface PopulationVariant {
+  /** Sampling weight (positive; automatically normalized across the pool) */
+  weight: number;
+  label?: string;
+  /** Overrides applied to the base AgentConfig when this variant is sampled for an episode */
+  variant: Partial<Omit<AgentConfig, 'id' | 'populationPool'>>;
+}
+
 export interface AgentConfig {
   id: string;
   name: string;
@@ -145,6 +160,11 @@ export interface AgentConfig {
   rationale?: string;
   /** Human-readable description of this agent's bound policy logic */
   policyDescription?: string;
+  /**
+   * Optional heterogeneous population mixture pool P_0(omega_j).
+   * At episode start, one variant is sampled by weight (strictly hidden from peers during runtime!).
+   */
+  populationPool?: PopulationVariant[];
   /** Prior probability P_0(trueState = 1) when trueState is sampled per trial */
   priorState1: number;
   /** Optional fixed trueState (0 or 1); if omitted, sampled from priorState1 each trial */
