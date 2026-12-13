@@ -78,7 +78,7 @@ function applyKnob(scenario: ReturnType<ScenarioTemplate['buildScenario']>, knob
 }
 
 const STORAGE_KEY = 'noisy_screening_custom_templates_v1';
-const CACHE_STORAGE_KEY = 'noisy_lab_compute_cache_v2';
+const CACHE_STORAGE_KEY = 'noisy_lab_compute_cache_v3';
 
 const SWEEP_MEM_CACHE = new Map<string, { grid: Sweep2DResult['grid']; elapsedMs: number }>();
 const SOLVER_MEM_CACHE = new Map<string, DualSolverResult>();
