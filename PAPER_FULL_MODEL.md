@@ -136,23 +136,21 @@ $$
 系统仅在最终分布 $P(\hat{a} \mid a)$ 上执行**唯一一次离散随机抽样**生成实际观测 $\hat{a}$。
 
 #### 2.3.1 动作三元组、含噪价值传递与接收方贝叶斯反演还原
-每个实体 $i$ 的动作 $a \in \mathcal{A}_i$ 均可因人而异地刻画为三元组 $\bigl(C_i(a),\; \delta_i(a),\; V_i(a)\bigr)$，其中 $C_i(a)$ 为自身消耗（标量或多元向量），$\delta_i(a)$ 为分渠道穿透力，$V_i(a)$ 为动作落地时为对手提供的**客观体验产出**（标量或多元向量）。经由三段含噪信道采样得到落地观测 $\hat{a}$ 后，接收方 $j$ 实际收获的体验产出按落地档位兑现，并由其自身偏好权重 $w_j$ 评价：
+每个实体 $i$ 的动作 $a \in \mathcal{A}_i$ 均可因人而异地刻画为三元组 $\bigl(C_i(a),\; \delta_i(a),\; V_i(a)\bigr)$，其中 $C_i(a)$ 为自身消耗（标量或多元向量），$\delta_i(a)$ 为分渠道穿透力，$V_i(a)$ 为动作落地时为对手提供的**客观体验产出**（标量或多元向量）。经由三段含噪信道采样得到落地观测 $\hat{a}$ 后，事后真实送达的客观体验产出按相似度矩阵平滑衰减：
 
 $$
-V_{\text{delivered}}(i \to j) = V_i(\hat{a}), \qquad u_j^{\text{step}} = w_j \cdot V_i(\hat{a})
+V_{\text{delivered}}(i \to j) = S[a][\hat{a}] \cdot V_i(a), \qquad u_j^{\text{step}} = w_j \cdot V_{\text{delivered}}(i \to j)
 $$
 
-由信息论数据处理不等式可知，前向串联核 $M_{\text{in}}$ 仅刻画接收方自身的**误判噪声**，无法凭空逆转 $M_{\text{out}}$ 与 $M_{\text{base}}$ 已造成的失真。接收方真正的**高情商还原能力**，体现为其内部维护的对环境底噪的认知核 $\hat{M}_{\text{base}}$ 与**随博弈轮次 $t$ 动态校准的发送方表达认知核 $\hat{M}_{\text{out}}^{(t)}(i)$**：
+为严格守住信息论数据处理不等式与不可知迷雾，**$V_{\text{delivered}}$ 仅用于事后客观得分与长期契合度结算，严禁在执行期直接暴露给接收方策略**（经典经验品结构：事前筛行为努力 $\hat{a}$，事后验真实契合度）。
 
-- **初始先验（$t = 0$）**：面对陌生人时，接收方仅能使用人群平均先验 $\hat{M}_{\text{out}}^{(0)}$；
-- **在线磨合校准（$t \ge 1$）**：随着局部观测历史 $\mathcal{H}_t^{(j)}$ 累积，接收方以自身学习速率 $\eta_j^{\text{learn}} \ge 0$ 不断校准对特定发送方 $i$ 表达习惯的认知核 $\hat{M}_{\text{out}}^{(t)}(i)$，并据此执行**贝叶斯反演（Bayesian Inversion）**：
+在执行期，前向串联核 $M_{\text{in}}$ 仅刻画接收方自身的**误判噪声**；接收方的高情商还原能力体现为在收到落地信号 $\hat{a}$ 后，利用自身对发送方与环境失真结构的认知核 $(\hat{M}_{\text{out}}, \hat{M}_{\text{base}})$ 执行**逐轮贝叶斯反演（Bayesian Inversion）**：
 
 $$
-P_j(a \mid \hat{a}) = \frac{P\bigl(\hat{a} \mid a;\; \hat{M}_{\text{out}}^{(t)}(i), \hat{M}_{\text{base}}\bigr)\, P_j(a)}{\sum_{a' \in \mathcal{A}} P\bigl(\hat{a} \mid a';\; \hat{M}_{\text{out}}^{(t)}(i), \hat{M}_{\text{base}}\bigr)\, P_j(a') + \varepsilon}
+P_j(a \mid \hat{a}) = \frac{P\bigl(\hat{a} \mid a;\; \hat{M}_{\text{out}}, \hat{M}_{\text{base}}\bigr)\, P_j(a)}{\sum_{a' \in \mathcal{A}} P\bigl(\hat{a} \mid a';\; \hat{M}_{\text{out}}, \hat{M}_{\text{base}}\bigr)\, P_j(a') + \varepsilon}
 $$
 
-- **低情商接收方**（$\hat{M}_{\text{out}}^{(0)} = \hat{M}_{\text{base}} = I_K, \eta_j^{\text{learn}} = 0$）直接将表象 $\hat{a}$ 当作原始意图，无反演与磨合能力；
-- **高情商接收方**（如聪明的加藤惠）对环境底噪认知准确、自身误判极低（$M_{\text{in}} \approx I_K$），且具备高学习速率 $\eta_j^{\text{learn}}$，在不偷看原始意图 $a$ 的前提下，能通过多轮动态校准迅速识破客套偏置、读懂嘴笨真诚者的表达习惯。
+（在多轮长视野扩展场景下，认知核 $\hat{M}_{\text{out}}^{(t)}(i)$ 亦可按学习速率 $\eta_j^{\text{learn}}$ 随局部观测历史在线校准，作为模板级可选扩展保留。）
 
 > **【概念解释微例】**：动作的分渠道穿透力允许区分两种截然不同的现实手段。例如，某公开场合的高调承诺可设为 $\delta = \{\text{base}: 8, \text{in}: 0\}$，它能有效击穿公共环境的嘈杂底噪（提升 $\beta_{\text{base}}^{\text{eff}}$），但无法动摇对方内心固有的防备偏见（$\beta_{\text{in}}^{\text{eff}}$ 不变）；反之，一次私下的精准事实交付可设为 $\delta = \{\text{base}: 0, \text{in}: 8\}$，专门穿透对方的认知偏见，但在高底噪公共信道中容易被淹没。
 
@@ -212,6 +210,39 @@ C=  10 | D  D  D  D  .  .  .  .  .  .  .
        +---------------------------------
  beta:  0.0 0.4 0.8 1.2 1.6 2.0 2.4 2.8 3.2 3.6 4.0
 ```
+
+---
+
+## 第 5 章 相关工作、模型边界与理论定位
+
+### 5.1 相关工作（Related Work）
+
+本文建立的“有限预算—三段含噪信道—多主体序贯筛选”框架，位于信息经济学、信息论与计算博弈论的交叉地带，与以下五支经典文献直接对话：
+
+1. **高成本信号传递（Costly Signaling）**：Spence (1973) 奠定了以差异化成本区分隐匿类型的信号博弈经典范式。本文在此基础上引入**分渠道载波穿透力 $\delta_k(a)$** 与三段随机转移核，将经典的无噪信号分离推广至存在表达失真、环境底噪与接收偏见的强噪声场景，刻画“何时支付高成本穿透有效，何时落入必亏死区”。
+2. **经验品与搜寻匹配理论（Experience Goods & Search-and-Match）**：Nelson (1970) 区分了事前可检的搜寻品与事后方知真伪的经验品；Jovanovic (1979) 进一步建立了隐匿匹配质量下的搜寻与匹配模型。本文严格分离**执行期可见观测（$\hat{a}$）**与**事后客观产出结算（$V_{\text{delivered}}$）**，在信息论层面忠实复现了招聘、风险投资与亲密关系中“事前筛诚意/努力，事后验长期契合度”的经验品结构。
+3. **含噪信道与数据处理不等式（Noisy Channels & Data Processing Inequality）**：基于 Shannon (1948) 的离散无记忆信道理论，本文证明级联随机矩阵满足非交换性与前级坍缩不可逆性（命题 2），并明确区分前向误判核 $M_{\text{in}}$ 与接收方贝叶斯反演解码 $P_j(a \mid \hat{a})$。
+4. **量化响应与能量场 Softmax 结构（Quantal Response & Gibbs Kernels）**：McKelvey & Palfrey (1995) 在博弈论中引入了基于 Logit/Softmax 逆温度 $\beta$ 的量化响应均衡（QRE）。本文将该能量场结构推广至三段定向感知信道，以 $(\beta_k, \gamma_k, h_k, S_k)$ 统一表达清晰度、防穿透度、引力/斥力偏置与语义拓扑。
+5. **部分可观测序贯决策（POMDP Sequential Screening）**：Smallwood & Sondik (1973) 给出了单主体部分可观测马尔可夫决策过程（POMDP）的信念更新框架。本文在保留多主体完全对称的同时，将经典单主体 POMDP 筛选作为对手绑定被动策略时的特例自然涵盖其中。
+
+### 5.2 模型边界与后续扩展
+
+为保持理论克制与可证伪性，本文明确声明当前分析切面的三条边界：
+1. **经验品信息边界**：在基础设定中，执行期接收方严格只观测含噪动作 $\hat{a}$，不直接窥探发送方的不可锻造内核 $\xi$；深度互动对 $\xi$ 的部分提前显露可作为后续多信道扩展。
+2. **固定策略切面与拥挤均衡**：本文聚焦给定策略组合下的含噪动力学与相变边界；若市场中所有主体同步演化为高并发漏斗策略，接收端将面临拥挤效应并内生抬高筛选门槛，属于动态均衡演化扩展范畴。
+3. **单次确立关系与不可逆性**：当前终态动作 `commit_push` 触发单局终止，未包含事后发现错配后的解除关系与重入市场机制。
+
+---
+
+## 参考文献（References）
+
+- Jovanovic, B. (1979). Job matching and the theory of turnover. *Journal of Political Economy*, 87(5, Part 1), 972–990.
+- McKelvey, R. D., & Palfrey, T. R. (1995). Quantal response equilibria for normal form games. *Games and Economic Behavior*, 10(1), 6–38.
+- Nelson, P. (1970). Information and consumer behavior. *Journal of Political Economy*, 78(2), 311–329.
+- Shannon, C. E. (1948). A mathematical theory of communication. *The Bell System Technical Journal*, 27(3), 379–423.
+- Smallwood, R. D., & Sondik, E. J. (1973). The optimal control of partially observable Markov processes over a finite horizon. *Operations Research*, 21(5), 1071–1088.
+- Spence, M. (1973). Job market signaling. *The Quarterly Journal of Economics*, 87(3), 355–374.
+
 
 图中清晰呈现三大策略领地与统计不可区分的临界过渡带（`.`）：
 - **左上 `[W]` 死区**：信道极度混沌（$\beta_{\text{base}} \le 1.2$）且穿透成本高昂（$C \ge 50$）时，任何入局策略期望净收益均为负，直接撤退为唯一最优解；

@@ -169,7 +169,7 @@ function makeSmartTargetPolicy(isPoliteTrap: boolean): PolicyFn {
     if (s.selfTrueState === 2) {
       // Strictly Fog-of-War: reads ONLY observedOpponentActionIdx (never deliveredValue!)
       // Per-round Bayesian inversion with exact action penetrations (no static-a misspecification!)
-      const scored = activeSuitors.map((sid) => {
+      const scored = activeSuitors.map((sid, suitorIdx) => {
         const incoming = h.filter((r) => r.direction === 'incoming' && r.peerId === sid);
         let restoredDeepSum = 0;
         let lastDeepProb = 0;
@@ -180,8 +180,8 @@ function makeSmartTargetPolicy(isPoliteTrap: boolean): PolicyFn {
           restoredDeepSum += pDeep;
           lastDeepProb = pDeep;
         }
-        // Symmetric tie-breaker (rotates by round t so player_A has zero array-order bias)
-        const tieBreak = ((s.t + sid.charCodeAt(sid.length - 1)) % 3) * 1e-6;
+        // Truly symmetric tie-breaker (rotates by round t across suitor index with zero ASCII collision)
+        const tieBreak = ((s.t + suitorIdx) % activeSuitors.length) * 1e-6;
         return { sid, score: restoredDeepSum + tieBreak, restoredDeepSum, lastDeepProb };
       });
       scored.sort((a, b) => b.score - a.score);
