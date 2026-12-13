@@ -213,19 +213,29 @@ C=  10 | D  D  D  D  .  .  .  .  .  .  .
 
 ---
 
-## 第 5 章 相关工作、模型边界与理论定位
+## 第 5 章 研究背景、相关工作与情商的形式化拆分
 
-### 5.1 相关工作（Related Work）
+### 5.1 研究背景与相关工作（Background & Related Work）
 
-本文建立的“有限预算—三段含噪信道—多主体序贯筛选”框架，位于信息经济学、信息论与计算博弈论的交叉地带，与以下五支经典文献直接对话：
+在现实的亲密关系、人才招聘、风险投资与组织协作中，个体面临的核心困境并非“信息完全对称下的算计”，而是**有限时间与精力预算下的强噪声序贯筛选**：行动者的真实善意与能力在表达端会失真、在传播环境中会被底噪淹没、在接收端会被偏见与钝感误读。本文的建模框架位于信息论、信息经济学、有限理性博弈与情感智能研究的交叉地带，与以下六支前人工作直接对话：
 
-1. **高成本信号传递（Costly Signaling）**：Spence (1973) 奠定了以差异化成本区分隐匿类型的信号博弈经典范式。本文在此基础上引入**分渠道载波穿透力 $\delta_k(a)$** 与三段随机转移核，将经典的无噪信号分离推广至存在表达失真、环境底噪与接收偏见的强噪声场景，刻画“何时支付高成本穿透有效，何时落入必亏死区”。
-2. **经验品与搜寻匹配理论（Experience Goods & Search-and-Match）**：Nelson (1970) 区分了事前可检的搜寻品与事后方知真伪的经验品；Jovanovic (1979) 进一步建立了隐匿匹配质量下的搜寻与匹配模型。本文严格分离**执行期可见观测（$\hat{a}$）**与**事后客观产出结算（$V_{\text{delivered}}$）**，在信息论层面忠实复现了招聘、风险投资与亲密关系中“事前筛诚意/努力，事后验长期契合度”的经验品结构。
-3. **含噪信道与数据处理不等式（Noisy Channels & Data Processing Inequality）**：基于 Shannon (1948) 的离散无记忆信道理论，本文证明级联随机矩阵满足非交换性与前级坍缩不可逆性（命题 2），并明确区分前向误判核 $M_{\text{in}}$ 与接收方贝叶斯反演解码 $P_j(a \mid \hat{a})$。
-4. **量化响应与能量场 Softmax 结构（Quantal Response & Gibbs Kernels）**：McKelvey & Palfrey (1995) 在博弈论中引入了基于 Logit/Softmax 逆温度 $\beta$ 的量化响应均衡（QRE）。本文将该能量场结构推广至三段定向感知信道，以 $(\beta_k, \gamma_k, h_k, S_k)$ 统一表达清晰度、防穿透度、引力/斥力偏置与语义拓扑。
-5. **部分可观测序贯决策（POMDP Sequential Screening）**：Smallwood & Sondik (1973) 给出了单主体部分可观测马尔可夫决策过程（POMDP）的信念更新框架。本文在保留多主体完全对称的同时，将经典单主体 POMDP 筛选作为对手绑定被动策略时的特例自然涵盖其中。
+1. **含噪信道、数据处理不等式与人类判断噪声**：Shannon (1948) 与 Cover & Thomas (2006) 奠定了离散含噪信道与数据处理不等式（Data Processing Inequality）的数学基石；Kahneman, Sibony & Sunstein (2021) 系统揭示了人类决策中普遍存在的系统性偏差（Bias）与随机噪声（Noise）。本文以三段能量场核 $M_{\text{out}} \cdot M_{\text{base}} \cdot M_{\text{in}}$ 将“随机模糊度（$\beta_k$）”与“方向性偏置（$h_k$）”统一纳入可计算的随机矩阵框架，并证明了前级表达坍缩的不可逆性（命题 2）。
+2. **高成本信号传递与廉价谈话（Signaling & Cheap Talk）**：Spence (1973) 建立了以差异化客观成本分离隐匿类型的信号博弈经典范式；Crawford & Sobel (1982) 研究了零成本“廉价谈话（Cheap Talk）”在利益错位下的信息传递上限；Kamenica & Gentzkow (2011) 进一步发展了贝叶斯说服框架。本文通过引入**分渠道载波穿透力 $\delta_k(a)$**，在连续谱上统一了低成本廉价试探（易被客套伪装淹没）与高成本强穿透行动（击穿环境底噪实现防伪验真）。
+3. **经验品与搜寻匹配理论（Experience Goods & Search-and-Match）**：Nelson (1970) 区分了事前可检的搜寻品与事后方知真伪的经验品；Jovanovic (1979) 建立了隐匿匹配质量下的搜寻与匹配理论。本文严格分离**执行期可见观测（$\hat{a}$）**与**事后客观产出结算（$V_{\text{delivered}}$）**，在信息论层面忠实复现了现实市场中“事前筛努力与诚意，事后验长期契合度”的经验品结构。
+4. **有限理性、量化响应与能量场结构**：Simon (1955) 提出了有限理性（Bounded Rationality）框架；McKelvey & Palfrey (1995) 引入了基于 Logit/Softmax 逆温度 $\beta$ 的量化响应均衡（QRE）。本文将该 Gibbs/Softmax 能量场结构推广至三段定向感知信道，以 $(\beta_k, \gamma_k, h_k, S_k)$ 统一刻画清晰度、防穿透度、引力/斥力偏置与语义拓扑。
+5. **部分可观测序贯决策（POMDP）**：Smallwood & Sondik (1973) 给出了单主体部分可观测马尔可夫决策过程（POMDP）的信念更新与最优控制框架。本文在保留多主体完全对称的同时，将经典单主体 POMDP 筛选自然涵盖为对手绑定被动策略时的特例。
+6. **情感智能（Emotional Intelligence）的心理学基础**：Salovey & Mayer (1990) 首次系统提出情商的经典分支模型（情绪感知、情绪理解与情绪调节），Goleman (1995) 进一步将其推广至组织与人际互动领域。然而，传统心理学对情商的描述多停留在定性量表，缺乏可进入博弈动力学方程的形式化接口。
 
-### 5.2 模型边界与后续扩展
+### 5.2 情商（EQ）的形式化拆分与本模型刻画
+
+承接 Salovey & Mayer (1990) 的理论传统，本文拒绝将“高情商”当作零成本的主观玄学，而是将其在三段含噪信道框架下严格拆分为 **4 个正交、可独立做控制变量实验的数学维度**：
+
+1. **精准表达能力（发送端清晰度 $\beta_{\text{out}}$）**：减少意图发出时的随机跑偏与误导，避免触发命题 2 所揭示的不可逆前级坍缩；
+2. **精准解码与反演能力（接收端清晰度 $\beta_{\text{in}}$ + 贝叶斯反演 $P_j(a \mid \hat{a})$）**：压缩自身偏见与钝感误判，在信息论允许的边界内透过环境底噪还原对方的真实努力；
+3. **场景穿透选择能力（动作与分渠道穿透 $\delta_k(a)$）**：识别何时应在低穿透浅层止损，何时应支付客观成本切换至高穿透当面场景（如 `focused_date`）以击穿环境底噪、识破客套伪装；
+4. **多轮磨合学习能力（认知核在线校准速率 $\eta^{\text{learn}}$）**：在长视野交互中随局部历史动态校准对特定对象表达习惯的认知核 $\hat{M}_{\text{out}}^{(t)}(i)$（作为可选动态扩展）。
+
+### 5.3 模型边界与后续扩展
 
 为保持理论克制与可证伪性，本文明确声明当前分析切面的三条边界：
 1. **经验品信息边界**：在基础设定中，执行期接收方严格只观测含噪动作 $\hat{a}$，不直接窥探发送方的不可锻造内核 $\xi$；深度互动对 $\xi$ 的部分提前显露可作为后续多信道扩展。
@@ -236,10 +246,17 @@ C=  10 | D  D  D  D  .  .  .  .  .  .  .
 
 ## 参考文献（References）
 
+- Cover, T. M., & Thomas, J. A. (2006). *Elements of Information Theory* (2nd ed.). Wiley-Interscience.
+- Crawford, V. P., & Sobel, J. (1982). Strategic information transmission. *Econometrica*, 50(6), 1431–1451.
+- Goleman, D. (1995). *Emotional Intelligence: Why It Can Matter More Than IQ*. Bantam Books.
 - Jovanovic, B. (1979). Job matching and the theory of turnover. *Journal of Political Economy*, 87(5, Part 1), 972–990.
+- Kahneman, D., Sibony, O., & Sunstein, C. R. (2021). *Noise: A Flaw in Human Judgment*. Little, Brown Spark.
+- Kamenica, E., & Gentzkow, M. (2011). Bayesian persuasion. *American Economic Review*, 101(6), 2590–2615.
 - McKelvey, R. D., & Palfrey, T. R. (1995). Quantal response equilibria for normal form games. *Games and Economic Behavior*, 10(1), 6–38.
 - Nelson, P. (1970). Information and consumer behavior. *Journal of Political Economy*, 78(2), 311–329.
+- Salovey, P., & Mayer, J. D. (1990). Emotional intelligence. *Imagination, Cognition and Personality*, 9(3), 185–211.
 - Shannon, C. E. (1948). A mathematical theory of communication. *The Bell System Technical Journal*, 27(3), 379–423.
+- Simon, H. A. (1955). A behavioral model of rational choice. *The Quarterly Journal of Economics*, 69(1), 99–118.
 - Smallwood, R. D., & Sondik, E. J. (1973). The optimal control of partially observable Markov processes over a finite horizon. *Operations Research*, 21(5), 1071–1088.
 - Spence, M. (1973). Job market signaling. *The Quarterly Journal of Economics*, 87(3), 355–374.
 
