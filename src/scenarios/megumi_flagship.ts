@@ -70,6 +70,12 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
       },
     },
     {
+      path: 'agents[1].outKernel.beta',
+      label: '情敌表达清晰度 β_rival',
+      min: 0.4, max: 3.6, step: 0.8, defaultValue: 2.0,
+      sweepValues: [0.4, 1.2, 2.0, 2.8, 3.6],
+    },
+    {
       path: 'agents[1].budgetMax',
       label: '情敌竞争预算 B_rival',
       min: 0, max: 90, step: 30, defaultValue: 60,
@@ -143,21 +149,33 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
         },
         {
           id: 'rival_B', name: '活跃情敌 B', priorState1: 0.5, fixedTrueState: 1, budgetMax: 60,
-          rationale: '现实中加藤惠不会没人追：情敌 B 在第 2 轮后会直接发起高调表白抢跑（预算为 0 时退化为无人追童话）。',
+          rationale: '现实中加藤惠不会没人追：情敌 B 拥有独立的表达核 β_rival、预算 B_rival 与独立效用函数。',
           policyDescription: '预算 >= 24 时，第 0~1 轮试探，第 2 轮直接高调表白抢跑；预算不足则观望。',
           actionSpace: actions.map((a) => ({ ...a })),
-          outKernel: { enabled: false }, inKernel: { enabled: false },
+          outKernel: { enabled: true, beta: 2.0, gamma: 1.0, h: [0, 1.0, 0, 0, 0] },
+          inKernel: { enabled: false },
           policyId: 'rival',
           policyFn: (selfState) => {
             if (selfState.budgetRem < 24) return { targetId: 'target', actionId: 'idle' };
             if (selfState.t >= 2) return { targetId: 'target', actionId: 'grand_confess' };
             return { targetId: 'target', actionId: 'probe' };
           },
-          objective: createNeutralObjective(),
+          objective: {
+            description: '情敌独立效用：抢先打动目标（s>=1）得 +100，误向 s=0 表白扣 -20，减自身消耗成本。',
+            successCondition: (h, f) => didWinTarget(h, f.id) && f.peerTrueStates['target'] >= 1,
+            ruinCondition: (h, f) =>
+              h.some((r) => r.fromId === f.id && r.intendedActionIdx >= 3 && f.peerTrueStates['target'] === 0),
+            utilityFn: (h, f) => {
+              const won = didWinTarget(h, f.id);
+              const tState = f.peerTrueStates['target'];
+              const ruined = h.some((r) => r.fromId === f.id && r.intendedActionIdx >= 3 && tState === 0);
+              return (won && tState >= 1 ? 100 : 0) - (ruined ? 20 : 0) - f.budgetSpent;
+            },
+          },
         },
         {
           id: 'target', name: '四类异质目标池', priorState1: 0.4, budgetMax: 100,
-          rationale: '15% 真·加藤惠（s=2，平淡外壳+防备）、25% 普通靠谱（s=1，直率）、25% 热情客套（s=0）、35% 真·冷淡无感（s=0）。',
+          rationale: '15% 真·加藤惠（s=2，独立效用：偏爱私下真诚破冰、反感浮夸大场面）、25% 普通靠谱（s=1）、25% 热情客套（s=0）、35% 真·冷淡无感（s=0）。',
           actionSpace: actions.map((a) => ({ ...a })),
           outKernel: { enabled: false }, inKernel: { enabled: false },
           policyId: 'target_pool',
@@ -173,11 +191,29 @@ export const MEGUMI_FLAGSHIP_TEMPLATE: ScenarioTemplate = {
                 fixedTrueState: 2,
                 outKernel: { enabled: true, beta: 0.8, gamma: 0, h: [0, 2.5, -1.0, -2.0, -2.0] },
                 inKernel: { enabled: true, beta: 0.6, gamma: 1.0, h: [0, 2.0, 0, -2.5, 0] },
+                objective: {
+                  description: '加藤惠独立效用：收到私下真诚破冰（sincere_private）得 +100；遭遇浮夸大场面（grand_confess）产生尴尬扣 -30；减去自身社交消耗。',
+                  successCondition: (h) => h.some((r) => r.toId === 'target' && r.observedActionId === 'sincere_private'),
+                  utilityFn: (h, f) => {
+                    const gotSincere = h.some((r) => r.toId === 'target' && r.observedActionId === 'sincere_private');
+                    const gotGrand = h.some((r) => r.toId === 'target' && r.observedActionId === 'grand_confess');
+                    return (gotSincere ? 100 : 0) - (gotGrand ? 30 : 0) - f.budgetSpent;
+                  },
+                },
               },
             },
             {
               weight: 0.25, label: '普通靠谱女生 (U=U_normal)',
-              variant: { fixedTrueState: 1, outKernel: { enabled: false }, inKernel: { enabled: false } },
+              variant: {
+                fixedTrueState: 1,
+                outKernel: { enabled: false },
+                inKernel: { enabled: false },
+                objective: {
+                  description: '普通靠谱女生独立效用：收到任意明确表白（idx>=3）即得 +80，减去自身消耗。',
+                  successCondition: (h) => h.some((r) => r.toId === 'target' && r.observedActionIdx >= 3),
+                  utilityFn: (h, f) => (h.some((r) => r.toId === 'target' && r.observedActionIdx >= 3) ? 80 : 0) - f.budgetSpent,
+                },
+              },
             },
             {
               weight: 0.25, label: '高热情客套型 (s=0)',
