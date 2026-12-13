@@ -1,11 +1,16 @@
 /**
- * Three-Stage Conditional Probability Kernel Channel (Zero UI Dependencies)
+ * Energy-Field Gibbs/Softmax Three-Stage Channel Kernel (Zero UI Dependencies)
  *
- * P(\hat{a} | a) = e_a * M_out^eff(a) * M_base^eff(a) * M_in^eff(a)
- * where M^eff(a) = delta(a) * I + (1 - delta(a)) * M_noise,  delta(a) in [0, 1].
+ * M_k^eff(i -> j | a) = exp(beta_k^eff(a) * S_k[i][j] + h_k[j]) / sum_m exp(beta_k^eff(a) * S_k[i][m] + h_k[m])
+ * beta_k^eff(a) = beta_k + gamma_k * delta(a)
  *
- * Strictly performs a SINGLE discrete random sampling on the final distribution P(\hat{a} | a).
- * Argmax is strictly forbidden.
+ * Guarantees:
+ * - Identity Bypass when `enabled` is false/omitted (exact I_K, zero exp overhead)
+ * - Ideal Penetration when beta_k^eff === Infinity (skips exp, returns exact I_K, no NaN)
+ * - Overflow-safe rowMax-shifted Softmax with non-negative & row-sum=1 validation
+ * - O(K^2) forward pass using e_a row lookup + two vecMatMul calls
+ * - Single discrete random sampling on final P(a_hat | a) (strictly NO argmax)
+ * - Subjective Bayesian posterior update using agent's own `assumedKernel` + epsilon=1e-12 smoothing
  */
 
 import { KernelConfig, Matrix, ProbVector } from './types.js';
@@ -32,13 +37,7 @@ export function identityMatrix(K: number): Matrix {
   return M;
 }
 
-/** Build K x K Uniform matrix where every entry is 1/K */
-export function uniformMatrix(K: number): Matrix {
-  const val = 1 / K;
-  return Array.from({ length: K }, () => new Array<number>(K).fill(val));
-}
-
-/** Validate that M is a K x K row-stochastic matrix (entries >= 0, each row sums to 1) */
+/** Validate that M is a K x K row-stochastic matrix (finite, non-negative, row sum === 1) */
 export function validateRowStochastic(M: Matrix, tol = 1e-6): void {
   const K = M.length;
   if (K === 0) throw new Error('Kernel matrix cannot be empty.');
@@ -50,7 +49,7 @@ export function validateRowStochastic(M: Matrix, tol = 1e-6): void {
     let sum = 0;
     for (let j = 0; j < K; j++) {
       if (!Number.isFinite(row[j]) || row[j] < -tol) {
-        throw new Error(`Kernel matrix entry [${i}][${j}] = ${row[j]} must be non-negative.`);
+        throw new Error(`Kernel matrix entry [${i}][${j}] = ${row[j]} must be finite and non-negative.`);
       }
       sum += row[j];
     }
@@ -60,75 +59,90 @@ export function validateRowStochastic(M: Matrix, tol = 1e-6): void {
   }
 }
 
-/** Normalize each row of M to sum to 1 (clamping tiny negative floating noise to 0) */
-export function normalizeRows(M: Matrix): Matrix {
-  return M.map((row, i) => {
-    let sum = 0;
-    const cleaned = row.map((v) => {
-      if (!Number.isFinite(v) || v < -1e-9) {
-        throw new Error(`Cannot normalize negative/invalid entry ${v} in row ${i}.`);
-      }
-      const c = v < 0 ? 0 : v;
-      sum += c;
-      return c;
-    });
-    if (sum <= 0) {
-      throw new Error(`Row ${i} has zero sum; cannot normalize.`);
+/**
+ * Compute effective clarity beta_k^eff(a) = beta_k + gamma_k * delta(a).
+ * Handles Infinity safely (if beta_k === Infinity, or gamma_k > 0 and delta === Infinity => Infinity).
+ */
+export function computeEffectiveBeta(config: KernelConfig, delta: number): number {
+  const beta = config.beta ?? 0;
+  const gamma = config.gamma ?? 0;
+  if (beta < 0 || Number.isNaN(beta)) {
+    throw new Error(`Kernel beta must be >= 0, got ${beta}.`);
+  }
+  if (gamma < 0 || Number.isNaN(gamma)) {
+    throw new Error(`Kernel gamma must be >= 0, got ${gamma}.`);
+  }
+  if (delta < 0 || Number.isNaN(delta)) {
+    throw new Error(`Action penetration delta must be >= 0, got ${delta}.`);
+  }
+  if (beta === Infinity) return Infinity;
+  if (delta === Infinity) return gamma > 0 ? Infinity : beta;
+  return beta + gamma * delta;
+}
+
+/**
+ * Overflow-safe Softmax for a single logit row using rowMax subtraction.
+ * Handles -Infinity entries cleanly (exp(-Infinity) = 0).
+ */
+function softmaxRow(logits: number[]): ProbVector {
+  let rowMax = -Infinity;
+  for (let j = 0; j < logits.length; j++) {
+    if (logits[j] > rowMax) rowMax = logits[j];
+  }
+  if (!Number.isFinite(rowMax)) {
+    // Fallback if all logits are -Infinity: uniform distribution
+    const unif = 1 / logits.length;
+    return new Array<number>(logits.length).fill(unif);
+  }
+  const exps = new Array<number>(logits.length);
+  let sum = 0;
+  for (let j = 0; j < logits.length; j++) {
+    const val = Math.exp(logits[j] - rowMax);
+    exps[j] = Number.isFinite(val) ? val : 0;
+    sum += exps[j];
+  }
+  if (sum <= 0 || !Number.isFinite(sum)) {
+    const unif = 1 / logits.length;
+    return new Array<number>(logits.length).fill(unif);
+  }
+  return exps.map((v) => v / sum);
+}
+
+/**
+ * Build full K x K effective Softmax kernel matrix M_k^eff(a).
+ * - If `!config?.enabled`: Identity Bypass (returns exact I_K)
+ * - If `betaEff === Infinity`: Ideal Penetration Bypass (returns exact I_K, no NaN)
+ */
+export function buildEffectiveKernelMatrix(
+  config: KernelConfig | undefined,
+  delta: number,
+  K: number
+): Matrix {
+  if (!config || !config.enabled) {
+    return identityMatrix(K);
+  }
+
+  const betaEff = computeEffectiveBeta(config, delta);
+  if (betaEff === Infinity) {
+    return identityMatrix(K);
+  }
+
+  const S = config.S ?? identityMatrix(K);
+  const h = config.h ?? new Array<number>(K).fill(0);
+  if (S.length !== K) {
+    throw new Error(`Structure matrix S must be ${K}x${K}, got ${S.length}.`);
+  }
+  if (h.length !== K) {
+    throw new Error(`Potential field h length (${h.length}) must match K (${K}).`);
+  }
+
+  const M: Matrix = [];
+  for (let i = 0; i < K; i++) {
+    const logits = new Array<number>(K);
+    for (let j = 0; j < K; j++) {
+      logits[j] = betaEff * S[i][j] + h[j];
     }
-    return cleaned.map((v) => v / sum);
-  });
-}
-
-/**
- * Directional column weight tilt operator:
- * Multiplies column j by weights[j] (> 0) and renormalizes each row to sum to 1.
- */
-export function applyDirectionalTilt(M: Matrix, weights: number[]): Matrix {
-  const K = M.length;
-  if (weights.length !== K) {
-    throw new Error(`directionalWeights length (${weights.length}) must match K (${K}).`);
-  }
-  const tilted = M.map((row) =>
-    row.map((val, j) => {
-      if (weights[j] <= 0 || !Number.isFinite(weights[j])) {
-        throw new Error(`directionalWeights[${j}] must be positive, got ${weights[j]}.`);
-      }
-      return val * weights[j];
-    })
-  );
-  return normalizeRows(tilted);
-}
-
-/**
- * Bluntness / uniform mixing operator (tau in [0, 1]):
- * P_blunt = (1 - tau) * P + tau * P_unif
- */
-export function applyBluntness(M: Matrix, tau: number): Matrix {
-  if (!Number.isFinite(tau) || tau < 0 || tau > 1) {
-    throw new Error(`Bluntness tau must be in [0, 1], got ${tau}.`);
-  }
-  const K = M.length;
-  const unif = 1 / K;
-  const res = M.map((row) => row.map((v) => (1 - tau) * v + tau * unif));
-  return normalizeRows(res);
-}
-
-/**
- * Build a validated K x K row-stochastic kernel matrix from KernelConfig.
- * Default (empty config) returns Identity I_K (zero distortion).
- */
-export function buildKernelMatrix(config: KernelConfig | undefined, K: number): Matrix {
-  let M: Matrix = config?.explicitMatrix
-    ? config.explicitMatrix.map((r) => [...r])
-    : identityMatrix(K);
-
-  M = normalizeRows(M);
-
-  if (config?.directionalWeights && config.directionalWeights.length > 0) {
-    M = applyDirectionalTilt(M, config.directionalWeights);
-  }
-  if (config?.tau !== undefined && config.tau > 0) {
-    M = applyBluntness(M, config.tau);
+    M.push(softmaxRow(logits));
   }
 
   validateRowStochastic(M);
@@ -136,28 +150,38 @@ export function buildKernelMatrix(config: KernelConfig | undefined, K: number): 
 }
 
 /**
- * Penetration modulation (deterministic linear combination, no internal sampling):
- * M^eff(a) = delta(a) * I + (1 - delta(a)) * M_noise,  delta(a) in [0, 1].
- * When delta = 1, M^eff = I (exact ideal penetration).
+ * Compute just row `rowIdx` of M_k^eff(a) in O(K) time (used for e_a * M_out^eff).
  */
-export function modulateByPenetration(M_noise: Matrix, delta: number): Matrix {
-  if (!Number.isFinite(delta) || delta < 0 || delta > 1) {
-    throw new Error(`Penetration delta must be in [0, 1], got ${delta}.`);
+export function computeKernelRow(
+  config: KernelConfig | undefined,
+  delta: number,
+  rowIdx: number,
+  K: number
+): ProbVector {
+  if (!config || !config.enabled) {
+    const row = new Array<number>(K).fill(0);
+    row[rowIdx] = 1;
+    return row;
   }
-  const K = M_noise.length;
-  const res: Matrix = [];
-  for (let i = 0; i < K; i++) {
-    const row = new Array<number>(K);
-    for (let j = 0; j < K; j++) {
-      const idVal = i === j ? 1 : 0;
-      row[j] = delta * idVal + (1 - delta) * M_noise[i][j];
-    }
-    res.push(row);
+  const betaEff = computeEffectiveBeta(config, delta);
+  if (betaEff === Infinity) {
+    const row = new Array<number>(K).fill(0);
+    row[rowIdx] = 1;
+    return row;
   }
-  return normalizeRows(res);
+
+  const S = config.S;
+  const h = config.h;
+  const logits = new Array<number>(K);
+  for (let j = 0; j < K; j++) {
+    const sVal = S ? S[rowIdx][j] : rowIdx === j ? 1 : 0;
+    const hVal = h ? h[j] : 0;
+    logits[j] = betaEff * sVal + hVal;
+  }
+  return softmaxRow(logits);
 }
 
-/** Row-vector (length K) times K x K matrix */
+/** Row-vector (length K) times K x K matrix in O(K^2) */
 export function vecMatMul(vec: ProbVector, M: Matrix): ProbVector {
   const K = M.length;
   const out = new Array<number>(K).fill(0);
@@ -173,8 +197,10 @@ export function vecMatMul(vec: ProbVector, M: Matrix): ProbVector {
 }
 
 /**
- * Compute final observation probability distribution:
- * P(\hat{a} | a) = e_a * M_out^eff(a) * M_base^eff(a) * M_in^eff(a)
+ * Compute final observation probability distribution in O(K^2):
+ *   P(a_hat | a) = e_a * M_out^eff(a) * M_base^eff(a) * M_in^eff(a)
+ * Uses direct row lookup for e_a * M_out^eff followed by at most two vecMatMuls
+ * (skipping disabled/identity layers).
  */
 export function computeEffectiveObservationDist(
   actionIdx: number,
@@ -188,27 +214,37 @@ export function computeEffectiveObservationDist(
     throw new Error(`actionIdx ${actionIdx} out of bounds [0, ${K - 1}].`);
   }
 
-  const M_out = modulateByPenetration(buildKernelMatrix(outKernel, K), delta);
-  const M_base = modulateByPenetration(buildKernelMatrix(baseKernel, K), delta);
-  const M_in = modulateByPenetration(buildKernelMatrix(inKernel, K), delta);
+  // Step 1: p1 = e_a * M_out^eff(a)
+  let p = computeKernelRow(outKernel, delta, actionIdx, K);
 
-  const e_a = new Array<number>(K).fill(0);
-  e_a[actionIdx] = 1;
+  // Step 2: p2 = p1 * M_base^eff(a) (bypass if disabled)
+  if (baseKernel?.enabled) {
+    const M_base = buildEffectiveKernelMatrix(baseKernel, delta, K);
+    p = vecMatMul(p, M_base);
+  }
 
-  const p1 = vecMatMul(e_a, M_out);
-  const p2 = vecMatMul(p1, M_base);
-  const pFinal = vecMatMul(p2, M_in);
+  // Step 3: pFinal = p2 * M_in^eff(a) (bypass if disabled)
+  if (inKernel?.enabled) {
+    const M_in = buildEffectiveKernelMatrix(inKernel, delta, K);
+    p = vecMatMul(p, M_in);
+  }
 
-  // Normalize tiny floating drift and verify
-  const sum = pFinal.reduce((acc, v) => acc + v, 0);
+  // Final validation & normalization
+  let sum = 0;
+  for (let j = 0; j < K; j++) {
+    if (!Number.isFinite(p[j]) || p[j] < -1e-6) {
+      throw new Error(`Invalid probability entry p[${j}] = ${p[j]}`);
+    }
+    sum += Math.max(0, p[j]);
+  }
   if (Math.abs(sum - 1) > 1e-6) {
     throw new Error(`Final observation distribution sum = ${sum}, expected 1.`);
   }
-  return pFinal.map((v) => Math.max(0, v) / sum);
+  return p.map((v) => Math.max(0, v) / sum);
 }
 
 /**
- * Single discrete random sampling from probability vector P(\hat{a} | a).
+ * Single discrete random sampling from probability vector P(a_hat | a).
  * Strictly probabilistic (NEVER argmax).
  */
 export function sampleDiscrete(probs: ProbVector, rng: () => number): number {
@@ -222,16 +258,35 @@ export function sampleDiscrete(probs: ProbVector, rng: () => number): number {
 }
 
 /**
- * Clean Bayesian posterior update helper:
- * P(s = 1 | \hat{a}) = [p * L1(\hat{a})] / [p * L1(\hat{a}) + (1 - p) * L0(\hat{a})]
+ * Subjective Bayesian posterior update (Axiom 3 compliant):
+ * Strictly uses ONLY the agent's own `assumedKernel` (NEVER reads true world kernels).
+ * Introduces epsilon = 1e-12 smoothing in the denominator to prevent 0/0 = NaN on zero-likelihood events.
+ *
+ * @param priorState1 Current belief P(peer.trueState = 1)
+ * @param observedIdx Observed opponent action index a_hat
+ * @param assumedHighActionIdx Subjective action index expected from trueState = 1
+ * @param assumedLowActionIdx Subjective action index expected from trueState = 0
+ * @param assumedKernel Agent's own subjective assumed channel kernel
+ * @param K Number of generalized actions
+ * @param epsilon Smoothing term (default 1e-12)
  */
-export function bayesianUpdateBelief(
+export function subjectiveBayesianUpdate(
   priorState1: number,
-  likelihoodState1: number,
-  likelihoodState0: number
+  observedIdx: number,
+  assumedHighActionIdx: number,
+  assumedLowActionIdx: number,
+  assumedKernel: KernelConfig | undefined,
+  K: number,
+  epsilon = 1e-12
 ): number {
-  const num = priorState1 * likelihoodState1;
-  const den = num + (1 - priorState1) * likelihoodState0;
-  if (den <= 0) return priorState1;
+  const rowHigh = computeKernelRow(assumedKernel, 0, assumedHighActionIdx, K);
+  const rowLow = computeKernelRow(assumedKernel, 0, assumedLowActionIdx, K);
+
+  const l1 = Math.max(0, rowHigh[observedIdx] ?? 0);
+  const l0 = Math.max(0, rowLow[observedIdx] ?? 0);
+
+  const num = priorState1 * (l1 + epsilon);
+  const den = num + (1 - priorState1) * (l0 + epsilon);
+  if (!Number.isFinite(den) || den <= 0) return priorState1;
   return Math.min(1, Math.max(0, num / den));
 }

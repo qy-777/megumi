@@ -4,24 +4,29 @@
  * Strictly enforces:
  * - Zero UI dependencies, zero global state z_t
  * - Budget hard constraint: budgetSpent <= budgetMax
- * - Generalized K-action space with ZERO hardcoded STOP special-casing
- * - Strict runtime fog-of-war: policies never see receiver/sender trueState, noise kernels, or sender's intendedActionId
+ * - Generalized K-action space with ZERO hardcoded STOP special-casing (`isTerminal` natural disengage)
+ * - Strict Axiom 3 Runtime Fog-of-War whitelist:
+ *     * Outgoing records ONLY expose (selfActionId, selfActionIdx, costPaid) — NEVER a_hat_t^(i)
+ *     * Incoming records ONLY expose (observedOpponentActionId, observedOpponentActionIdx)
+ * - Subjective Bayesian update using ONLY receiver's `assumedKernel` (NEVER true world kernels)
  * - Independent per-agent settlement via pluggable successCondition & utilityFn
  */
 
 import {
-  bayesianUpdateBelief,
   computeEffectiveObservationDist,
   createSeededRng,
   sampleDiscrete,
+  subjectiveBayesianUpdate,
 } from './channel.js';
 import {
   AgentFinalState,
   AgentRuntimeSelfState,
   AgentSettlementResult,
   EpisodeResult,
-  HistoryRecord,
+  FullHistoryRecord,
+  KernelConfig,
   RuntimeContext,
+  RuntimeHistoryRecord,
   ScenarioConfig,
 } from './types.js';
 
@@ -35,48 +40,43 @@ interface InternalAgentState {
   beliefs: Record<string, number>;
 }
 
+const DEFAULT_SUBJECTIVE_KERNEL: KernelConfig = {
+  enabled: true,
+  beta: 1.8,
+  gamma: 0,
+};
+
 /**
- * Filter history for a specific agent under strict runtime fog-of-war:
- * - If agent is sender: sees own intendedActionId, observedActionId, costPaidBySender.
- * - If agent is receiver: ONLY sees observedActionId & observedActionIdx (intendedActionId stripped).
- * - Unrelated bilateral records between other peers are hidden.
+ * Strictly build whitelisted runtime history for `agentId`:
+ * - Outgoing (fromId === agentId): ONLY (selfActionId, selfActionIdx, costPaid). NEVER observedActionId!
+ * - Incoming (toId === agentId): ONLY (observedOpponentActionId, observedOpponentActionIdx). NEVER intendedActionId!
  */
-function getVisibleHistoryForAgent(
-  fullHistory: readonly HistoryRecord[],
+export function buildRuntimeHistoryWhitelist(
+  fullHistory: readonly FullHistoryRecord[],
   agentId: string
-): HistoryRecord[] {
-  const visible: HistoryRecord[] = [];
+): RuntimeHistoryRecord[] {
+  const visible: RuntimeHistoryRecord[] = [];
   for (const rec of fullHistory) {
     if (rec.fromId === agentId) {
-      visible.push({ ...rec });
+      visible.push({
+        t: rec.t,
+        direction: 'outgoing',
+        peerId: rec.toId,
+        selfActionId: rec.intendedActionId,
+        selfActionIdx: rec.intendedActionIdx,
+        costPaid: rec.costPaidBySender,
+      });
     } else if (rec.toId === agentId) {
       visible.push({
         t: rec.t,
-        fromId: rec.fromId,
-        toId: rec.toId,
-        observedActionId: rec.observedActionId,
-        observedActionIdx: rec.observedActionIdx,
+        direction: 'incoming',
+        peerId: rec.fromId,
+        observedOpponentActionId: rec.observedActionId,
+        observedOpponentActionIdx: rec.observedActionIdx,
       });
     }
   }
   return visible;
-}
-
-/**
- * Default auxiliary Bayesian belief update when receiver observes actionIdx in 0..K-1.
- * Higher action index is treated as stronger positive evidence for trueState = 1.
- * Policies are completely free to ignore `selfState.beliefs` and inspect `history` directly.
- */
-function updateAuxiliaryBelief(
-  prior: number,
-  observedIdx: number,
-  K: number
-): number {
-  if (K <= 1) return prior;
-  const normPos = observedIdx / (K - 1); // 0.0 (lowest) .. 1.0 (highest)
-  const likelihood1 = 0.15 + 0.7 * normPos;
-  const likelihood0 = 0.85 - 0.7 * normPos;
-  return bayesianUpdateBelief(prior, likelihood1, likelihood0);
 }
 
 /**
@@ -99,7 +99,6 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
     }
   }
 
-  // Initialize internal states
   const states: InternalAgentState[] = agents.map((ag) => {
     const trueState =
       ag.fixedTrueState !== undefined
@@ -125,14 +124,19 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
   });
 
   const agentById = new Map(agents.map((a, idx) => [a.id, { config: a, idx }]));
-  const fullHistory: HistoryRecord[] = [];
+  const fullHistory: FullHistoryRecord[] = [];
   let roundsPlayed = 0;
 
+  // Subjective reference action indices for auxiliary Bayesian update (high vs low signal)
+  const assumedHighIdx = Math.min(K - 1, Math.max(0, K - 2)); // e.g. 'probe' (idx 2 for K=4)
+  const assumedLowIdx = Math.min(K - 1, 1);                   // e.g. 'idle'  (idx 1 for K=4)
+
   for (let t = 0; t < scenario.horizonT; t++) {
-    if (states.every((s) => s.terminated)) break;
+    // Natural termination: stop if fewer than 2 active agents remain (or all terminated)
+    const activeCount = states.filter((s) => !s.terminated).length;
+    if (activeCount < 2) break;
     roundsPlayed = t + 1;
 
-    // Collect actions synchronously for round t (symmetric execution)
     const pendingActions: Array<{
       senderIdx: number;
       targetIdx: number;
@@ -166,12 +170,17 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         peerIds: agents.filter((p) => p.id !== agCfg.id).map((p) => p.id),
       };
 
-      const visibleHistory = getVisibleHistoryForAgent(fullHistory, st.id);
+      const visibleHistory = buildRuntimeHistoryWhitelist(fullHistory, st.id);
       const decision = policyFn(selfState, visibleHistory, context);
 
       const targetEntry = agentById.get(decision.targetId);
       if (!targetEntry || targetEntry.idx === i) {
         throw new Error(`Agent ${agCfg.id} returned invalid targetId "${decision.targetId}".`);
+      }
+
+      // If target already disengaged (isTerminal), skip interaction with that disengaged peer
+      if (states[targetEntry.idx].terminated) {
+        continue;
       }
 
       let chosenAction = agCfg.actionSpace.find((a) => a.id === decision.actionId);
@@ -182,7 +191,6 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
       // Enforce hard budget constraint: budgetSpent + cost <= budgetMax
       const budgetRem = st.budgetMax - st.budgetSpent;
       if (chosenAction.cost > budgetRem + 1e-9) {
-        // Fall back to lowest-cost affordable action (typically cost=0 idle/withdraw)
         const affordable = [...agCfg.actionSpace]
           .filter((a) => a.cost <= budgetRem + 1e-9)
           .sort((a, b) => a.cost - b.cost);
@@ -200,7 +208,7 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
       });
     }
 
-    // Execute all pending actions through the 3-stage noisy channel
+    // Execute all pending actions through the 3-stage Energy-Field Softmax channel
     for (const act of pendingActions) {
       const senderCfg = agents[act.senderIdx];
       const receiverCfg = agents[act.targetIdx];
@@ -224,11 +232,11 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
       senderState.budgetSpent += actionSpec.cost;
       senderState.stepsActive += 1;
 
+      // Natural disengage via generic `isTerminal` property (zero hardcoded STOP branch)
       if (actionSpec.isTerminal) {
         senderState.terminated = true;
       }
 
-      // Record in history
       fullHistory.push({
         t,
         fromId: senderCfg.id,
@@ -240,10 +248,13 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
         costPaidBySender: actionSpec.cost,
       });
 
-      // Update receiver's auxiliary Bayesian belief about sender
-      receiverState.beliefs[senderCfg.id] = updateAuxiliaryBelief(
+      // Subjective Bayesian update using ONLY receiver's own assumedKernel (never true world kernels)
+      receiverState.beliefs[senderCfg.id] = subjectiveBayesianUpdate(
         receiverState.beliefs[senderCfg.id],
         observedIdx,
+        assumedHighIdx,
+        assumedLowIdx,
+        receiverCfg.assumedKernel ?? DEFAULT_SUBJECTIVE_KERNEL,
         K
       );
     }

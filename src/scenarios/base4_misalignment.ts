@@ -37,7 +37,7 @@ export function createBase4MisalignmentScenario(): ScenarioConfig {
     },
     horizonT: 6,
     environment: {
-      baseKernel: { tau: 0.2 },
+      baseKernel: { enabled: true, beta: 2.0, gamma: 1.0 },
     },
     agents: [
       {

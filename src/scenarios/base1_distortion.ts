@@ -21,28 +21,28 @@ import {
 export function buildStandardActionSpace(
   probeCost = 5,
   commitCost = 25,
-  commitPenetration = 0.85
+  commitPenetration = 4.5
 ): ActionSpec[] {
   return [
-    { id: 'withdraw', index: 0, name: '撤退止损', cost: 0, penetration: 0.2, isTerminal: true },
+    { id: 'withdraw', index: 0, name: '撤退止损', cost: 0, penetration: 0.5, isTerminal: true },
     { id: 'idle', index: 1, name: '观望不作为', cost: 0, penetration: 0.0, isTerminal: false },
-    { id: 'probe', index: 2, name: '低成本试探', cost: probeCost, penetration: 0.1, isTerminal: false },
+    { id: 'probe', index: 2, name: '低成本试探', cost: probeCost, penetration: 0.2, isTerminal: false },
     { id: 'commit', index: 3, name: '高成本穿透', cost: commitCost, penetration: commitPenetration, isTerminal: true },
   ];
 }
 
 export function createBase1DistortionScenario(): ScenarioConfig {
-  const actionSpace = buildStandardActionSpace(5, 25, 0.85);
+  const actionSpace = buildStandardActionSpace(5, 25, 4.5);
 
   return {
     meta: {
       id: 'base1_distortion',
-      name: '正交基底 1：信道失真与方向偏向轴',
-      orthogonalAxis: '环境底噪均摊度 tau 与方向偏置权重（假阳性客套 vs 假阴性冷淡）',
+      name: '正交基底 1：信道失真与势场偏向轴',
+      orthogonalAxis: '环境底噪逆温度 beta_base 与势场向量 h_base（假阳性引力 vs 假阴性斥力）',
       refutedAttribution: {
         wrongAttribution: '把对方的客套或冷淡归因为“人品虚伪”或“对我没兴趣”',
-        trapAction: '在强假阳性环境下轻信低成本信号盲目重注，或在强假阴性环境下过早撤退误杀高价值对象',
-        phaseVariable: '环境底噪核 M_base 的非对称方向偏置与钝感参数 tau',
+        trapAction: '在强假阳性势场下轻信低成本信号盲目重注，或在强假阴性势场下过早撤退误杀高价值对象',
+        phaseVariable: '环境底噪核 M_base 的逆温度 beta_base 与倾向势场 h_base',
       },
       blindSpots: [
         '假设对手策略在单局内固定，不包含对手主动针对我方阈值进行欺骗升级的博弈演化。',
@@ -52,8 +52,10 @@ export function createBase1DistortionScenario(): ScenarioConfig {
     horizonT: 6,
     environment: {
       baseKernel: {
-        tau: 0.25,
-        directionalWeights: [1.0, 1.0, 1.8, 1.0], // Mild false-positive bias toward 'probe'
+        enabled: true,
+        beta: 1.5,
+        gamma: 1.0,
+        h: [0, 0, 0.8, 0], // Positive potential field pulling toward 'probe'
       },
     },
     agents: [

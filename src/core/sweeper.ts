@@ -1,16 +1,18 @@
 /**
- * Generalized 1D / 2D Parameter Sweeper (Zero UI Dependencies)
+ * Generalized 1D / 2D Parameter Sweeper with Statistical Critical-Band Detection
+ * (Zero UI Dependencies)
  *
- * Supports dynamic dot-path overrides (e.g. "environment.baseKernel.tau",
- * "agents[0].actionSpace[2].cost") bound to X/Y axes, running Monte Carlo
- * trials across policyPool at each grid coordinate.
+ * Computes mean score AND standard error (SE) for every policy at each (x, y) cell.
+ * When top-1 vs top-2 mean difference `diff < zThreshold * sqrt(SE_1^2 + SE_2^2)`
+ * (default zThreshold = 1.96), marks the cell as statistically indistinguishable
+ * (critical phase transition band, symbol '.') instead of noisy random flickering.
  */
 
 import { runEpisode } from './engine.js';
 import { NamedPolicyEntry, ScenarioConfig } from './types.js';
 
 export interface SweepAxisConfig {
-  /** Dot-path into ScenarioConfig, e.g. "environment.baseKernel.tau" or "agents[0].actionSpace[2].cost" */
+  /** Dot-path into ScenarioConfig, e.g. "environment.baseKernel.beta" or "agents[0].actionSpace[3].cost" */
   path: string;
   label: string;
   values: number[];
@@ -20,6 +22,7 @@ export interface PolicyMetrics {
   policyId: string;
   shortCode: string;
   meanScore: number;
+  seScore: number;
   winRate: number;
   ruinRate: number;
   meanBudgetSpent: number;
@@ -32,6 +35,16 @@ export interface SweepCellResult {
   dominantPolicyId: string;
   dominantShortCode: string;
   dominantScore: number;
+  isCriticalBand: boolean;
+}
+
+export interface SweepOptions {
+  monteCarloRuns?: number;
+  baseSeed?: number;
+  /** Critical-band z-threshold (default 1.96 for 95% confidence) */
+  zThreshold?: number;
+  /** Symbol emitted in ASCII phase diagram for critical/indistinguishable cells (default '.') */
+  criticalSymbol?: string;
 }
 
 export interface Sweep2DResult {
@@ -40,6 +53,8 @@ export interface Sweep2DResult {
   /** grid[yIdx][xIdx] */
   grid: SweepCellResult[][];
   policyPool: NamedPolicyEntry[];
+  criticalSymbol: string;
+  zThreshold: number;
   elapsedMs: number;
 }
 
@@ -96,16 +111,17 @@ export function setByDotPath(target: unknown, path: string, value: number): void
 /** Evaluate all policies in policyPool at a single scenario configuration */
 export function evaluateCell(
   baseScenario: ScenarioConfig,
-  monteCarloRuns: number,
-  baseSeed = 1000
+  options: SweepOptions = {}
 ): SweepCellResult {
+  const monteCarloRuns = options.monteCarloRuns ?? 200;
+  const baseSeed = options.baseSeed ?? 1000;
+  const zThreshold = options.zThreshold ?? 1.96;
+  const criticalSymbol = options.criticalSymbol ?? '.';
+
   const focalIdx = baseScenario.focalAgentIndex ?? 0;
   const focalId = baseScenario.agents[focalIdx].id;
   const metrics: Record<string, PolicyMetrics> = {};
-
-  let bestPolicyId = '';
-  let bestShortCode = '?';
-  let bestScore = -Infinity;
+  const ranked: PolicyMetrics[] = [];
 
   for (let pIdx = 0; pIdx < baseScenario.policyPool.length; pIdx++) {
     const entry = baseScenario.policyPool[pIdx];
@@ -114,43 +130,61 @@ export function evaluateCell(
     scenarioForPolicy.agents[focalIdx].policyFn = entry.policyFn;
 
     let sumScore = 0;
+    let sumScoreSq = 0;
     let sumWins = 0;
     let sumRuins = 0;
     let sumBudget = 0;
 
     for (let r = 0; r < monteCarloRuns; r++) {
-      // Paired common random numbers across policies for low-variance comparison
       const ep = runEpisode(scenarioForPolicy, baseSeed + r * 9973);
       const res = ep.settlements[focalId];
       sumScore += res.score;
+      sumScoreSq += res.score * res.score;
       if (res.won) sumWins += 1;
       if (res.ruined) sumRuins += 1;
       sumBudget += res.budgetSpent;
     }
 
     const meanScore = sumScore / monteCarloRuns;
-    metrics[entry.id] = {
+    const variance =
+      monteCarloRuns > 1
+        ? Math.max(0, (sumScoreSq - monteCarloRuns * meanScore * meanScore) / (monteCarloRuns - 1))
+        : 0;
+    const seScore = Math.sqrt(variance / monteCarloRuns);
+
+    const pm: PolicyMetrics = {
       policyId: entry.id,
       shortCode: entry.shortCode,
       meanScore,
+      seScore,
       winRate: sumWins / monteCarloRuns,
       ruinRate: sumRuins / monteCarloRuns,
       meanBudgetSpent: sumBudget / monteCarloRuns,
     };
+    metrics[entry.id] = pm;
+    ranked.push(pm);
+  }
 
-    if (meanScore > bestScore) {
-      bestScore = meanScore;
-      bestPolicyId = entry.id;
-      bestShortCode = entry.shortCode;
+  ranked.sort((a, b) => b.meanScore - a.meanScore);
+  const best = ranked[0];
+  const second = ranked[1];
+
+  let isCriticalBand = false;
+  if (best && second) {
+    const diff = best.meanScore - second.meanScore;
+    const seDiff = Math.sqrt(best.seScore * best.seScore + second.seScore * second.seScore);
+    if (diff < zThreshold * seDiff) {
+      isCriticalBand = true;
     }
   }
 
   return {
     x: 0,
     metrics,
-    dominantPolicyId: bestPolicyId,
-    dominantShortCode: bestShortCode,
-    dominantScore: bestScore,
+    dominantPolicyId: isCriticalBand ? 'CRITICAL_BAND' : best?.policyId ?? '',
+    dominantShortCode: isCriticalBand ? criticalSymbol : best?.shortCode ?? '?',
+    dominantScore: best?.meanScore ?? 0,
+    isCriticalBand,
   };
 }
 
@@ -158,13 +192,13 @@ export function evaluateCell(
 export function runSweep1D(
   scenario: ScenarioConfig,
   xAxis: SweepAxisConfig,
-  monteCarloRuns = 200,
-  baseSeed = 2025
+  options: SweepOptions = {}
 ): SweepCellResult[] {
+  const baseSeed = options.baseSeed ?? 2025;
   return xAxis.values.map((xVal, xIdx) => {
     const cloned = cloneScenario(scenario) as ScenarioConfig;
     setByDotPath(cloned, xAxis.path, xVal);
-    const cell = evaluateCell(cloned, monteCarloRuns, baseSeed + xIdx * 101);
+    const cell = evaluateCell(cloned, { ...options, baseSeed: baseSeed + xIdx * 101 });
     cell.x = xVal;
     return cell;
   });
@@ -175,10 +209,12 @@ export function runSweep2D(
   scenario: ScenarioConfig,
   xAxis: SweepAxisConfig,
   yAxis: SweepAxisConfig,
-  monteCarloRuns = 200,
-  baseSeed = 2025
+  options: SweepOptions = {}
 ): Sweep2DResult {
   const t0 = performance.now();
+  const baseSeed = options.baseSeed ?? 2025;
+  const zThreshold = options.zThreshold ?? 1.96;
+  const criticalSymbol = options.criticalSymbol ?? '.';
   const grid: SweepCellResult[][] = [];
 
   for (let yIdx = 0; yIdx < yAxis.values.length; yIdx++) {
@@ -190,11 +226,10 @@ export function runSweep2D(
       setByDotPath(cloned, xAxis.path, xVal);
       setByDotPath(cloned, yAxis.path, yVal);
 
-      const cell = evaluateCell(
-        cloned,
-        monteCarloRuns,
-        baseSeed + yIdx * 1009 + xIdx * 101
-      );
+      const cell = evaluateCell(cloned, {
+        ...options,
+        baseSeed: baseSeed + yIdx * 1009 + xIdx * 101,
+      });
       cell.x = xVal;
       cell.y = yVal;
       row.push(cell);
@@ -208,6 +243,8 @@ export function runSweep2D(
     yAxis,
     grid,
     policyPool: scenario.policyPool,
+    criticalSymbol,
+    zThreshold,
     elapsedMs,
   };
 }

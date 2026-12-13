@@ -1,13 +1,12 @@
 /**
  * Headless Core Engine Types & Standard Scenario Schema
- * Zero UI dependencies. Strictly enforces the 4 architectural guardrails:
- * 1. Symmetric Peer Agents with independent budgetMax (B_i), generalized K-level actionSpace (A_i),
- *    beliefs, objective (successCondition + utilityFn), and policyFn. Zero global state z_t.
- * 2. Generalized complete K-action space isomorphic to K-observation space (even if a policy never
- *    intentionally picks certain actions, they exist in A_i so KxK noise matrices remain closed).
- *    Zero hardcoded STOP special-casing; termination arises naturally from horizon T, budget, or terminal actions.
- * 3. Strict separation of Policy Authoring vs Runtime Fog-of-War: policyFn only sees (selfState, history, context).
- * 4. Pluggable per-agent successCondition(history) & utilityFn(history, finalState) => number (no hardcoded alpha_i).
+ * Zero UI dependencies.
+ *
+ * Upgraded with:
+ * - Energy-Field Gibbs/Softmax Channel Kernel (S_k, beta_k, h_k, gamma_k, enabled)
+ * - Strict Runtime Fog-of-War History Whitelist (sender NEVER sees own distorted a_hat_t^(i))
+ * - Subjective Assumed Kernel for Bayesian belief updates (never peeks at true world kernels)
+ * - Natural `isTerminal` disengage property (zero hardcoded STOP special-casing)
  */
 
 export type Matrix = number[][];
@@ -15,36 +14,61 @@ export type ProbVector = number[];
 
 export interface ActionSpec {
   id: string;
-  index: number;        // 0..K-1 isomorphic index in the generalized K-action space
+  index: number;          // 0..K-1 isomorphic index in the generalized K-action space
   name: string;
-  cost: number;         // Objective resource cost C(a) >= 0
-  penetration: number;  // Penetration power delta(a) in [0, 1] (no artificial clamping below 1)
-  isTerminal?: boolean; // Optional natural terminal action rule (e.g. final commitment / withdrawal)
+  cost: number;           // Objective resource cost C(a) >= 0
+  penetration: number;    // Action-side scalar penetration delta(a) >= 0 (Infinity allowed for ideal control)
+  isTerminal?: boolean;   // Natural terminal/disengage action rule (default false; no hardcoded STOP)
 }
 
+/**
+ * Energy-Field Softmax Kernel Config for layer k in {out, base, in}:
+ *   M_k^eff(i -> j | a) = exp(beta_k^eff(a) * S_k[i][j] + h_k[j]) / Z_i
+ *   beta_k^eff(a) = beta_k + gamma_k * delta(a)
+ */
 export interface KernelConfig {
-  /**
-   * Optional explicit KxK row-stochastic matrix. If omitted, starts from Identity I_K
-   * and applies directionalBias & bluntnessTau operators.
-   */
-  explicitMatrix?: Matrix;
-  /** Bluntness / uniform mixing operator tau in [0, 1]: P_blunt = (1 - tau) P + tau P_unif */
-  tau?: number;
-  /** Directional column weight tilt (length K, positive weights; e.g. [1, 2.5, 1, 0.5] biases toward col 1) */
-  directionalWeights?: number[];
+  /** Default false: Identity Bypass (exact I_K, zero distortion, zero exp overhead) */
+  enabled?: boolean;
+  /** Base clarity / inverse temperature beta_k >= 0 (Infinity => exact Identity I_K) */
+  beta?: number;
+  /** Kernel-side penetrability gamma_k >= 0 (controls how easily delta(a) penetrates this layer) */
+  gamma?: number;
+  /** Potential field h_k of length K in (-Inf, +Inf): >0 attraction, <<0 repulsion/blind spot */
+  h?: number[];
+  /** Base similarity/topology matrix S_k (K x K, defaults to Identity I_K) */
+  S?: Matrix;
 }
 
-export interface HistoryRecord {
+/**
+ * Internal full record (used ONLY for post-episode settlement, NEVER passed raw to runtime policies!)
+ */
+export interface FullHistoryRecord {
   t: number;
   fromId: string;
   toId: string;
-  /** Only visible to the sender itself (never exposed to receiver!) */
-  intendedActionId?: string;
-  intendedActionIdx?: number;
-  /** Observed action after passing through M_out^eff * M_base^eff * M_in^eff and single discrete sampling */
+  intendedActionId: string;
+  intendedActionIdx: number;
   observedActionId: string;
   observedActionIdx: number;
-  costPaidBySender?: number;
+  costPaidBySender: number;
+}
+
+/**
+ * Runtime-visible history record strictly enforcing Axiom 3 Fog-of-War whitelist:
+ * - For sender's own outgoing action: ONLY exposes (selfActionId, selfActionIdx, costPaid) — NEVER observedActionId (a_hat_t^(i))!
+ * - For incoming action from opponent: ONLY exposes (observedOpponentActionId, observedOpponentActionIdx) — NEVER opponent's intendedActionId!
+ */
+export interface RuntimeHistoryRecord {
+  t: number;
+  direction: 'outgoing' | 'incoming';
+  peerId: string;
+  /** Present ONLY when direction === 'outgoing' */
+  selfActionId?: string;
+  selfActionIdx?: number;
+  costPaid?: number;
+  /** Present ONLY when direction === 'incoming' */
+  observedOpponentActionId?: string;
+  observedOpponentActionIdx?: number;
 }
 
 export interface AgentRuntimeSelfState {
@@ -63,7 +87,7 @@ export interface AgentRuntimeSelfState {
 export interface RuntimeContext {
   horizonT: number;
   actionSpace: readonly ActionSpec[]; // Generalized K-action space (read-only)
-  peerIds: readonly string[];         // Other agent IDs (zero access to their trueState or noise kernels!)
+  peerIds: readonly string[];         // Other agent IDs (zero access to their trueState or true noise kernels!)
 }
 
 export interface PolicyOutput {
@@ -72,11 +96,11 @@ export interface PolicyOutput {
 }
 
 /**
- * Runtime Policy Signature: strictly isolated from trueStates, noise kernels, and world rules.
+ * Runtime Policy Signature: strictly isolated from trueStates, true noise kernels, and own distorted a_hat.
  */
 export type PolicyFn = (
   selfState: AgentRuntimeSelfState,
-  history: readonly HistoryRecord[],
+  history: readonly RuntimeHistoryRecord[],
   context: RuntimeContext
 ) => PolicyOutput;
 
@@ -87,16 +111,16 @@ export interface AgentFinalState {
   budgetSpent: number;
   budgetRem: number;
   terminated: boolean;
-  peerTrueStates: Record<string, number>; // Post-episode ground truth for objective settlement
+  peerTrueStates: Record<string, number>;
 }
 
 export interface AgentObjective {
   /** Independent success condition per agent (natively supports goal misalignment!) */
-  successCondition: (history: readonly HistoryRecord[], finalState: AgentFinalState) => boolean;
-  /** Pluggable utility function returning scalar score (replaces hardcoded lambda/alpha) */
-  utilityFn: (history: readonly HistoryRecord[], finalState: AgentFinalState) => number;
+  successCondition: (history: readonly FullHistoryRecord[], finalState: AgentFinalState) => boolean;
+  /** Pluggable utility function returning scalar score */
+  utilityFn: (history: readonly FullHistoryRecord[], finalState: AgentFinalState) => number;
   /** Optional ruin condition for reporting ruinRate */
-  ruinCondition?: (history: readonly HistoryRecord[], finalState: AgentFinalState) => boolean;
+  ruinCondition?: (history: readonly FullHistoryRecord[], finalState: AgentFinalState) => boolean;
 }
 
 export interface AgentConfig {
@@ -113,6 +137,11 @@ export interface AgentConfig {
   outKernel: KernelConfig;
   /** Input reception bias kernel M_in */
   inKernel: KernelConfig;
+  /**
+   * Agent's subjective assumed observation likelihood model for auxiliary Bayesian updates.
+   * Strictly decoupled from the true environment/peer kernels (Axiom 3).
+   */
+  assumedKernel?: KernelConfig;
   /** Policy identifier or direct function */
   policyId: string;
   policyFn?: PolicyFn;
@@ -120,11 +149,8 @@ export interface AgentConfig {
 }
 
 export interface RefutedAttribution {
-  /** 日常直觉常见的错误归因（如人品、情商、不爱了等） */
   wrongAttribution: string;
-  /** 在错误归因下最容易采取的无效或反效果陷阱动作 */
   trapAction: string;
-  /** 4 公理视角下的正确归因与真正的相变控制变量 */
   phaseVariable: string;
 }
 
@@ -138,7 +164,7 @@ export interface ScenarioMeta {
 
 export interface NamedPolicyEntry {
   id: string;
-  shortCode: string; // Single letter for compact 2D ASCII phase diagram (e.g. 'A', 'B', 'C', 'W')
+  shortCode: string; // Single letter for compact 2D ASCII phase diagram (e.g. 'P', 'D', 'W')
   name: string;
   policyFn: PolicyFn;
 }
@@ -168,5 +194,5 @@ export interface AgentSettlementResult {
 export interface EpisodeResult {
   roundsPlayed: number;
   settlements: Record<string, AgentSettlementResult>;
-  fullHistory: HistoryRecord[];
+  fullHistory: FullHistoryRecord[];
 }

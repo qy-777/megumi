@@ -4,14 +4,14 @@
  * Replaces hardcoded alpha_i / lambda_i with composable AgentObjective factories.
  */
 
-import { AgentFinalState, AgentObjective, HistoryRecord } from '../core/types.js';
+import { AgentFinalState, AgentObjective, FullHistoryRecord } from '../core/types.js';
 
 /**
  * Helper: checks whether focal agent committed to a peer whose trueState === 1
  * AND that peer observed at least a positive signal (e.g. observedActionId === 'commit' or 'probe').
  */
 export function didSucceedOnHighValuePeer(
-  history: readonly HistoryRecord[],
+  history: readonly FullHistoryRecord[],
   finalState: AgentFinalState,
   commitActionId = 'commit'
 ): boolean {
@@ -29,7 +29,7 @@ export function didSucceedOnHighValuePeer(
  * or had its commit misread while paying high cost.
  */
 export function didRuinOnLowValuePeer(
-  history: readonly HistoryRecord[],
+  history: readonly FullHistoryRecord[],
   finalState: AgentFinalState,
   commitActionId = 'commit'
 ): boolean {
@@ -50,9 +50,9 @@ export function createExpectedValueObjective(
   costWeight = 1.0,
   commitActionId = 'commit'
 ): AgentObjective {
-  const successCondition = (h: readonly HistoryRecord[], f: AgentFinalState) =>
+  const successCondition = (h: readonly FullHistoryRecord[], f: AgentFinalState) =>
     didSucceedOnHighValuePeer(h, f, commitActionId);
-  const ruinCondition = (h: readonly HistoryRecord[], f: AgentFinalState) =>
+  const ruinCondition = (h: readonly FullHistoryRecord[], f: AgentFinalState) =>
     didRuinOnLowValuePeer(h, f, commitActionId);
   return {
     successCondition,
@@ -74,9 +74,9 @@ export function createCliffRiskAverseObjective(
   costWeight = 1.0,
   commitActionId = 'commit'
 ): AgentObjective {
-  const successCondition = (h: readonly HistoryRecord[], f: AgentFinalState) =>
+  const successCondition = (h: readonly FullHistoryRecord[], f: AgentFinalState) =>
     didSucceedOnHighValuePeer(h, f, commitActionId);
-  const ruinCondition = (h: readonly HistoryRecord[], f: AgentFinalState) =>
+  const ruinCondition = (h: readonly FullHistoryRecord[], f: AgentFinalState) =>
     didRuinOnLowValuePeer(h, f, commitActionId);
   return {
     successCondition,
@@ -99,7 +99,7 @@ export function createLongTermCumulativeObjective(
   costWeight = 1.0,
   positiveActionIds: readonly string[] = ['probe', 'commit']
 ): AgentObjective {
-  const successCondition = (h: readonly HistoryRecord[], f: AgentFinalState) =>
+  const successCondition = (h: readonly FullHistoryRecord[], f: AgentFinalState) =>
     h.some(
       (rec) =>
         rec.fromId === f.id &&

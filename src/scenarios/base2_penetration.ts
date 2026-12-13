@@ -22,17 +22,17 @@ import {
 import { buildStandardActionSpace } from './base1_distortion.js';
 
 export function createBase2PenetrationScenario(): ScenarioConfig {
-  const actionSpace = buildStandardActionSpace(6, 25, 0.9);
+  const actionSpace = buildStandardActionSpace(6, 25, 5.0);
 
   return {
     meta: {
       id: 'base2_penetration',
       name: '正交基底 2：成本-穿透轴',
-      orthogonalAxis: '环境底噪均摊度 tau (X轴) vs 高穿透动作成本 C(commit) (Y轴)',
+      orthogonalAxis: '环境底噪清晰度 beta_base (X轴) vs 高穿透动作成本 C(commit) (Y轴)',
       refutedAttribution: {
         wrongAttribution: '把高噪声下低成本试探屡屡失败归因为“话术不够好”或“情商低”',
-        trapAction: '在信道已经严重钝化时继续反复追加低穿透试探，白白耗尽预算',
-        phaseVariable: '环境底噪 tau 与高成本动作的客观穿透力 delta(commit) / 成本 C(commit)',
+        trapAction: '在信道逆温度 beta 极低时继续反复追加低穿透试探，白白耗尽预算',
+        phaseVariable: '环境底噪逆温度 beta_base 与高成本动作的客观穿透力 delta(commit) / 成本 C(commit)',
       },
       blindSpots: [
         '未考虑单次重注失败后对后续其他对象造成的外部声誉连带损失。',
@@ -42,7 +42,9 @@ export function createBase2PenetrationScenario(): ScenarioConfig {
     horizonT: 6,
     environment: {
       baseKernel: {
-        tau: 0.3,
+        enabled: true,
+        beta: 1.5,
+        gamma: 1.0,
       },
     },
     agents: [

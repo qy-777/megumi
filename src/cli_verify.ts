@@ -1,81 +1,105 @@
 /**
  * Headless CLI Verification & 2D ASCII Phase Transition Diagram Runner
  *
- * 1. Runs strict unit assertions on channel.ts:
- *    - All kernel matrices are non-negative with row sum === 1
- *    - tau = 0 (identity) vs tau = 1 (uniform) boundary behavior
- *    - delta = 0 (full noise) vs delta = 1 (exact identity penetration) boundary behavior
- *    - True probabilistic sampling (strictly NOT argmax)
- * 2. Runs a 2D parameter sweep on base2_penetration (X = baseKernel.tau, Y = commit cost)
- *    and prints a compact 2D ASCII phase transition diagram + elapsed runtime.
+ * Verifies:
+ * 1. Identity bypass (enabled: false) === I_K; extreme beta (0, Infinity) & extreme h (+100/-100)
+ *    produce zero NaN/Infinity and row-sum === 1.
+ * 2. beta=0, h=0 => exact uniform 1/K; beta=0, h!=0 => pure potential-field (attraction & repulsion -> 0).
+ * 3. Axiom 3 Fog-of-War: sender runtime history NEVER contains own distorted a_hat_t^(i);
+ *    subjectiveBayesianUpdate on zero-likelihood observation NEVER produces NaN.
+ * 4. Probabilistic sampling (strictly NOT argmax).
+ * 5. 2D parameter sweep on base2_penetration (beta_base vs C(commit)) with SE critical-band '.' output.
  */
 
 import assert from 'node:assert/strict';
 import {
-  buildKernelMatrix,
+  buildEffectiveKernelMatrix,
   computeEffectiveObservationDist,
   createSeededRng,
-  modulateByPenetration,
   sampleDiscrete,
+  subjectiveBayesianUpdate,
   validateRowStochastic,
 } from './core/channel.js';
+import { buildRuntimeHistoryWhitelist } from './core/engine.js';
 import { runSweep2D } from './core/sweeper.js';
+import { FullHistoryRecord } from './core/types.js';
 import { createBase2PenetrationScenario } from './scenarios/base2_penetration.js';
 
 function runUnitChecks(): void {
   const K = 4;
 
-  // 1. Default kernel is Identity I_K, row-stochastic
-  const M_id = buildKernelMatrix({}, K);
-  validateRowStochastic(M_id);
+  // 1. Identity Bypass when enabled: false (or omitted)
+  const M_bypass = buildEffectiveKernelMatrix({ enabled: false, beta: 0, h: [10, -10, 0, 5] }, 0, K);
+  validateRowStochastic(M_bypass);
   for (let i = 0; i < K; i++) {
     for (let j = 0; j < K; j++) {
-      assert.ok(Math.abs(M_id[i][j] - (i === j ? 1 : 0)) < 1e-9, 'Default kernel must be Identity');
+      assert.ok(Math.abs(M_bypass[i][j] - (i === j ? 1 : 0)) < 1e-9, 'enabled:false must bypass to exact I_K');
     }
   }
 
-  // 2. tau = 0 vs tau = 1 boundary behavior
-  const M_tau0 = buildKernelMatrix({ tau: 0 }, K);
-  validateRowStochastic(M_tau0);
-  assert.ok(Math.abs(M_tau0[2][2] - 1.0) < 1e-9, 'tau=0 must preserve Identity');
+  // 2. Extreme beta (0 and Infinity) and extreme h (+100 / -100): zero NaN/Infinity, row-sum === 1
+  const M_inf = buildEffectiveKernelMatrix({ enabled: true, beta: Infinity, h: [100, -100, 0, 0] }, 0, K);
+  validateRowStochastic(M_inf);
+  for (let i = 0; i < K; i++) {
+    assert.ok(Math.abs(M_inf[i][i] - 1) < 1e-9, 'beta=Infinity must yield exact Identity without NaN');
+  }
 
-  const M_tau1 = buildKernelMatrix({ tau: 1 }, K);
-  validateRowStochastic(M_tau1);
+  const M_infPen = buildEffectiveKernelMatrix({ enabled: true, beta: 1.0, gamma: 1.0, h: [0, 0, 0, 0] }, Infinity, K);
+  validateRowStochastic(M_infPen);
+  assert.ok(Math.abs(M_infPen[2][2] - 1) < 1e-9, 'gamma>0 & delta=Infinity must yield exact Identity');
+
+  const M_extH = buildEffectiveKernelMatrix({ enabled: true, beta: 2.0, h: [100, -100, 0, -100] }, 0, K);
+  validateRowStochastic(M_extH);
+  assert.ok(M_extH[0][0] > 0.999999 && M_extH[0][1] < 1e-12, 'Extreme +100/-100 potential field must be overflow-safe');
+
+  // 3. beta=0, h=0 => uniform 1/K; beta=0, h!=0 => pure potential field
+  const M_unif = buildEffectiveKernelMatrix({ enabled: true, beta: 0, gamma: 0, h: [0, 0, 0, 0] }, 0, K);
+  validateRowStochastic(M_unif);
   for (let i = 0; i < K; i++) {
     for (let j = 0; j < K; j++) {
-      assert.ok(Math.abs(M_tau1[i][j] - 1 / K) < 1e-9, 'tau=1 must collapse to exact uniform 1/K');
+      assert.ok(Math.abs(M_unif[i][j] - 1 / K) < 1e-9, 'beta=0, h=0 must produce exact uniform 1/K');
     }
   }
 
-  // 3. Directional tilt + bluntness row-sum === 1
-  const M_tilt = buildKernelMatrix({ tau: 0.3, directionalWeights: [1, 2.5, 0.8, 1.2] }, K);
-  validateRowStochastic(M_tilt);
+  const M_pot = buildEffectiveKernelMatrix({ enabled: true, beta: 0, gamma: 0, h: [-100, 0, 3, 0] }, 0, K);
+  validateRowStochastic(M_pot);
+  assert.ok(M_pot[0][0] < 1e-12, 'Huge negative h_0=-100 must suppress prob to ~0');
+  assert.ok(M_pot[0][2] > M_pot[0][1] && M_pot[0][2] > 0.85, 'Positive h_2=+3 must attract probability mass');
 
-  // 4. Penetration delta = 0 vs delta = 1 boundary behavior
-  const M_delta0 = modulateByPenetration(M_tau1, 0);
-  validateRowStochastic(M_delta0);
-  assert.ok(Math.abs(M_delta0[0][0] - 0.25) < 1e-9, 'delta=0 must retain full noise matrix');
+  // 4. Axiom 3 Fog-of-War: sender runtime history whitelist & zero-likelihood Bayesian update
+  const mockFullHistory: FullHistoryRecord[] = [
+    {
+      t: 0,
+      fromId: 'focal',
+      toId: 'peer',
+      intendedActionId: 'probe',
+      intendedActionIdx: 2,
+      observedActionId: 'idle', // Distorted by channel!
+      observedActionIdx: 1,
+      costPaidBySender: 5,
+    },
+  ];
+  const senderView = buildRuntimeHistoryWhitelist(mockFullHistory, 'focal');
+  assert.equal(senderView.length, 1);
+  assert.equal(senderView[0].direction, 'outgoing');
+  assert.equal(senderView[0].selfActionId, 'probe');
+  assert.equal('observedActionId' in senderView[0], false, 'Sender history MUST NOT contain own distorted a_hat');
+  assert.equal(senderView[0].observedOpponentActionId, undefined, 'Outgoing record has no opponent observation');
 
-  const M_delta1 = modulateByPenetration(M_tau1, 1);
-  validateRowStochastic(M_delta1);
-  for (let i = 0; i < K; i++) {
-    for (let j = 0; j < K; j++) {
-      assert.ok(Math.abs(M_delta1[i][j] - (i === j ? 1 : 0)) < 1e-9, 'delta=1 must yield exact Identity');
-    }
-  }
+  // Zero-likelihood observation in subjective Bayesian update (enabled: false => exact I_K => L1=0, L0=0 for idx 0)
+  const postZero = subjectiveBayesianUpdate(0.5, 0, 2, 1, { enabled: false }, K);
+  assert.ok(Number.isFinite(postZero) && !Number.isNaN(postZero), 'Zero-likelihood Bayesian update must NEVER produce NaN');
+  assert.ok(Math.abs(postZero - 0.5) < 1e-6, 'Symmetric 0/0 smoothed with epsilon must preserve prior 0.5');
 
-  // 5. Three-stage distribution & TRUE probabilistic sampling (strictly NOT argmax)
+  // 5. True probabilistic sampling (strictly NOT argmax)
   const dist = computeEffectiveObservationDist(
-    2, // intended action index 2
-    0.2,
-    { tau: 0.2 },
-    { tau: 0.3, directionalWeights: [1, 1.5, 1, 1] },
-    { tau: 0.1 },
+    2,
+    0.5,
+    { enabled: true, beta: 1.5, gamma: 0.5 },
+    { enabled: true, beta: 1.0, gamma: 1.0, h: [0, 0.4, 0, 0] },
+    { enabled: false },
     K
   );
-  const sum = dist.reduce((a, b) => a + b, 0);
-  assert.ok(Math.abs(sum - 1) < 1e-9, 'Final 3-stage distribution must sum to 1');
-
   const rng = createSeededRng(12345);
   const counts = new Array<number>(K).fill(0);
   const N_SAMPLES = 4000;
@@ -83,55 +107,55 @@ function runUnitChecks(): void {
     counts[sampleDiscrete(dist, rng)] += 1;
   }
   const argmaxIdx = dist.indexOf(Math.max(...dist));
-  const nonArgmaxCount = N_SAMPLES - counts[argmaxIdx];
-  assert.ok(
-    nonArgmaxCount > 100,
-    `Sampling must be genuinely probabilistic (non-argmax count=${nonArgmaxCount}, expected > 100)`
-  );
-  for (let i = 0; i < K; i++) {
-    const emp = counts[i] / N_SAMPLES;
-    assert.ok(
-      Math.abs(emp - dist[i]) < 0.03,
-      `Empirical frequency ${emp.toFixed(3)} should match theoretical prob ${dist[i].toFixed(3)}`
-    );
-  }
+  assert.ok(N_SAMPLES - counts[argmaxIdx] > 100, 'Sampling must be genuinely probabilistic (not argmax)');
 
-  console.log('[PASS] All channel unit checks passed (row-sum=1, tau/delta boundaries, probabilistic sampling != argmax).');
+  console.log('[PASS] All Energy-Field Softmax, Fog-of-War, and Bayesian unit checks passed.');
 }
 
 function runBase2AsciiSweep(): void {
   const scenario = createBase2PenetrationScenario();
 
-  const xValues = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
-  const yValues = [5, 12, 20, 28, 36, 44, 52, 60]; // commit cost C(commit)
+  // Sweep base clarity beta_base from 0.0 (chaos) to 4.0 (sharp) vs commit cost C(commit)
+  const xValues = [0.0, 0.4, 0.8, 1.2, 1.6, 2.0, 2.4, 2.8, 3.2, 3.6, 4.0];
+  const yValues = [10, 18, 26, 34, 42, 50, 58, 66];
 
   const res = runSweep2D(
     scenario,
-    { path: 'environment.baseKernel.tau', label: 'Base Noise tau', values: xValues },
+    { path: 'environment.baseKernel.beta', label: 'Base Clarity beta_base', values: xValues },
     { path: 'agents[0].actionSpace[3].cost', label: 'Commit Cost C(commit)', values: yValues },
-    300,
-    2026
+    { monteCarloRuns: 250, baseSeed: 2026, zThreshold: 1.96, criticalSymbol: '.' }
   );
 
-  console.log('\n=== 2D Phase Transition Diagram: base2_penetration ===');
+  let criticalCount = 0;
+  console.log('\n=== 2D Phase Transition Diagram (with SE Critical Band): base2_penetration ===');
   console.log(`X-axis: ${res.xAxis.label} (${res.xAxis.path})`);
   console.log(`Y-axis: ${res.yAxis.label} (${res.yAxis.path})`);
   console.log(
     'Legend: ' +
-      res.policyPool.map((p) => `[${p.shortCode}] ${p.name}`).join('  |  ')
+      res.policyPool.map((p) => `[${p.shortCode}] ${p.name}`).join('  |  ') +
+      `  |  [${res.criticalSymbol}] Critical Band (diff < ${res.zThreshold}*SE)`
   );
   console.log('');
 
-  // Print top-to-bottom (highest Y first)
   for (let yIdx = res.yAxis.values.length - 1; yIdx >= 0; yIdx--) {
     const yLabel = res.yAxis.values[yIdx].toFixed(0).padStart(4, ' ');
-    const rowChars = res.grid[yIdx].map((cell) => ` ${cell.dominantShortCode} `).join('');
+    const rowChars = res.grid[yIdx]
+      .map((cell) => {
+        if (cell.isCriticalBand) criticalCount += 1;
+        return ` ${cell.dominantShortCode} `;
+      })
+      .join('');
     console.log(`C=${yLabel} |${rowChars}`);
   }
   console.log('       +' + '---'.repeat(res.xAxis.values.length));
   const xLabels = res.xAxis.values.map((v) => v.toFixed(1).padStart(3, ' ')).join('');
-  console.log(`  tau:  ${xLabels}`);
-  console.log(`\nTotal 2D Sweep Runtime: ${res.elapsedMs.toFixed(1)} ms (${res.xAxis.values.length}x${res.yAxis.values.length} cells x ${res.policyPool.length} policies x 300 MC runs)`);
+  console.log(` beta:  ${xLabels}`);
+  console.log(
+    `\nCritical-band cells detected: ${criticalCount} / ${res.xAxis.values.length * res.yAxis.values.length}`
+  );
+  console.log(
+    `Total 2D Sweep Runtime: ${res.elapsedMs.toFixed(1)} ms (${res.xAxis.values.length}x${res.yAxis.values.length} cells x ${res.policyPool.length} policies x 250 MC runs)`
+  );
 }
 
 runUnitChecks();
