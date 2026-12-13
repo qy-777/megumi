@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { runSweep2D, setByDotPath, Sweep2DResult } from './core/sweeper';
+import { evaluateCell, runSweep2D, setByDotPath, Sweep2DResult } from './core/sweeper';
 import { ScenarioTemplate } from './core/template';
 import {
   createBlankTemplateJSON,
@@ -22,7 +22,8 @@ const POLICY_COLORS: Record<string, string> = {
   S: '#0891b2', // Cyan (Strict / Spread)
   L: '#d97706', // Amber (Lenient / Sincere)
   G: '#db2777', // Pink (Grand Confess)
-  T: '#9333ea', // Purple (Self-Improve then Sincere)
+  T: '#9333ea', // Purple (Self-Improve)
+  E: '#f97316', // Orange (Early Rush)
   B: '#7c3aed', // Violet (Base push)
   I: '#059669', // Emerald (In proof)
   O: '#ea580c', // Orange (Out structured)
@@ -227,6 +228,30 @@ export default function App() {
     }
     return scenario;
   }, [template, knobValues, xPath, yPath]);
+
+  const currentPointBenchmark = useMemo(() => {
+    const scenario = template.buildScenario();
+    for (const k of template.knobs) {
+      const key = knobKey(k.path);
+      if (knobValues[key] !== undefined) applyKnob(scenario, k, knobValues[key]);
+    }
+    if (utilWinWeight !== 1.0 || utilCostLambda !== 1.0 || utilExtraRuin !== 0) {
+      const fIdx = scenario.focalAgentIndex ?? 0;
+      const origObj = scenario.agents[fIdx].objective;
+      const origUtil = origObj.utilityFn;
+      const origRuin = origObj.ruinCondition;
+      scenario.agents[fIdx].objective = {
+        ...origObj,
+        utilityFn: (h, f) => {
+          const base = origUtil(h, f);
+          const gross = base + f.budgetSpent;
+          const ruined = origRuin ? origRuin(h, f) : false;
+          return utilWinWeight * gross - utilCostLambda * f.budgetSpent - (ruined ? utilExtraRuin : 0);
+        },
+      };
+    }
+    return evaluateCell(scenario, { monteCarloRuns: mcRuns, baseSeed: 2026, zThreshold });
+  }, [template, knobValues, mcRuns, zThreshold, utilWinWeight, utilCostLambda, utilExtraRuin]);
 
   const sweepResult: Sweep2DResult = useMemo(() => {
     const scenario = template.buildScenario();
@@ -581,6 +606,50 @@ export default function App() {
                   onChange={(e) => setUtilExtraRuin(Number(e.target.value))}
                   className="w-full accent-indigo-600"
                 />
+              </div>
+            </div>
+
+            {/* Live Strategy Win-Rate & EV Leaderboard at Current Knob Settings */}
+            <div className="mb-4 p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="flex items-center justify-between mb-2.5">
+                <span className="text-xs font-bold text-slate-900">
+                  当前参数下：策略胜率与期望净值对比（含求解器对照）
+                </span>
+                <span className="text-[11px] text-slate-500">按当前全部旋钮默认值实时结算 ({mcRuns} 次 MC)</span>
+              </div>
+              <div className="space-y-2">
+                {Object.values(currentPointBenchmark.metrics)
+                  .sort((a, b) => b.winRate - a.winRate)
+                  .map((m) => (
+                    <div key={m.policyId} className="grid grid-cols-12 gap-2 items-center text-xs">
+                      <div className="col-span-3 font-semibold text-slate-800 truncate">
+                        <span
+                          className="inline-block w-2.5 h-2.5 rounded-sm mr-1.5"
+                          style={{ background: POLICY_COLORS[m.shortCode] ?? '#334155' }}
+                        />
+                        [{m.shortCode}] {m.policyId}
+                      </div>
+                      <div className="col-span-4 flex items-center gap-2">
+                        <div className="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${Math.min(100, Math.max(0, m.winRate * 100))}%`,
+                              background: POLICY_COLORS[m.shortCode] ?? '#334155',
+                            }}
+                          />
+                        </div>
+                        <span className="font-mono font-bold text-slate-800 w-11 text-right">
+                          {(m.winRate * 100).toFixed(1)}%
+                        </span>
+                      </div>
+                      <div className="col-span-5 font-mono text-[11px] text-slate-600 text-right">
+                        净值 <strong className="text-slate-900">{m.meanScore.toFixed(1)}</strong> ± {m.seScore.toFixed(1)}
+                        {' ｜ '}翻车 {(m.ruinRate * 100).toFixed(0)}%
+                        {' ｜ '}均耗 {m.meanBudgetSpent.toFixed(1)}
+                      </div>
+                    </div>
+                  ))}
               </div>
             </div>
 
