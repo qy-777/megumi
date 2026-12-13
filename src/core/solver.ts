@@ -93,8 +93,13 @@ export function runDualConstrainedSolver(
   const isBetter = (a: SolverCandidateResult, b: SolverCandidateResult) =>
     rankBy === 'winRate' ? a.winRate > b.winRate : a.meanScore > b.meanScore;
 
-  // 1. Human-Executable Space: (kImprove in {0, 1, 2}) x (mode in {focus, multi}) x (posThresh in {1, 2, 3}) U {withdraw}
+  // 1. Human-Executable Space: scenario's own executable policyPool U (kImprove x mode x posThresh) U {withdraw}
   const humanResults: SolverCandidateResult[] = [];
+  for (const entry of scenario.policyPool) {
+    if (entry.category !== 'oracle') {
+      humanResults.push(evalPolicy(scenario, entry.policyFn, entry.name, monteCarloRuns, baseSeed));
+    }
+  }
   humanResults.push(
     evalPolicy(scenario, () => ({ targetId: targetIds[0], actionId: withdrawId }), '佛系撤退', monteCarloRuns, baseSeed)
   );
