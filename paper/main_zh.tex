@@ -6,8 +6,23 @@
 \usepackage{amsmath,amssymb,amsthm}
 \usepackage{booktabs}
 \usepackage{array}
+\usepackage{colortbl}
 \usepackage{hyperref}
 \usepackage{xcolor}
+
+% Subtle academic heatmap cell shading for 2D phase diagrams
+\newcommand{\cW}{\cellcolor{gray!18}\texttt{W}}
+\newcommand{\cC}{\cellcolor{gray!6}\texttt{.}}
+\newcommand{\cD}{\cellcolor{red!12}\texttt{D}}
+\newcommand{\cF}{\cellcolor{blue!10}\texttt{F}}
+\newcommand{\cS}{\cellcolor{teal!12}\texttt{S}}
+\newcommand{\cP}{\cellcolor{cyan!12}\texttt{P}}
+\newcommand{\cL}{\cellcolor{yellow!18}\texttt{L}}
+\newcommand{\cB}{\cellcolor{violet!12}\texttt{B}}
+\newcommand{\cI}{\cellcolor{green!12}\texttt{I}}
+\newcommand{\cA}{\cellcolor{orange!14}\texttt{A}}
+\newcommand{\cN}{\cellcolor{magenta!12}\texttt{N}}
+\newcommand{\cO}{\cellcolor{orange!12}\texttt{O}}
 
 \hypersetup{colorlinks=true, linkcolor=blue!60!black, citecolor=blue!60!black, urlcolor=blue!60!black}
 \linespread{1.22}
@@ -25,10 +40,12 @@
 \maketitle
 
 \begin{abstract}
-在人才筛选、风险投资尽调、组织协作与亲密关系匹配等广泛的多主体序贯交互场景中，决策者普遍面临\textbf{有限多元资源预算约束下的强噪声筛选困境}：行动者的私有决策所产生的客观产出与行为信号，在发送端可能因表达或状态而失真，在传播环境中可能被背景底噪淹没，在接收端亦可能因偏见或误判而变形。本文提出一套高度抽象、完全对称的无头（Headless）多主体含噪序贯筛选形式化理论与计算仿真框架。模型严格区分发送方的私有决策动作 $a\in\mathcal{A}_i$ 与其映射出的客观信号/产出档位 $x\in\mathcal{X}$；定向感知过程由三级级联能量场（Gibbs/Softmax）随机矩阵 $P(\hat{x}\mid x,a) = e_x M_{\text{out}}^{\text{eff}}(a) M_{\text{base}}^{\text{eff}}(a) M_{\text{in}}^{\text{eff}}(a)$ 统一表达，并引入\textbf{内部状态依赖核} $\bigl(\beta_k(\sigma_i(t)), h_k(\sigma_i(t))\bigr)$ 以刻画个体在不同内部状态（如冷静态、愤怒态、疲惫态）下的敏锐度与偏置切换。严格遵循信息论数据处理不等式与经验品经济学原则，执行期接收方仅观测含噪落地信号 $\hat{x}$ 并执行逐轮贝叶斯反演，事后长期契合度则按相似度衰减产出 $V_{\text{delivered}} = S[x][\hat{x}]V_i(a)$ 独立结算。理论上，我们证明了单步穿透临界成本闭式解（命题 1）与前级表达完全坍缩的边界不可逆性（命题 2），并将情感智能（EQ）形式化拆解为四个正交物理维度。实证上，本文首先系统阐述了 8 组正交验证案例如何由通用理论逐层“塌缩”为具体指标并验证引擎自洽性，随后在统一标准人类参考基准（\texttt{STANDARD\_HUMAN}）下深入剖析了低信噪比/低调偏置综合标杆场景（Low-SNR / Flat-Affect Benchmark）的二维相变、全系统八维正交消融与基准敏感性规律。
+在人才招聘、早期风险投资与亲密关系匹配等现实序贯筛选问题中，决策者往往并非输给对手的精密算计，而是受困于有限资源预算与强噪声沟通的双重挤压：行动者的真实善意与能力在表达端会失真，在传播环境中会被底噪淹没，在接收端亦会被偏见与钝感误读。然而，现有研究存在显著割裂——经典信号博弈与廉价谈话文献侧重无噪或单层噪声下的均衡存在性，信息论关注信道容量却缺乏多主体效用与预算耦合，心理学关于情感智能的讨论则多停留在定性量表，难以进入可计算的博弈动力学方程。
+
+针对上述缺口，本文构建了一套完全对称的多主体含噪序贯筛选形式化模型与开源无头仿真仪器。模型将发送方的私有决策与对外映射的客观信号/产出严格区分，以三级级联能量场（Gibbs/Softmax）随机矩阵统一刻画发送端失真、环境底噪与接收端偏见，并引入分渠道载波穿透力与无预设形式的广义能力调制函数。严格遵循信息论数据处理不等式与经验品经济学原则，执行期接收方仅观测含噪信号并执行逐轮贝叶斯反演，事后长期契合度则按相似度衰减产出独立结算，彻底消除上帝视角泄漏。理论上，我们证明了单步穿透临界成本的闭式解与前级表达完全坍缩的边界不可逆性，并将情感智能形式化拆解为四个可独立检验的正交物理参数。实证上，我们先通过 8 组正交验证案例逐一检验各独立维度的相变边界与无噪退化一致性，继而在统一标准人类参考基准下构建了低信噪比/低调偏置综合标杆场景，通过全系统八维正交消融与高样本敏感性检验，定量揭示了分渠道穿透（-61.4\%）、前级表达清晰度（+28.1\%）、竞争时间窗（+22.9\%）以及精力预算相变（$\kappa=1.0\to 2.0$ 胜率由 $0.0\%$ 跃升至 $32.3\%$）等核心决策规律。
 
 \medskip
-\noindent\textbf{关键词：} 含噪序贯筛选；能量场 Softmax 信道；分渠道穿透；内部状态依赖核；经验品匹配；正交消融实验
+\noindent\textbf{关键词：} 含噪序贯筛选；能量场 Softmax 信道；分渠道穿透；经验品匹配；正交消融实验
 \end{abstract}
 
 \tableofcontents
@@ -37,15 +54,17 @@
 % ============================================================================
 \section{引言与核心公理体系}
 % ============================================================================
-\subsection{研究背景与问题提出}
-现实世界中绝大多数高风险序贯筛选问题（如长期合作对象搜寻、核心岗位招聘、早期风险投资筛选），其核心瓶颈往往不在于信息完全对称条件下的高阶策略博弈，而在于\textbf{有限多元预算下的强噪声信号识别}。在多主体交互中，发送方通过私有决策产生对外信号与客观产出，即便双方均无恶意欺骗，该信号仍会依次经历三重物理失真：
-\begin{enumerate}
-  \item \textbf{发送端输出失真（$M_{\text{out}}$）}：发送方因表达能力不足、内部情绪状态波动（如愤怒、紧张）或刻意低调隐藏，导致实际呈现的信号偏离原定产出档位；
-  \item \textbf{环境底噪干扰（$M_{\text{base}}$）}：低带宽或高嘈杂度传播环境（如线上碎片化沟通、喧闹社交场）将高价值信号与低成本敷衍混为一谈；
-  \item \textbf{接收端解码误判（$M_{\text{in}}$）}：接收方因既有偏见、钝感或当前内部状态，对到达的信号产生系统性误读。
-\end{enumerate}
+\subsection{研究背景、前人工作缺口与本文贡献}
+现实世界中绝大多数高风险序贯筛选问题（如长期合作对象搜寻、核心岗位招聘、早期风险投资筛选），其核心瓶颈往往不在于信息完全对称条件下的高阶策略博弈，而在于\textbf{有限多元预算下的强噪声信号识别}。在多主体交互中，发送方通过私有决策产生对外信号与客观产出，即便双方均无恶意欺骗，该信号仍会依次经历三重物理失真：发送端表达失真（$M_{\text{out}}$）、传播环境底噪干扰（$M_{\text{base}}$）以及接收端解码误判（$M_{\text{in}}$）。
 
-本文拒绝在公理层提前绑定任何特定场景的心理学或社会学假设（如“时间”或“情绪”），而是在公理层保持最大涵盖度，仅在具体案例中通过\textbf{显式参数塌缩（Explicit Collapse）}实例化为特定现实问题。
+既有研究分别从不同侧面触及了这一问题，但尚未形成统一的可计算框架：高成本信号传递 \cite{spence1973} 与廉价谈话 \cite{crawford1982} 奠定了信息不对称下的均衡分析范式，却较少处理多层级联噪声与多元预算约束下的非均衡相变；经验品与搜寻匹配理论 \cite{nelson1970,jovanovic1979} 区分了事前筛选与事后验真，但多采用单维连续抽样，难以刻画客套假阳性与低调假阴性等非对称失真；信息论 \cite{shannon1948,cover2006} 与人类判断噪声研究 \cite{kahneman2021} 揭示了噪声与偏见的普遍性，而量化响应均衡 \cite{mckelvey1995} 提供了优雅的 Softmax 能量场形式，但二者尚未与多主体序贯决策及情感智能研究 \cite{salovey1990} 打通。
+
+针对上述研究缺口，本文的主要贡献可概括为三点：
+\begin{enumerate}
+  \item \textbf{极简对称的理论底座}：提出三条强涵盖公理与三级级联能量场 Softmax 信道，引入分渠道载波穿透力 $\delta_k(a)$ 与无预设形式的广义能力调制函数 $m_i(t)$，并在公理层彻底杜绝提前塌缩与上帝视角泄漏；
+  \item \textbf{解析边界与情商形式化}：证明单步穿透临界成本闭式解（命题 1）与前级表达完全坍缩的边界不可逆性（命题 2），并将模糊的“情商”概念拆解为四个可独立做控制变量实验的正交物理参数；
+  \item \textbf{可一键复现的正交与消融实证体系}：提供零 UI 依赖的无头仿真引擎（\texttt{npm run reproduce}），先通过 8 组正交验证案例逐一验证单轴相变，再在统一标准人类参考基准下完成综合标杆场景的八维全量正交消融与敏感性检验。
+\end{enumerate}
 
 \subsection{三条核心公理与分析切面}
 \begin{axiom}[效用驱动与多元有限预算]
@@ -175,10 +194,10 @@ $0.4$ & \texttt{D} & \texttt{D} & \texttt{D} & \texttt{D} & \texttt{W} & \texttt
 \toprule
 $C \setminus w_{\text{defensive}}$ & $0.0$ & $0.2$ & $0.4$ & $0.6$ & $0.8$ \\
 \midrule
-$40$ & \texttt{B} & \texttt{B} & \texttt{I} & \texttt{I} & \texttt{.} \\
-$30$ & \texttt{B} & \texttt{B} & \texttt{.} & \texttt{I} & \texttt{I} \\
-$20$ & \texttt{B} & \texttt{B} & \texttt{.} & \texttt{I} & \texttt{I} \\
-$10$ & \texttt{B} & \texttt{B} & \texttt{.} & \texttt{I} & \texttt{I} \\
+$40$ & \cB & \cB & \cI & \cI & \cC \\
+$30$ & \cB & \cB & \cC & \cI & \cI \\
+$20$ & \cB & \cB & \cC & \cI & \cI \\
+$10$ & \cB & \cB & \cC & \cI & \cI \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -265,10 +284,10 @@ $0.50$ & \texttt{W} & \texttt{.} & \texttt{S} & \texttt{S} & \texttt{S} \\
 \toprule
 $C \setminus \beta_{\text{out}}$ & $0.0$ & $0.8$ & $1.6$ & $2.4$ & $3.2$ & $4.0$ \\
 \midrule
-$40$ & \texttt{O} & \texttt{O} & \texttt{O} & \texttt{O} & \texttt{.} & \texttt{I} \\
-$30$ & \texttt{O} & \texttt{O} & \texttt{O} & \texttt{O} & \texttt{O} & \texttt{I} \\
-$20$ & \texttt{O} & \texttt{O} & \texttt{O} & \texttt{O} & \texttt{.} & \texttt{I} \\
-$10$ & \texttt{O} & \texttt{O} & \texttt{O} & \texttt{O} & \texttt{.} & \texttt{I} \\
+$40$ & \cO & \cO & \cO & \cO & \cC & \cI \\
+$30$ & \cO & \cO & \cO & \cO & \cO & \cI \\
+$20$ & \cO & \cO & \cO & \cO & \cC & \cI \\
+$10$ & \cO & \cO & \cO & \cO & \cC & \cI \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -310,11 +329,11 @@ $0.05$ & \texttt{.} & \texttt{.} & \texttt{S} & \texttt{S} & \texttt{S} & \textt
 \toprule
 $\beta_{\text{base}} \setminus w_{\text{avoid}}$ & $0.1$ & $0.3$ & $0.5$ & $0.7$ & $0.9$ \\
 \midrule
-$3.6$ & \texttt{D} & \texttt{D} & \texttt{S} & \texttt{S} & \texttt{W} \\
-$2.8$ & \texttt{D} & \texttt{D} & \texttt{.} & \texttt{S} & \texttt{W} \\
-$2.0$ & \texttt{D} & \texttt{D} & \texttt{.} & \texttt{S} & \texttt{W} \\
-$1.2$ & \texttt{D} & \texttt{D} & \texttt{D} & \texttt{.} & \texttt{W} \\
-$0.4$ & \texttt{D} & \texttt{D} & \texttt{D} & \texttt{.} & \texttt{W} \\
+$3.6$ & \cD & \cD & \cS & \cS & \cW \\
+$2.8$ & \cD & \cD & \cC & \cS & \cW \\
+$2.0$ & \cD & \cD & \cC & \cS & \cW \\
+$1.2$ & \cD & \cD & \cD & \cC & \cW \\
+$0.4$ & \cD & \cD & \cD & \cC & \cW \\
 \bottomrule
 \end{tabular}
 \end{table}
