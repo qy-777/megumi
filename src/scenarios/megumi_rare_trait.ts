@@ -10,39 +10,16 @@
  */
 
 import { bayesianInvertAction } from '../core/channel.js';
+import {
+  createFatigueKernelFn,
+  createStandardActionSpace,
+  STANDARD_HUMAN as BASELINE_HUMAN,
+  STANDARD_S_BANDED as S_BANDED,
+} from '../core/standardHuman.js';
 import { ScenarioTemplate } from '../core/template.js';
-import { ActionSpec, FullHistoryRecord, Matrix, PolicyFn, ScenarioConfig } from '../core/types.js';
+import { FullHistoryRecord, PolicyFn, ScenarioConfig } from '../core/types.js';
 
-export const BASELINE_HUMAN = {
-  betaC: 2.35,
-  rho0: 0.40,
-  cPathTime: 8,
-  cPathEmo: 11,
-  kappa: 1.0,
-  deepOutput: { stability: 5, resource: 5 },
-  etaLearn: 0.20,
-  /** Baseline emotional fatigue sensitivity: up to 35% clarity drop as emotion budget depletes */
-  fatigueDecay: 0.35,
-} as const;
-
-/** State-dependent emotional fatigue kernel factory: beta(B_emo) = beta_0 * (1 - decay * (1 - emoRatio)) */
-function makeFatigueKernelFn(maxEmo: number, decay: number) {
-  return (ctx: { budgetVecRem?: Record<string, number>; baseKernel: ScenarioConfig['agents'][number]['outKernel'] }) => {
-    if (!ctx.baseKernel.enabled || decay <= 0 || maxEmo <= 0) return ctx.baseKernel;
-    const emoRem = ctx.budgetVecRem?.emotion ?? maxEmo;
-    const spentRatio = Math.min(1, Math.max(0, 1 - emoRem / maxEmo));
-    const factor = Math.max(0.25, 1 - decay * spentRatio);
-    return { ...ctx.baseKernel, beta: Number(((ctx.baseKernel.beta ?? BASELINE_HUMAN.betaC) * factor).toFixed(4)) };
-  };
-}
-
-function buildBandedSimilarity(K: number, rho: number): Matrix {
-  return Array.from({ length: K }, (_, i) =>
-    Array.from({ length: K }, (_, j) => (i === j ? 1 : Math.abs(i - j) === 1 ? rho : 0))
-  );
-}
-
-const S_BANDED = buildBandedSimilarity(6, BASELINE_HUMAN.rho0);
+export { BASELINE_HUMAN };
 const MEGUMI_PREF_WEIGHTS = { stability: 1.0, resource: 0.1 };
 
 function dotValue(val: number | Record<string, number> | undefined, weights: Record<string, number>): number {
@@ -69,15 +46,8 @@ function getTargetIds(sc: ScenarioConfig): string[] {
   return sc.agents.filter((a) => a.id.startsWith('target_')).map((a) => a.id);
 }
 
-function makeSuitorActions(stabilityScale: number, resourceVal: number): ActionSpec[] {
-  return [
-    { id: 'withdraw', index: 0, name: '体面退场', cost: { time: 0, emotion: 0 }, penetration: 0, outputValue: { stability: 0, resource: 0 }, isTerminal: true, bypassChannel: true, rationale: '零成本终态旁路。' },
-    { id: 'idle', index: 1, name: '观望等待', cost: { time: 0.5, emotion: 0 }, penetration: 0, outputValue: { stability: 0, resource: 0 }, isTerminal: false, rationale: '仅流逝半单位时间。' },
-    { id: 'casual_social', index: 2, name: '浅层一般社交 (基准1:1)', cost: { time: 1, emotion: 1 }, penetration: { out: 0.3, base: 0.5, in: 0.3 }, outputValue: { stability: Number((2 * stabilityScale).toFixed(2)), resource: 1 }, isTerminal: false, rationale: '低穿透浅层试探。' },
-    { id: 'focused_date', index: 3, name: '当面一对一深度约会 (高穿透防伪)', cost: { time: 2.5, emotion: 2 }, penetration: { out: 1.2, base: 3.0, in: 2.5 }, outputValue: { stability: Number((10 * stabilityScale).toFixed(2)), resource: resourceVal }, isTerminal: false, rationale: '当面高带宽穿透：按 S[a][a_hat] 平滑兑现客观产出。' },
-    { id: 'commit_push', index: 4, name: '明确表白/确立关系', cost: { time: 1, emotion: 5 }, penetration: { out: 1.5, base: 3.0, in: 3.0 }, outputValue: { stability: Number((12 * stabilityScale).toFixed(2)), resource: resourceVal }, isTerminal: true, rationale: '强穿透确立关系（终态动作）。' },
-    { id: 'self_improve', index: 5, name: '修炼自身表达(不改ξ_A)', cost: { time: 1.5, emotion: 3.5 }, penetration: 0, outputValue: { stability: 0, resource: 0 }, isTerminal: false, bypassChannel: true, selfEffects: { deltaOutBeta: 1.5, diminishingAnchor: BASELINE_HUMAN.betaC }, rationale: '仅提升表达 β_out（边际递减），无法伪造不可锻造的内生稀缺特质 ξ_A。' },
-  ];
+function makeSuitorActions(stabilityScale: number, resourceVal: number) {
+  return createStandardActionSpace(stabilityScale, resourceVal);
 }
 
 function bindRareTraitObjectives(sc: ScenarioConfig, xiA: number, pRare: number): void {
@@ -236,7 +206,7 @@ function buildScenarioWithPoolSize(poolSize: number): ScenarioConfig {
     actionSpace: baseActions.map((a) => ({ ...a })),
     outKernel,
     inKernel,
-    inKernelFn: makeFatigueKernelFn(30, fatigueDecay),
+    inKernelFn: createFatigueKernelFn(30, fatigueDecay, fatigueDecay * 2.0),
     policyId: fixedTrueState === 2 ? 'smart_megumi' : isPoliteTrap ? 'polite_trap' : 'cold_bystander',
     policyFn: makeSmartTargetPolicy(isPoliteTrap),
     objective: {
@@ -284,7 +254,7 @@ function buildScenarioWithPoolSize(poolSize: number): ScenarioConfig {
     actionSpace: makeSuitorActions(0.1, 10),
     outKernel: { enabled: true, beta: BASELINE_HUMAN.betaC, gamma: 1.0, S: S_BANDED },
     inKernel: { enabled: true, beta: BASELINE_HUMAN.betaC, gamma: 1.0, S: S_BANDED },
-    outKernelFn: makeFatigueKernelFn(1.5 * BASELINE_HUMAN.cPathEmo, BASELINE_HUMAN.fatigueDecay),
+    outKernelFn: createFatigueKernelFn(1.5 * BASELINE_HUMAN.cPathEmo, BASELINE_HUMAN.fatigueDecay, BASELINE_HUMAN.fatigueIdleShift),
     policyId: 'rival_adaptive',
     policyFn: ((s: { t: number }, h: readonly { direction: string; peerId: string; observedOpponentActionIdx?: number }[]) => {
       const locked = targetIds.find((tid) =>
