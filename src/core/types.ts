@@ -220,6 +220,12 @@ export interface AgentConfig {
   /** Input reception bias kernel M_in */
   inKernel: KernelConfig;
   /**
+   * Optional state-dependent dynamic kernel hooks M_out(B_t, t) / M_in(B_t, t).
+   * Models emotional fluctuation, fatigue, or heightened alertness across rounds while keeping static kernels 100% compatible.
+   */
+  outKernelFn?: (ctx: { t: number; budgetRem: number; budgetVecRem?: Record<string, number>; baseKernel: KernelConfig }) => KernelConfig;
+  inKernelFn?: (ctx: { t: number; budgetRem: number; budgetVecRem?: Record<string, number>; baseKernel: KernelConfig }) => KernelConfig;
+  /**
    * Agent's subjective assumed observation likelihood model for auxiliary Bayesian updates.
    * Strictly decoupled from the true environment/peer kernels (Axiom 3).
    */

@@ -408,12 +408,30 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
       if (actionSpec.bypassChannel || (actionSpec.isTerminal && isZeroCost(actionSpec.cost))) {
         observedIdx = actionSpec.index;
       } else {
+        const effOutKernel = senderCfg.outKernelFn
+          ? senderCfg.outKernelFn({
+              t,
+              budgetRem: Math.max(0, senderState.budgetMaxScalar - senderState.budgetSpent),
+              budgetVecRem: remainingBudgetVec(senderCfg.budgetMax, senderState.budgetVecSpent),
+              baseKernel: senderState.runtimeOutKernel,
+            })
+          : senderState.runtimeOutKernel;
+        const receiverState = states[receiverIdx];
+        const effInKernel = receiverCfg.inKernelFn
+          ? receiverCfg.inKernelFn({
+              t,
+              budgetRem: Math.max(0, receiverState.budgetMaxScalar - receiverState.budgetSpent),
+              budgetVecRem: remainingBudgetVec(receiverCfg.budgetMax, receiverState.budgetVecSpent),
+              baseKernel: receiverCfg.inKernel,
+            })
+          : receiverCfg.inKernel;
+
         const probs = computeEffectiveObservationDist(
           actionSpec.index,
           actionSpec.penetration,
-          senderState.runtimeOutKernel,
+          effOutKernel,
           scenario.environment.baseKernel,
-          receiverCfg.inKernel,
+          effInKernel,
           K
         );
         // Single discrete random sampling (strictly no argmax)
