@@ -36,9 +36,12 @@
 2. **允许偏离经典心理/认知经验律**：
    - 常规人类默认符合损失厌恶（$\lambda \approx 2.0 \sim 2.5$）与穿透代价超线性增长；建模极端角色（赌徒、圣人、麻木者、高稳定度天才）时允许打破，但须明确记录为**相对于 `STANDARD_HUMAN` 的极端偏差**。
 
-### 三、 常规基准（标准人参考系与校准流程）
-1. **统一标准人参考系 + 相对偏差**：
-   - 直接继承 `src/core/standardHuman.ts` 中的 `STANDARD_HUMAN`（$\beta_c = 2.35, \rho_0 = 0.40, C_{\text{path}} = (8, 11), V_{\text{base}} = \{5, 5\}$），所有角色均写为相对标准人的倍率或偏移量。
+### 三、 常规基准（不可删除的标准底座 + 无差异点校准）
+1. **不可删除的框架标准底座（只允许大幅度修改数值，绝不允许删除结构）**：
+   - 框架为所有模板统一提供两套必选标准底座（见 `src/core/standardHuman.ts`）：
+     - **`STANDARD_ENVIRONMENT`（标准环境底噪）**：默认 `beta = 2.35, gamma = 1.0, S = S_BANDED(0.40), h = 0`；
+     - **`STANDARD_HUMAN` + `createStandardEntityKernels()`（标准人类与双端核）**：每个实体必须显式携带 `budgetMax`、`actionSpace`、`outKernel`、`inKernel`、`policyFn` 与 `objective`。
+   - **硬性规范**：模板作者**不允许删除**这些必选结构字段（例如不能省略 `baseKernel` 或 `outKernel/inKernel`），但**完全允许大幅度修改数值**（如将 `beta` 调为 `Infinity` 或 `enabled: false` 做无噪退化，或大幅拉偏 `h` 刻画极端偏见/独门手段），确保所有模板在同一坐标系下严格可比。
 2. **用“无差异点”反推三大无量纲比例**：
    - **容错次数（$B / c_{\text{low}}$）**：对方无反馈时，正常人最多连续试探几次会放弃？
    - **破壁溢价（$c_{\text{high}} / c_{\text{low}}$）**：一次高穿透/摊牌动作，相当于几次常规试探的代价？

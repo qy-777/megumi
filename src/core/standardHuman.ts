@@ -37,6 +37,33 @@ export function buildBandedSimilarity(K: number, rho = STANDARD_HUMAN.rho0): Mat
 export const STANDARD_S_BANDED: Matrix = buildBandedSimilarity(6, STANDARD_HUMAN.rho0);
 
 /**
+ * Mandatory Standard Environment Baseline (Never Delete; Override Values Freely):
+ * Every scenario template must explicitly instantiate `environment.baseKernel` from this reference
+ * (authors may set beta -> Infinity or enabled: false for noiseless degeneration, or shift h for bias,
+ *  but may NEVER omit the environment noise structure itself).
+ */
+export const STANDARD_ENVIRONMENT = {
+  baseKernel: {
+    enabled: true,
+    beta: STANDARD_HUMAN.betaC,
+    gamma: 1.0,
+    S: STANDARD_S_BANDED,
+    h: [0, 0, 0, 0, 0, 0],
+  } as KernelConfig,
+};
+
+/**
+ * Mandatory Standard Agent Kernel Pair (Never Delete; Override Values Freely):
+ * Every entity must explicitly carry both `outKernel` and `inKernel` anchored to `STANDARD_HUMAN`.
+ */
+export function createStandardEntityKernels(): { outKernel: KernelConfig; inKernel: KernelConfig } {
+  return {
+    outKernel: { enabled: true, beta: STANDARD_HUMAN.betaC, gamma: 1.0, S: STANDARD_S_BANDED, h: [0, 0, 0, 0, 0, 0] },
+    inKernel: { enabled: true, beta: STANDARD_HUMAN.betaC, gamma: 1.0, S: STANDARD_S_BANDED, h: [0, 0, 0, 0, 0, 0] },
+  };
+}
+
+/**
  * State-dependent emotional fatigue kernel factory:
  * As emotion budget depletes (spentRatio -> 1):
  * 1. Clarity beta decays by up to `decay` (e.g. 35%);
