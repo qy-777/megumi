@@ -191,10 +191,46 @@ $10$ & \cO & \cO & \cO & \cO & \cC & \cI \\
 % ============================================================================
 \section{Composite Benchmark: Low-SNR / Flat-Affect Partner Matching}
 % ============================================================================
-\subsection{Intuitive Setup and Reference Convention}
-To test all mechanisms jointly, we construct a Low-SNR / Flat-Affect partner-matching benchmark (\texttt{megumi\_rare\_trait.ts}) anchored to a centralized reference convention (\texttt{STANDARD\_HUMAN}: base clarity $\beta_c=2.35$, similarity coupling $\rho_0=0.40$, baseline action cost $C_{\text{path}}=(8,11)$, baseline output $V_{\text{base}}=(5,5)$, fatigue decay $0.35$, idle shift $+0.8$). The protagonist carries an innate stability trait $\xi_A \in [0,1]$ (default $0.75$, producing stability output $V_{\text{stability}}=10\xi_A$) and budget multiplier $\kappa$ (default $1.5$). A concrete pool of $N_{\text{cand}}=6$ candidates is anonymously shuffled each episode (prior $1/N_{\text{cand}}$): one flat-affect, high-decoding ideal target ($\beta_{\text{in}}=1.6\beta_c$, $h_{\text{idle}}=+0.6$, fatigue decay $0.05$, preference weights $w=(1.0, 0.1)$), one polite trap ($h_{\text{casual}}=+1.5$, retreats to \texttt{idle} on costly deep engagements), and $N_{\text{cand}}-2$ ordinary bystanders, alongside two adaptive rivals with symmetric budgets ($\kappa=1.5$) who possess the rare innate trait with probability $p_{\text{rare}}=0.15$.
+\subsection{Concrete Setup: Action Space, Budgets, and Utility Functions}
+To test all mechanisms jointly, we construct a Low-SNR / Flat-Affect partner-matching benchmark (\texttt{megumi\_rare\_trait.ts}) anchored to \texttt{STANDARD\_HUMAN} (base clarity $\beta_c=2.35$, similarity coupling $\rho_0=0.40$, baseline path budget $C_{\text{path}}=(8,11)$ in time and emotional energy, baseline deep output $V_{\text{base}}=(5,5)$, fatigue decay $0.35$, idle shift $+0.8$).
 
-Five executable strategies compete under strict Fog of War: \texttt{W} (withdraw), \texttt{F} (sequential deep-probe with stop-loss), \texttt{S} (two-stage shallow-to-deep funnel), \texttt{D} (self-improve 1 round then funnel), and \texttt{P} (parallel 2-target deep push). The ideal target autonomously selects a partner via terminal \texttt{commit\_push}; post-episode compatibility requires similarity-attenuated stability output $\ge 2.0 \times V_{\text{base}}^{\text{stability}}$ (scale-invariant). Under noiseless $N_{\text{cand}}=3$ degeneration (Group~0B, 400 MC), \texttt{F} reaches $38.3\%$ while shallow-overhead strategies \texttt{S/D/P} drop to $0.0\%$.
+\noindent\textbf{Action Space ($\mathcal{A}_i$, $K=6$):} All suitors (the protagonist and both rivals) share the exact same 6-action space parameterized by each suitor's innate stability scale $\xi \in [0,1]$ and resource output $r$, as detailed in Table~\ref{tab:actions}. Crucially, \texttt{self\_improve} increases expressive clarity $\beta_{\text{out}}$ (with diminishing returns anchored at $\beta_c$) but \emph{cannot} alter innate stability $\xi$.
+
+\begin{table}[h]
+\centering
+\caption{Shared 6-Action Space $\mathcal{A}_i$ in the Low-SNR / Flat-Affect Benchmark ($K=6$).}
+\label{tab:actions}
+\scriptsize
+\begin{tabular}{@{}clllll@{}}
+\toprule
+$x$ & Action ID & Cost $(t, e)$ & Penetration $(\delta_{\text{out}}, \delta_{\text{base}}, \delta_{\text{in}})$ & Output $(V_{\text{stab}}, V_{\text{res}})$ & Role \\
+\midrule
+$0$ & \texttt{withdraw} & $(0, 0)$ & $(0, 0, 0)$ (bypass) & $(0, 0)$ & Zero-cost terminal exit \\
+$1$ & \texttt{idle} & $(0.5, 0)$ & $(0, 0, 0)$ & $(0, 0)$ & Passive wait \\
+$2$ & \texttt{casual\_social} & $(1.0, 1.0)$ & $(0.3, 0.5, 0.3)$ & $(2\xi, 1)$ & Low-penetration shallow probe \\
+$3$ & \texttt{focused\_date} & $(2.5, 2.0)$ & $(1.2, 3.0, 2.5)$ & $(10\xi, r)$ & High-penetration deep engagement \\
+$4$ & \texttt{commit\_push} & $(1.0, 5.0)$ & $(1.5, 3.0, 3.0)$ & $(12\xi, r)$ & Terminal commitment \\
+$5$ & \texttt{self\_improve} & $(1.5, 3.5)$ & $(0, 0, 0)$ (bypass) & $(0, 0)$ & Boosts $\beta_{\text{out}}$ only (no $\xi$ gain) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{Channel Kernels $(\beta_k, \gamma_k, h_k, S_k)$ and Modulation $m_i(t)$:} Every theoretical primitive in Table~\ref{tab:primitives} is explicitly instantiated:
+\begin{itemize}
+  \item \emph{Similarity \& Penetrability:} All layers share $\gamma_k=1.0$ and tridiagonal similarity $S_k=S(\rho_0)$ with $\rho_0=0.40$ (diagonal $1$, adjacent $0.40$, distant $0$).
+  \item \emph{Three-Stage Kernels:} Environment layer uses $\beta_{\text{base}}=\beta_c=2.35, h_{\text{base}}=\mathbf{0}$. Protagonist sweeps $\beta_{\text{out}}\in[1.20,4.70]$ with $h_{\text{out}}=\mathbf{0}$ and $\beta_{\text{in}}=\beta_c$. Ideal target has high decoding clarity ($\beta_{\text{in}}=1.6\beta_c$) and flat-affect idle bias ($h_{\text{out}}[1]=+0.6$); polite trap has flatterer bias ($h_{\text{out}}[2]=+1.5$).
+  \item \emph{Capability Modulation $m_i(t)$:} Instantiated as emotional-budget depletion $m_i(t) = 1 - e_{\text{rem}}(t)/e_{\max}\in[0,1]$, modulating $\beta_k(m_t) = \beta_k\cdot\max(0.25, 1-\alpha_{\text{decay}} m_t)$ and $h_k(m_t)[1] = h_k[1] + \Delta h_{\text{idle}} m_t$ (standard agents: $\alpha_{\text{decay}}=0.35, \Delta h_{\text{idle}}=+0.8$; ideal target: $\alpha_{\text{decay}}=0.05$).
+\end{itemize}
+
+\noindent\textbf{Entities, Budgets, and Asymmetric Pool:} The protagonist carries innate stability $\xi_A \in [0,1]$ (default $0.75$, $r=5$) and multi-dimensional budget $\mathbf{B}_A = \kappa \cdot C_{\text{path}}$ (default $\kappa=1.5$, i.e., $12$ time and $16.5$ energy). Each episode anonymously shuffles $N_{\text{cand}}=6$ candidates (prior $1/N_{\text{cand}}$): one flat-affect, high-decoding ideal target ($\beta_{\text{in}}=1.6\beta_c$, $h_{\text{idle}}=+0.6$, fatigue decay $0.05$, preference weights $w=(1.0, 0.1)$), one polite trap ($h_{\text{casual}}=+1.5$, retreats to \texttt{idle} on costly deep engagements), and $N_{\text{cand}}-2$ ordinary bystanders. Two adaptive rivals with symmetric budgets ($\kappa=1.5$) compete concurrently; each draws the rare innate trait ($\xi=1.0, r=5$) with probability $p_{\text{rare}}=0.15$ or a resource-heavy profile ($\xi=0.1, r=10$) with probability $1-p_{\text{rare}}$.
+
+\noindent\textbf{Utility Functions and Symmetric Adjudication:} Strict Fog of War separates runtime selection from post-episode settlement:
+\begin{itemize}
+  \item \emph{Ideal Target Decision (Runtime):} Observing only noisy signals $\hat{x}$, the ideal target runs per-round Bayesian inversion and autonomously selects the top suitor via terminal \texttt{commit\_push} once decoded deep sincerity crosses her threshold (symmetric random tie-breaking).
+  \item \emph{Post-Episode Compatibility \& Protagonist Utility:} A match is objectively compatible iff the chosen suitor's cumulative similarity-attenuated output satisfies $\sum w \cdot V_{\text{delivered}} \ge 2.0 \times V_{\text{base}}^{\text{stability}}$ (scale-invariant). The protagonist's trajectory utility is $U_A = 100 \cdot \mathbb{I}[\text{chosen}=A \land \text{compatible}] - \text{BudgetSpent}_A$, while rival preemption occurs when a rival is chosen and compatible.
+\end{itemize}
+
+Five executable policies compete under this setup: \texttt{W} (withdraw), \texttt{F} (sequential deep-probe with stop-loss), \texttt{S} (two-stage shallow-to-deep funnel), \texttt{D} (self-improve 1 round then funnel), and \texttt{P} (parallel 2-target deep push). Under noiseless $N_{\text{cand}}=3$ degeneration (Group~0B, 400 MC), \texttt{F} reaches $38.3\%$ while shallow-overhead strategies \texttt{S/D/P} drop to $0.0\%$.
 
 \subsection{2D Phase Diagrams, 8-Axis Ablations, and Sensitivity}
 Table~\ref{tab:g1ab} presents the core 2D phase transitions (300 MC/cell), and Table~\ref{tab:ablation} summarizes the full 8-axis orthogonal ablation (\texttt{npm run reproduce}).
