@@ -1,107 +1,272 @@
 \documentclass[11pt,a4paper]{article}
-\usepackage[margin=1in]{geometry}
+\usepackage[margin=0.9in]{geometry}
 \usepackage{amsmath,amssymb,amsthm}
 \usepackage{booktabs}
+\usepackage{array}
+\usepackage{colortbl}
 \usepackage{hyperref}
+\usepackage{xcolor}
 \usepackage{microtype}
 
+\hypersetup{colorlinks=true, linkcolor=blue!60!black, citecolor=blue!60!black, urlcolor=blue!60!black}
+\linespread{1.15}
+
 \newtheorem{axiom}{Axiom}
-\newtheorem{proposition}{Proposition}
+\newtheorem{remark}{Remark}
+
+% Subtle academic heatmap cell shading for 2D phase diagrams
+\newcommand{\cW}{\cellcolor{gray!18}\texttt{W}}
+\newcommand{\cC}{\cellcolor{gray!6}\texttt{.}}
+\newcommand{\cD}{\cellcolor{red!12}\texttt{D}}
+\newcommand{\cF}{\cellcolor{blue!10}\texttt{F}}
+\newcommand{\cS}{\cellcolor{teal!12}\texttt{S}}
+\newcommand{\cP}{\cellcolor{cyan!12}\texttt{P}}
+\newcommand{\cL}{\cellcolor{yellow!18}\texttt{L}}
+\newcommand{\cB}{\cellcolor{violet!12}\texttt{B}}
+\newcommand{\cI}{\cellcolor{green!12}\texttt{I}}
+\newcommand{\cA}{\cellcolor{orange!14}\texttt{A}}
+\newcommand{\cN}{\cellcolor{magenta!12}\texttt{N}}
+\newcommand{\cO}{\cellcolor{orange!12}\texttt{O}}
 
 \title{\textbf{MEGUMI: Multi-Agent Energy-Field Games Under Multi-Dimensional Budgets and Imperfect Channels}}
-\author{Noisy Screening Lab Authors\\
-\small Open-Source Code \& Reproducibility Suite: \url{https://github.com/qy-777/noisy-screening-lab} (MIT License)}
+\author{Sun Wu\\
+Independent Researcher\\
+\texttt{by5892q@sjtu.edu.cn}\\
+\small Open-Source Engine \& Reproducibility Suite: \url{https://github.com/qy-777/megumi} (MIT License)}
 \date{December 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-We present a symmetric, headless multi-agent simulation framework and formal decision-theoretic model for sequential screening under finite multi-dimensional budgets and noisy perception. Actions are decoupled into generalized triples $(C_i(a), \delta_i(a), V_i(a))$ representing objective cost, per-layer carrier penetration, and objective value output. Interactions pass through a three-stage cascaded Energy-Field (Gibbs/Softmax) stochastic channel $P(\hat{a}\mid a) = e_a M_{\text{out}}^{\text{eff}}(a) M_{\text{base}}^{\text{eff}}(a) M_{\text{in}}^{\text{eff}}(a)$ with optional state-dependent emotional fatigue hooks. Strictly adhering to the Data Processing Inequality and experience-good economics, runtime policies observe only distorted actions $\hat{a}$ and perform Bayesian inversion, while post-episode ground-truth compatibility is settled via similarity-attenuated delivered value $V_{\text{delivered}} = S[a][\hat{a}] V_i(a)$. We prove two boundary propositions (closed-form single-step critical cost and boundary irreversibility of upstream collapse), formalize Emotional Intelligence along four orthogonal physical parameters, and evaluate the framework on a reproducible Low-SNR / Flat-Affect Benchmark via an 8-axis orthogonal ablation suite with Common Random Numbers (CRN) paired standard-error critical bands.
+In high-stakes sequential interaction domains—such as talent acquisition, early-stage venture due diligence, organizational coordination, and long-term partner matching—decision makers frequently fail not because of an adversary's strategic sophistication, but because finite multi-dimensional resource budgets collide with severe communication noise. A sender's genuine effort and capability may distort at expression, drown in environmental background noise, or be misread by a biased receiver. Existing literature remains fragmented: classical signaling and cheap-talk models emphasize equilibrium existence under stylized noise, information theory characterizes channel capacity without multi-agent budget-coupled utilities, and emotional intelligence research largely relies on qualitative scales rather than formal game-theoretic dynamics.
+
+To bridge this gap, we present \textbf{MEGUMI}, a symmetric multi-agent formal model and open-source simulation instrument for sequential decision dynamics under imperfect channels. We strictly separate an agent's private action $a \in \mathcal{A}_i$ from its outward objective signal/output level $x(a) \in \mathcal{X}$, modeling directed perception via a three-stage cascaded Energy-Field (Gibbs/Softmax) stochastic channel $P(\hat{x}\mid x,a) = e_x M_{\text{out}}^{\text{eff}}(a) M_{\text{base}}^{\text{eff}}(a) M_{\text{in}}^{\text{eff}}(a)$ with per-layer carrier penetration $\delta_k(a)$ and an unrestricted state-modulation interface $m_i(t)$. Adhering strictly to the Data Processing Inequality and experience-good economics, runtime policies observe only noisy signals $\hat{x}$ and perform per-round Bayesian inversion, whereas post-episode compatibility is settled independently via similarity-attenuated output $V_{\text{delivered}} = S[x][\hat{x}]V_i(a)$. We note two analytical boundaries (single-step critical cost and boundary irreversibility of upstream collapse) and decompose Emotional Intelligence along four orthogonal channel parameters. Empirically, we validate every independent mechanism through an 8-case orthogonal suite (\texttt{V2-1}--\texttt{V2-8}) and evaluate a Low-SNR / Flat-Affect Benchmark anchored to a centralized reference convention (\texttt{STANDARD\_HUMAN}). An 8-axis orthogonal ablation and sensitivity suite (\texttt{npm run reproduce}) quantifies the dominance of per-layer penetration ($-61.4\%$), upstream clarity ($+28.1\%$), competitive pressure ($+22.9\%$), fixed-threshold Bayesian over-conservatism ($+128.1\%$ when disabled), and a sharp budget-induced strategy phase transition ($\kappa=1.0 \to 2.0$ lifts win rate from $0.0\%$ to $30.9\%$).
 \end{abstract}
 
-\section{Introduction and Axiomatic Foundation}
-In high-stakes real-world screening—such as hiring, venture capital due diligence, and intimate partner search—decision makers operate under strict time and emotional budget constraints while communicating through noisy, biased channels. Classical signaling theory \cite{spence1973} and cheap-talk models \cite{crawford1982} typically analyze equilibrium separation under stylized noise, whereas practical strategy design requires a transparent, falsifiable computational instrument capable of mapping phase transitions across multi-dimensional perturbations.
+% ============================================================================
+\section{Introduction, Related Work, and Axioms}
+% ============================================================================
+\subsection{Background and Contributions}
+Across economic and social markets, agents repeatedly allocate scarce, multi-dimensional resources (time, capital, attention, or emotional energy) to identify compatible partners under noisy feedback. Even in the absence of malicious deception, an agent's outward signal undergoes three distinct stages of distortion: sender-side expression noise ($M_{\text{out}}$), environmental background noise ($M_{\text{base}}$), and receiver-side decoding bias ($M_{\text{in}}$).
 
-\begin{axiom}[Utility-Driven Rationality and Multi-Dimensional Finite Budgets]
-Each agent $i \in \mathcal{I} = \{1,\dots,N\}$ chooses actions from a finite discrete space $\mathcal{A}_i$ to maximize a pluggable trajectory utility $U_i(\mathcal{H}_T^{\text{full}})$, subject to a hard multi-dimensional budget constraint $\sum_{t=0}^{T-1} \sum_{j \neq i} \mathbf{C}_i(a_t^{(i\to j)}) \le \mathbf{B}_i \in \mathbb{R}_{\ge 0}^d$.
+Our contributions are threefold:
+\begin{enumerate}
+  \item \textbf{Minimal Symmetric Theory}: Three domain-agnostic axioms and a three-stage Energy-Field Softmax channel incorporating per-layer carrier penetration $\delta_k(a)$ and a non-prescriptive capability modulation interface $m_i(t)$, preventing premature domain collapse and runtime information leakage.
+  \item \textbf{Analytical Boundaries and EQ Decomposition}: Closed-form single-step critical cost (Remark~1), boundary irreversibility of upstream collapse (Remark~2), and a four-parameter channel decomposition of Emotional Intelligence.
+  \item \textbf{Reproducible Orthogonal and Ablation Instrument}: A standalone TypeScript simulation engine (\texttt{npm run reproduce}) validated across 8 isolated orthogonal benchmarks (\texttt{V2-1}--\texttt{V2-8}) and a composite Low-SNR / Flat-Affect Benchmark with Common Random Numbers (CRN) paired standard-error critical bands.
+\end{enumerate}
+
+\subsection{Related Work}
+Our framework intersects six foundational literatures:
+\begin{enumerate}
+  \item \textbf{Noisy Channels and Human Judgment Noise}: Shannon~\cite{shannon1948} and Cover \& Thomas~\cite{cover2006} establish discrete noisy channels and the Data Processing Inequality (DPI), while Kahneman et al.~\cite{kahneman2021} document pervasive bias and random noise in human judgment. We unify clarity ($\beta_k$) and directional bias ($h_k$) inside cascaded stochastic matrices.
+  \item \textbf{Costly Signaling and Cheap Talk}: Spence~\cite{spence1973}, Crawford \& Sobel~\cite{crawford1982}, and Kamenica \& Gentzkow~\cite{kamenica2011} study costly separation, cheap-talk limits, and Bayesian persuasion. Per-layer penetration $\delta_k(a)$ unifies cheap shallow probes and costly high-penetration actions on a single continuum.
+  \item \textbf{Experience Goods and Search-and-Match}: Nelson~\cite{nelson1970} and Jovanovic~\cite{jovanovic1979} distinguish pre-match observable effort from post-match latent compatibility. We enforce this boundary strictly in code: runtime policies read only $\hat{x}$, never $V_{\text{delivered}}$.
+  \item \textbf{Bounded Rationality and Quantal Response}: Simon~\cite{simon1955} and McKelvey \& Palfrey~\cite{mckelvey1995} formalize bounded rationality and Logit/Softmax Quantal Response Equilibria (QRE). We extend the Gibbs/Softmax energy field to three-stage directed perception.
+  \item \textbf{Sequential Screening (POMDP)}: Smallwood \& Sondik~\cite{smallwood1973} formalize single-agent POMDP belief updates, which emerge as a degenerate special case of our symmetric multi-agent engine when peers bind passive policies.
+  \item \textbf{Emotional Intelligence}: Salovey \& Mayer~\cite{salovey1990} and Goleman~\cite{goleman1995} conceptualize emotional perception, understanding, and regulation qualitatively; we translate these into four orthogonal, falsifiable parameters.
+\end{enumerate}
+
+\subsection{Core Axioms and Modeling Scope}
+\begin{axiom}[Utility-Driven Rationality and Multi-Dimensional Budgets]
+A finite set of symmetric agents $\mathcal{I}=\{1,\dots,N\}$ each choose private actions $a \in \mathcal{A}_i$ over horizon $T$ to maximize a pluggable trajectory utility $U_i(\mathcal{H}_T^{\text{full}})$ defined on the full post-episode trajectory $\mathcal{H}_T^{\text{full}}$, subject to a hard $d$-dimensional budget constraint $\sum_{t=0}^{T-1}\sum_{j\neq i} \mathbf{C}_i(a_t^{(i\to j)}) \le \mathbf{B}_i \in \mathbb{R}_{\ge 0}^d$.
 \end{axiom}
 
-\begin{axiom}[Three-Stage Noisy Channel and Fog of War]
-Every directed action $a \in \mathcal{A}_i$ from $i$ to $j$ is distorted by a cascaded stochastic channel into a discrete observation $\hat{a}$. Under standard visibility, agent $i$'s runtime history $\mathcal{H}_t^{(i)}$ strictly exposes only its own intended actions and incoming distorted observations $\hat{a}$, never peers' latent states $s_j$, channel parameters, or post-episode ground-truth delivered value.
+\begin{axiom}[Signal Channel and Runtime Fog of War]
+Each private action $a \in \mathcal{A}_i$ maps to an outward signal/output level $x(a) \in \mathcal{X}=\{0,\dots,K-1\}$, which passes through three cascaded stochastic kernels to yield a noisy observation $\hat{x}$. Under standard visibility, agent $i$'s runtime history $\mathcal{H}_t^{(i)}$ exposes only its own intended actions and incoming noisy observations $\hat{x}$—never peers' latent types/states $s_j$, private actions $a_j$, or how $i$'s own signals were distorted.
 \end{axiom}
 
 \begin{axiom}[Experience-Good Separation]
-Runtime decisions depend solely on observable noisy effort $\hat{a}$, whereas post-episode match quality depends on similarity-attenuated objective output $V_{\text{delivered}} = S[a][\hat{a}] V_i(a)$ weighted by receiver preferences $w_j$ \cite{nelson1970,jovanovic1979}.
+Runtime decisions depend solely on $\hat{x}$, whereas post-episode ground-truth compatibility is settled independently via similarity-attenuated delivered output $V_{\text{delivered}} = S[x][\hat{x}]\cdot V_i(a)$, where $S \in [0,1]^{K\times K}$ is the reference signal-similarity matrix.
 \end{axiom}
 
-\noindent\textit{Modeling Scope.} In this preprint we focus on fixed-policy dynamics and phase boundaries under given strategy profiles $\boldsymbol{\pi} = (\pi_1,\dots,\pi_N)$; dynamic equilibrium evolution and market congestion are preserved as future extensions.
+\noindent\textit{Scope.} This v1 study characterizes fixed-policy dynamics and phase boundaries under given strategy profiles $\boldsymbol{\pi}=(\pi_1,\dots,\pi_N)$; dynamic equilibrium evolution and market congestion remain open extensions.
 
+% ============================================================================
 \section{Formal Model}
-\subsection{Generalized Action Triple and Three-Stage Energy-Field Channel}
-Each action $a \in \mathcal{A}_i$ is defined by $(C_i(a), \delta_i(a), V_i(a))$, where $\delta_i(a) = (\delta_{\text{out}}, \delta_{\text{base}}, \delta_{\text{in}}) \in \mathbb{R}_{\ge 0}^3$ denotes per-layer carrier penetration. For each layer $k \in \{\text{out}, \text{base}, \text{in}\}$, the effective inverse temperature is:
-\begin{equation}
-\beta_k^{\text{eff}}(a) = \beta_k + \gamma_k \cdot \delta_k(a),
-\end{equation}
-where $\beta_k \ge 0$ is base clarity and $\gamma_k \ge 0$ is layer penetrability. The $K \times K$ row-stochastic transition matrix $M_k^{\text{eff}}(a)$ follows a Gibbs/Softmax energy field \cite{mckelvey1995}:
-\begin{equation}
-M_k^{\text{eff}}(u \to v \mid a) = \frac{\exp\!\bigl(\beta_k^{\text{eff}}(a)\, S_k[u][v] + h_k[v]\bigr)}{\sum_{m=0}^{K-1} \exp\!\bigl(\beta_k^{\text{eff}}(a)\, S_k[u][m] + h_k[m]\bigr)},
-\end{equation}
-where $S_k$ is a strictly diagonally dominant similarity matrix (default tridiagonal banded $S(\rho_0)$) and $h_k \in \mathbb{R}^K$ is a finite potential bias field. The final observation distribution is computed in $O(K^2)$ time as:
-\begin{equation}
-P(\hat{a} \mid a) = e_a \cdot M_{\text{out}}^{\text{eff}}(a) \cdot M_{\text{base}}^{\text{eff}}(a) \cdot M_{\text{in}}^{\text{eff}}(a),
-\end{equation}
-with a single discrete random sample drawn from $P(\hat{a} \mid a)$ (strictly no $\arg\max$). Parameters $(\beta_k, h_k)$ naturally generalize to state-dependent kernels $(\beta_k(B_t, t), h_k(B_t, t))$ to capture emotional fatigue and alertness fluctuations.
-
-\subsection{Receiver Bayesian Inversion and Four-Axis EQ Decomposition}
-By the Data Processing Inequality \cite{shannon1948,cover2006}, a forward stochastic matrix $M_{\text{in}}$ can only add noise or preserve information ($M_{\text{in}} = I_K$). A high-EQ receiver's restoration capability is instead modeled via per-round Bayesian inversion over its subjective channel model $(\hat{M}_{\text{out}}, \hat{M}_{\text{base}})$:
-\begin{equation}
-P_j(a \mid \hat{a}) = \frac{P(\hat{a} \mid a; \hat{M}_{\text{out}}, \hat{M}_{\text{base}})\, P_j(a)}{\sum_{a'} P(\hat{a} \mid a'; \hat{M}_{\text{out}}, \hat{M}_{\text{base}})\, P_j(a') + \varepsilon}.
-\end{equation}
-Building on Salovey \& Mayer \cite{salovey1990}, we decompose Emotional Intelligence into four orthogonal, testable parameters: (1) expressive clarity $\beta_{\text{out}}$, (2) decoding clarity $\beta_{\text{in}}$ and Bayesian inversion, (3) penetration-aware channel selection $\delta_k(a)$, and (4) emotional stability under fatigue.
-
-\section{Analytical Propositions}
-\begin{proposition}[Single-Step Penetration Critical Cost]
-For $T=1$ with scalar cost $C(a)$, high-type prior $P_0$, win payoff $U_{\text{win}}$, low-type cliff loss $L_{\text{ruin}} \ge 0$, and effective delivery probability $p_{\text{del}}(a)$, action $a$ strictly dominates zero-cost withdrawal iff:
-\begin{equation}
-C(a) < C^*(a) = P_0 \cdot p_{\text{del}}(a) \cdot U_{\text{win}} - (1 - P_0) \cdot L_{\text{ruin}}.
-\end{equation}
-\end{proposition}
-
-\begin{proposition}[Boundary Irreversibility of Upstream Collapse]
-Cascaded energy-field matrices are non-commutative ($M_{\text{out}} M_{\text{in}} \neq M_{\text{in}} M_{\text{out}}$). If upstream clarity collapses completely ($\beta_{\text{out}}^{\text{eff}} = 0, h_{\text{out}} = \mathbf{0}$), then $M_{\text{out}} = \frac{1}{K}\mathbf{1}\mathbf{1}^\top$ is rank-1, and for any row-stochastic $M_{\text{in}}$ (even $M_{\text{in}} = I_K$), $M_{\text{out}} M_{\text{in}} = \frac{1}{K}\mathbf{1}\mathbf{1}^\top$ with zero mutual information $I(A;\hat{A})=0$. Thus complete upstream collapse is irreversible downstream.
-\end{proposition}
-
-\section{Reproducible Experiments and 8-Axis Orthogonal Ablations}
-All experiments are reproducible via \texttt{npm run reproduce} (\texttt{src/reproduce\_paper.ts}) using Common Random Numbers (CRN) and a paired standard-error critical band ($|\Delta| < 1.96 \cdot \mathrm{SE}(\Delta)$ marked as \texttt{.}).
-
-We evaluate a Low-SNR / Flat-Affect Benchmark (\texttt{megumi\_rare\_trait.ts}) anchored to a centralized reference convention (\texttt{STANDARD\_HUMAN}: $\beta_c = 2.35$, $\rho_0 = 0.40$, $C_{\text{path}} = (8, 11)$, $V_{\text{base}} = (5,5)$, $\text{fatigueDecay}=0.35$). A concrete pool of $N_{\text{cand}}=6$ candidates (containing exactly one flat-affect, high-decoding target with $h_{\text{idle}} = +0.6$ and $\beta_{\text{in}} = 1.6\beta_c$) is anonymously shuffled each episode alongside two adaptive rivals (rare-trait prevalence $p_{\text{rare}} = 0.15$). Five executable strategies compete: \texttt{W} (withdraw), \texttt{F} (sequential deep-probe with stop-loss), \texttt{S} (two-stage shallow-to-deep funnel), \texttt{D} (self-improve then funnel), and \texttt{P} (parallel deep push).
+% ============================================================================
+\subsection{Core Game-Theoretic Primitives}
+Table~\ref{tab:primitives} lists the core game-theoretic primitives (excluding transient per-step sample realizations $\hat{x}$ and scenario-specific utility weights).
 
 \begin{table}[h]
 \centering
-\caption{Full 8-Axis Orthogonal Ablation Summary ($\xi_A \times \beta_{\text{out}}$, 25 cells, 300 MC/cell, $N_{\text{cand}}=6, \kappa=1.5$).}
-\label{tab:ablation}
-\begin{tabular}{@{}lrrrl@{}}
+\caption{Core Game-Theoretic Primitives}
+\label{tab:primitives}
+\small
+\begin{tabular}{@{}llp{8.2cm}@{}}
 \toprule
-Ablation Condition & Mean Best WinRate & $\Delta$ vs. Full & Critical (\texttt{.}) & Empirical Interpretation \\
+Symbol & Domain & Meaning \\
 \midrule
-\texttt{FULL MODEL} & 4.84\% & --- & 92\% & Reference Low-SNR baseline \\
-\texttt{NO PENETRAT} ($\delta_k=0$) & \textbf{1.87\%} & \textbf{-61.4\%} & 92\% & Primary positive lever (in-person penetration) \\
-\texttt{NO BAYESINV} (raw read) & \textbf{11.04\%} & \textbf{+128.1\%} & 88\% & Bayesian skepticism raises screening bar \\
-\texttt{NO PLAYER\_A OUT} & \textbf{6.20\%} & \textbf{+28.1\%} & 92\% & Validates upstream clarity impact \\
-\texttt{NO RIVALS} & \textbf{5.95\%} & \textbf{+22.9\%} & 80\% & Competition compresses training window \\
-\texttt{LOW DECODER} ($\beta_{\text{in}}=1.2$) & \textbf{4.13\%} & \textbf{-14.6\%} & 88\% & Receiver misreading degrades conversion \\
-\texttt{NO FATIGUE} & \textbf{5.27\%} & \textbf{+8.8\%} & 88\% & Emotional fatigue imposes measurable drag \\
-\texttt{NO BASE} ($M_{\text{base}}=I$) & 4.52\% & -6.6\% & 88\% & Noiseless environment speeds up rivals \\
-\texttt{NO SHY BIAS} ($h_{\text{idle}}=0$) & 5.01\% & +3.6\% & 96\% & Modest flat-affect false-negative tax \\
+$\mathcal{I}=\{1,\dots,N\}$ & Finite set & Symmetric interacting agents (no hardcoded focal/background split) \\
+$a \in \mathcal{A}_i$ & Private finite set & Agent $i$'s private action (including zero-cost terminal withdrawal) \\
+$x(a)\in\mathcal{X}$ & $\{0,\dots,K-1\}$ & Outward objective signal/output level induced by action $a$ \\
+$(\mathbf{C}_i(a), \delta_i(a), V_i(a))$ & $\mathbb{R}_{\ge 0}^d \times \mathbb{R}_{\ge 0}^3 \times \mathbb{R}^m$ & Action triple: multi-dim cost, per-layer penetration, objective output \\
+$m_i(t)$ & $\mathbb{R}$ & Unrestricted capability modulation interface (case-defined) \\
+$\beta_k, \gamma_k, h_k, S_k$ & $\mathbb{R}_{\ge 0}, \mathbb{R}_{\ge 0}, \mathbb{R}^K, \mathbb{R}^{K\times K}$ & Layer $k\in\{\text{out},\text{base},\text{in}\}$ clarity, penetrability, bias, similarity \\
+$U_i(\mathcal{H}_T^{\text{full}})$ & $\mathbb{R}$ & Pluggable trajectory utility (encapsulates scenario-specific weights) \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\noindent\textbf{Standard-Human Sensitivity (Group 3):} Sweeping protagonist budget $\kappa \in \{1.0, 1.5, 2.0\}$ reveals a sharp phase transition: \texttt{0.0\%} at $\kappa=1.0$, \texttt{F (8.8\%)} at $\kappa=1.5$, and statistically dominant \texttt{S (32.3\%)} at $\kappa=2.0$. Sweeping similarity coupling $\rho_0 \in \{0.2, 0.4, 0.6\}$ yields monotonic degradation (\texttt{11.0\%} $\to$ \texttt{8.8\%} $\to$ \texttt{7.5\%}). The high critical-band share (80--96\%) in Table~\ref{tab:ablation} honestly reflects the flat, variance-dominated nature of low-SNR screening under tight budgets.
+\subsection{Three-Stage Energy-Field Channel and General Modulation}
+For each layer $k \in \{\text{out}, \text{base}, \text{in}\}$, effective inverse temperature is $\beta_k^{\text{eff}}(a, m_t) = \beta_k(m_t) + \gamma_k \cdot \delta_k(a)$, generating the row-stochastic transition matrix:
+\begin{equation}
+M_k^{\text{eff}}(u \to v \mid a, m_t) = \frac{\exp\!\bigl(\beta_k^{\text{eff}}(a, m_t)\, S_k[u][v] + h_k(m_t)[v]\bigr)}{\sum_{m=0}^{K-1}\exp\!\bigl(\beta_k^{\text{eff}}(a, m_t)\, S_k[u][m] + h_k(m_t)[m]\bigr)}.
+\end{equation}
+Let $e_x \in \{0,1\}^{1\times K}$ denote the one-hot row vector for signal $x \in \mathcal{X}$. The final observation distribution is computed in $O(K^2)$ time as:
+\begin{equation}
+P(\hat{x}\mid x,a) = e_x\, M_{\text{out}}^{\text{eff}}(a, m_i(t))\, M_{\text{base}}^{\text{eff}}(a)\, M_{\text{in}}^{\text{eff}}(a, m_j(t)),
+\end{equation}
+followed by a single discrete random sample (no $\arg\max$). Crucially, the core theory imposes \textbf{no functional form or monotonicity assumption} on $m_i(t)$ (e.g., some individuals may be sharper when calm, others under pressure); static kernels correspond to $m_i(t) \equiv \text{const}$.
 
-\section{Limitations and Future Work}
-Three boundaries apply to this v1 release: (1) runtime policies are strictly blind to latent innate trait $\xi$ (pure experience good); (2) strategy profiles are fixed rather than dynamically evolving to congestion equilibria; and (3) terminal commitment ends the episode without breakup or re-entry.
+\subsection{Receiver Bayesian Inversion, Four-Axis EQ, and Analytical Remarks}
+By DPI~\cite{shannon1948,cover2006}, forward $M_{\text{in}}$ cannot invert upstream distortion. Instead, a Bayesian receiver performs per-round inversion using its subjective channel model $(\hat{M}_{\text{out}}, \hat{M}_{\text{base}}, \hat{M}_{\text{in}})$ (with $\hat{M}_{\text{in}}=I_K$ when the receiver assumes self-unbiased decoding):
+\begin{equation}
+P_j(x \mid \hat{x}) = \frac{P(\hat{x}\mid x; \hat{M}_{\text{out}}, \hat{M}_{\text{base}}, \hat{M}_{\text{in}})\,P_j(x)}{\sum_{x'\in\mathcal{X}} P(\hat{x}\mid x'; \hat{M}_{\text{out}}, \hat{M}_{\text{base}}, \hat{M}_{\text{in}})\,P_j(x')}.
+\end{equation}
+Emotional Intelligence~\cite{salovey1990} thus decomposes into four orthogonal, testable channel parameters: expressive clarity ($\beta_{\text{out}}$), decoding clarity and inversion ($\beta_{\text{in}}, P_j(x\mid\hat{x})$), penetration-aware channel selection ($\delta_k(a)$), and state stability under $m_i(t)$.
+
+\begin{remark}[Single-Step Critical Cost]
+For $T=1$ with scalar cost $C(a)$, high-type prior $P_0$, win payoff $U_{\text{win}}$, low-type cliff loss $L_{\text{ruin}}\ge 0$, and effective delivery probability $p_{\text{del}}(a)$ induced by the three-stage channel, action $a$ strictly dominates zero-cost withdrawal iff $\mathbb{E}[U(a)] = P_0 p_{\text{del}}(a) U_{\text{win}} - (1-P_0) L_{\text{ruin}} - C(a) > 0$, i.e., $C(a) < C^*(a) = P_0 p_{\text{del}}(a) U_{\text{win}} - (1-P_0) L_{\text{ruin}}$.
+\end{remark}
+
+\begin{remark}[Boundary Irreversibility of Upstream Collapse]
+Cascaded energy-field matrices are non-commutative in general ($M_{\text{out}}M_{\text{base}}M_{\text{in}} \neq M_{\text{in}}M_{\text{base}}M_{\text{out}}$). When upstream clarity collapses ($\beta_{\text{out}}^{\text{eff}}=0, h_{\text{out}}=\mathbf{0}$), $M_{\text{out}} = \frac{1}{K}\mathbf{1}\mathbf{1}^\top$ is rank-1; for any row-stochastic $M_{\text{base}}, M_{\text{in}}$ (even $M_{\text{base}}=M_{\text{in}}=I_K$), $M_{\text{out}}M_{\text{base}}M_{\text{in}}$ has identical rows and zero mutual information $I(X;\hat{X})=0$. Complete upstream collapse is therefore irreversible downstream.
+\end{remark}
+
+% ============================================================================
+\section{Orthogonal Validation Suite (\texttt{V2-1}--\texttt{V2-8})}
+% ============================================================================
+Before evaluating composite scenarios, we isolate each independent mechanism via 8 orthogonal validation templates (200 MC/cell, CRN paired-SE critical band \texttt{.}), each holding unrelated degrees of freedom fixed and preserving prior invariance via complementary re-weighting.
+
+\subsection{\texttt{V2-1}: Heterogeneous Pool Prior (Flatterer Mixture)}
+\noindent\textit{Collapse \& Policies:} $N=2$, $M_{\text{out}}=I$, fixed overall prior $P(s=1)=0.5$ while sweeping flatterer weight $w_{\text{fake}}\in[0,0.5]$ vs.\ $\beta_{\text{base}}\in[0.4,3.6]$. Policies: \texttt{W} (withdraw), \texttt{L} (low-cost probe), \texttt{D} (high-penetration direct push). Low clarity favors \texttt{D}, high flatterer weight collapses to \texttt{W}, and high clarity shifts to \texttt{L}.
+
+\subsection{\texttt{V2-2}: Per-Layer Penetration Isolation ($M_{\text{base}}$ vs.\ $M_{\text{in}}$)}
+\noindent\textit{Collapse \& Policies:} $M_{\text{out}}=I$, sweeping defensive-receiver share $w_{\text{def}}\in[0,0.8]$ vs.\ equal ice-breaking cost $C\in[10,40]$. Policies: \texttt{B} (public push, high $\delta_{\text{base}}$) vs.\ \texttt{I} (private proof, high $\delta_{\text{in}}$). Table~\ref{tab:v226} (left) shows a crisp vertical phase wall separating \texttt{B} and \texttt{I}.
+
+\subsection{\texttt{V2-3}--\texttt{V2-5}: Shared-Budget Concurrency, Welfare Divergence, and Cognitive Illusion}
+\begin{itemize}
+  \item \textbf{\texttt{V2-3} (Shared Budget Concurrency)}: Sweeping total budget $B_0\in[30,150]$ vs.\ probe cost $C\in[6,24]$ produces a clean diagonal transition from serial focus (\texttt{F}) to parallel screening (\texttt{P}, 91\% baseline win rate), demonstrating that concurrency is endogenously governed by shared budgets.
+  \item \textbf{\texttt{V2-4} (Symmetric Competition \& Welfare Divergence)}: Jointly sweeping both competitors' commit cost $C\in[10,50]$ vs.\ $\beta_{\text{base}}\in[0.4,3.6]$ yields a horizontal phase split from aggressive rushing (\texttt{A}, $\beta_{\text{base}}\le 1.2$) to rational probing (\texttt{P}, $\beta_{\text{base}}\ge 2.0$).
+  \item \textbf{\texttt{V2-5} (Zero-Overhead Background $N=5$ \& Cognitive Illusion)}: Sweeping $\beta_{\text{true}}$ vs.\ $\beta_{\text{assumed}}$ confirms zero interference from 3 background agents while separating pessimistic withdrawal/caution (\texttt{W}/\texttt{S} at $\beta_{\text{assumed}}=0.5$) from naive Bayesian updating (\texttt{N}).
+\end{itemize}
+
+\subsection{\texttt{V2-6}--\texttt{V2-8}: Upstream Collapse, Cliff Degeneration (Group 0), and Goal Misalignment}
+\begin{itemize}
+  \item \textbf{\texttt{V2-6} (Remark~2 Verification)}: Sweeping $\beta_{\text{out}}\in[0,4.0]$ vs.\ correction cost $C\in[10,40]$ confirms that fixing upstream expression (\texttt{O}) strictly dominates downstream accommodation (\texttt{I}) whenever $\beta_{\text{out}}\le 2.4$ (Table~\ref{tab:v226}, right).
+  \item \textbf{\texttt{V2-7} (Cliff Penalty \& Group~0 Degeneration)}: Under noiseless $T=1$ degeneration (500 MC), \texttt{D} achieves $61.6\%$ win rate but $-78.60\pm 8.71$ EV, collapsing cleanly to \texttt{W} ($0.00$) in exact agreement with Remark~1. Sweeping horizon $T$ vs.\ exploiter weight $w_{\text{exploit}}$ cleanly separates cautious screening (\texttt{S}) from the dead zone (\texttt{W}).
+  \item \textbf{\texttt{V2-8} (Bilateral Goal Misalignment)}: Sweeping distance-keeper share $w_{\text{avoid}}\in[0.1,0.9]$ vs.\ $\beta_{\text{base}}$ produces a three-phase vertical split from \texttt{D} ($w_{\text{avoid}}\le 0.3$) to \texttt{S} ($0.5\text{--}0.7$) to \texttt{W} ($0.9$).
+\end{itemize}
+
+\begin{table}[h]
+\centering
+\caption{Representative Orthogonal Phase Diagrams: \texttt{V2-2} (left, $C \times w_{\text{def}}$) and \texttt{V2-6} (right, $C \times \beta_{\text{out}}$).}
+\label{tab:v226}
+\small
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+$C \setminus w_{\text{def}}$ & $0.0$ & $0.2$ & $0.4$ & $0.6$ & $0.8$ \\
+\midrule
+$40$ & \cB & \cB & \cI & \cI & \cC \\
+$30$ & \cB & \cB & \cC & \cI & \cI \\
+$20$ & \cB & \cB & \cC & \cI & \cI \\
+$10$ & \cB & \cB & \cC & \cI & \cI \\
+\bottomrule
+\end{tabular}
+\qquad
+\begin{tabular}{@{}ccccccc@{}}
+\toprule
+$C \setminus \beta_{\text{out}}$ & $0.0$ & $0.8$ & $1.6$ & $2.4$ & $3.2$ & $4.0$ \\
+\midrule
+$40$ & \cO & \cO & \cO & \cO & \cC & \cI \\
+$30$ & \cO & \cO & \cO & \cO & \cO & \cI \\
+$20$ & \cO & \cO & \cO & \cO & \cC & \cI \\
+$10$ & \cO & \cO & \cO & \cO & \cC & \cI \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================================
+\section{Composite Benchmark: Low-SNR / Flat-Affect Partner Matching}
+% ============================================================================
+\subsection{Intuitive Setup and Reference Convention}
+To test all mechanisms jointly, we construct a Low-SNR / Flat-Affect partner-matching benchmark (\texttt{megumi\_rare\_trait.ts}) anchored to a centralized reference convention (\texttt{STANDARD\_HUMAN}: base clarity $\beta_c=2.35$, similarity coupling $\rho_0=0.40$, baseline action cost $C_{\text{path}}=(8,11)$, baseline output $V_{\text{base}}=(5,5)$, fatigue decay $0.35$, idle shift $+0.8$). The protagonist carries an innate stability trait $\xi_A \in [0,1]$ (default $0.75$, producing stability output $V_{\text{stability}}=10\xi_A$) and budget multiplier $\kappa$ (default $1.5$). A concrete pool of $N_{\text{cand}}=6$ candidates is anonymously shuffled each episode (prior $1/N_{\text{cand}}$): one flat-affect, high-decoding ideal target ($\beta_{\text{in}}=1.6\beta_c$, $h_{\text{idle}}=+0.6$, fatigue decay $0.05$, preference weights $w=(1.0, 0.1)$), one polite trap ($h_{\text{casual}}=+1.5$, retreats to \texttt{idle} on costly deep engagements), and $N_{\text{cand}}-2$ ordinary bystanders, alongside two adaptive rivals with symmetric budgets ($\kappa=1.5$) who possess the rare innate trait with probability $p_{\text{rare}}=0.15$.
+
+Five executable strategies compete under strict Fog of War: \texttt{W} (withdraw), \texttt{F} (sequential deep-probe with stop-loss), \texttt{S} (two-stage shallow-to-deep funnel), \texttt{D} (self-improve 1 round then funnel), and \texttt{P} (parallel 2-target deep push). The ideal target autonomously selects a partner via terminal \texttt{commit\_push}; post-episode compatibility requires similarity-attenuated stability output $\ge 2.0 \times V_{\text{base}}^{\text{stability}}$ (scale-invariant). Under noiseless $N_{\text{cand}}=3$ degeneration (Group~0B, 400 MC), \texttt{F} reaches $38.3\%$ while shallow-overhead strategies \texttt{S/D/P} drop to $0.0\%$.
+
+\subsection{2D Phase Diagrams, 8-Axis Ablations, and Sensitivity}
+Table~\ref{tab:g1ab} presents the core 2D phase transitions (300 MC/cell), and Table~\ref{tab:ablation} summarizes the full 8-axis orthogonal ablation (\texttt{npm run reproduce}).
+
+\begin{table}[h]
+\centering
+\caption{Low-SNR Benchmark 2D Phase Diagrams: $\xi_A \times \beta_{\text{out}}$ (left) and $p_{\text{rare}} \times N_{\text{cand}}$ (right). Each cell shows dominant code, best win rate, and rival preemption rate in parentheses.}
+\label{tab:g1ab}
+\scriptsize
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+$\beta_{\text{out}} \setminus \xi_A$ & $0.00$ & $0.25$ & $0.50$ & $0.75$ & $1.00$ \\
+\midrule
+$4.70$ & \cellcolor{gray!18}0\%(1\%) & \cellcolor{gray!18}0\%(4\%) & \cellcolor{gray!6}\texttt{.} 8\%(3\%) & \cellcolor{gray!6}\texttt{.} 8\%(4\%) & \cellcolor{blue!12}\textbf{\texttt{F} 12\%}(2\%) \\
+$3.20$ & \cellcolor{gray!18}0\%(1\%) & \cellcolor{gray!18}0\%(2\%) & \cellcolor{gray!6}\texttt{.} 10\%(2\%) & \cellcolor{gray!6}\texttt{.} 8\%(2\%) & \cellcolor{gray!6}\texttt{.} 9\%(4\%) \\
+$2.35$ & \cellcolor{gray!18}0\%(3\%) & \cellcolor{gray!18}0\%(3\%) & \cellcolor{gray!6}\texttt{.} 9\%(2\%) & \cellcolor{gray!6}\texttt{.} 8\%(2\%) & \cellcolor{gray!6}\texttt{.} 8\%(1\%) \\
+$2.00$ & \cellcolor{gray!18}0\%(1\%) & \cellcolor{gray!18}0\%(3\%) & \cellcolor{gray!6}\texttt{.} 5\%(2\%) & \cellcolor{red!12}\textbf{\texttt{D} 10\%}(3\%) & \cellcolor{gray!6}\texttt{.} 8\%(1\%) \\
+$1.20$ & \cellcolor{gray!18}0\%(3\%) & \cellcolor{gray!18}0\%(3\%) & \cellcolor{gray!6}\texttt{.} 6\%(2\%) & \cellcolor{gray!6}\texttt{.} 6\%(2\%) & \cellcolor{gray!6}\texttt{.} 6\%(3\%) \\
+\bottomrule
+\end{tabular}
+\quad
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+$N \setminus p_{\text{rare}}$ & $0.05$ & $0.15$ & $0.25$ & $0.40$ & $0.60$ \\
+\midrule
+$15$ & \cellcolor{gray!6}\texttt{.} 3\%(1\%) & \cellcolor{gray!6}\texttt{.} 4\%(2\%) & \cellcolor{gray!6}\texttt{.} 4\%(2\%) & \cellcolor{gray!6}\texttt{.} 3\%(2\%) & \cellcolor{gray!6}\texttt{.} 3\%(3\%) \\
+$12$ & \cellcolor{gray!6}\texttt{.} 3\%(0\%) & \cellcolor{gray!6}\texttt{.} 3\%(2\%) & \cellcolor{gray!6}\texttt{.} 4\%(1\%) & \cellcolor{gray!6}\texttt{.} 4\%(2\%) & \cellcolor{gray!6}\texttt{.} 2\%(6\%) \\
+$9$  & \cellcolor{gray!6}\texttt{.} 5\%(0\%) & \cellcolor{gray!6}\texttt{.} 5\%(1\%) & \cellcolor{gray!6}\texttt{.} 5\%(3\%) & \cellcolor{gray!6}\texttt{.} 5\%(3\%) & \cellcolor{gray!6}\texttt{.} 6\%(4\%) \\
+$6$  & \cellcolor{gray!6}\texttt{.} 8\%(0\%) & \cellcolor{gray!6}\texttt{.} 9\%(2\%) & \cellcolor{gray!6}\texttt{.} 7\%(2\%) & \cellcolor{gray!6}\texttt{.} 10\%(5\%) & \cellcolor{gray!6}\texttt{.} 9\%(8\%) \\
+$3$  & \cellcolor{teal!14}\textbf{\texttt{S} 17\%}(1\%) & \cellcolor{gray!6}\texttt{.} 15\%(4\%) & \cellcolor{gray!6}\texttt{.} 13\%(6\%) & \cellcolor{gray!6}\texttt{.} 13\%(7\%) & \cellcolor{teal!14}\textbf{\texttt{S} 19\%}(11\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\caption{Full 8-Axis Orthogonal Ablation Summary ($\xi_A \times \beta_{\text{out}}$, 25 cells, 300 MC/cell).}
+\label{tab:ablation}
+\footnotesize
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+Ablation Condition & Mean Best & $\Delta$ vs.\ Full & Crit.\ (\texttt{.}) & Empirical Mechanism \\
+\midrule
+\texttt{FULL MODEL} & 4.84\% & --- & 92\% & Reference Low-SNR tight-budget baseline \\
+\texttt{NO PENETRAT} ($\delta_k=0$) & \textbf{1.87\%} & \textbf{-61.4\%} & 92\% & Primary positive lever (in-person penetration) \\
+\texttt{NO BAYESINV} (raw read) & \textbf{11.04\%} & \textbf{+128.1\%} & 88\% & Fixed Bayesian threshold over-conservative (cautionary) \\
+\texttt{NO PLAYER\_A OUT} & \textbf{6.20\%} & \textbf{+28.1\%} & 92\% & Validates upstream expression clarity \\
+\texttt{NO RIVALS} & \textbf{5.95\%} & \textbf{+22.9\%} & 80\% & Competition compresses training window \\
+\texttt{LOW DECODER} ($\beta_{\text{in}}=1.2$) & \textbf{4.13\%} & \textbf{-14.6\%} & 88\% & Receiver misreading degrades conversion \\
+\texttt{NO FATIGUE} & \textbf{5.27\%} & \textbf{+8.8\%} & 88\% & Symmetric fatigue imposes measurable drag \\
+\texttt{NO BASE} ($M_{\text{base}}=I$) & 4.52\% & -6.6\% & 88\% & Noiseless environment accelerates rivals \\
+\texttt{NO FLAT BIAS} ($h_{\text{idle}}=0$) & 5.01\% & +3.6\% & 96\% & Modest flat-affect false-negative tax \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{Cautionary Finding on Bayesian Inversion:} Disabling Bayesian inversion (\texttt{NO BAYESINV}) lifts mean best win rate from $4.84\%$ to $11.04\%$ ($+128.1\%$). Rather than indicating that Bayesian inference is harmful in general, this highlights a concrete calibration hazard in tight-budget, low-SNR regimes: a fixed posterior threshold can become overly conservative under flat-affect priors, prematurely filtering out true positives before deep verification.
+
+\noindent\textbf{Sensitivity Checks (Group~3, 1000 MC):} Sweeping protagonist budget $\kappa \in \{1.0, 1.5, 2.0\}$ triggers a sharp phase transition: $0.0\%$ at $\kappa=1.0$, \texttt{F} ($7.7\%$) at $\kappa=1.5$, and statistically dominant \texttt{S} ($30.9\%$) at $\kappa=2.0$. Sweeping similarity coupling $\rho_0 \in \{0.2, 0.4, 0.6\}$ yields smooth monotonic decay ($9.8\% \to 7.7\% \to 6.7\%$).
+
+\subsection{Counterintuitive Regimes in the Benchmark}
+\begin{enumerate}
+  \item \textit{``Better rhetoric overcomes any mismatch.''} Table~\ref{tab:g1ab} (left) shows a hard zero-win dead zone for $\xi_A\le 0.25$: expressive clarity transmits existing value but cannot forge innate compatibility.
+  \item \textit{``High-value targets are immediately taken by rivals.''} Table~\ref{tab:g1ab} (right) shows that high selectivity combined with rare preferences ($p_{\text{rare}}\to 0.05$) collapses rival preemption from $11\%$ to $0\%\text{--}1\%$, objectively extending the waiting window.
+  \item \textit{``Extended shallow chatting reveals true character.''} Ablating per-layer penetration ($\delta_k=0$) cuts win rates by $61.4\%$: low-penetration shallow interaction suffers both flatterer false positives and flat-affect false negatives.
+  \item \textit{``Failure is mainly caused by moving too late.''} Over $90\%$ of tight-budget low-SNR cells fall into the critical band (\texttt{.}), meaning naive first-mover rushing does not dominate; reducing pool size $N_{\text{cand}}$ and building verification budget ($\kappa \ge 2.0$) yield far larger gains.
+\end{enumerate}
+
+% ============================================================================
+\section{Conclusion and Limitations}
+% ============================================================================
+We introduced \textbf{MEGUMI}, a symmetric multi-agent framework and reproducible simulation instrument for sequential decision dynamics under finite multi-dimensional budgets and three-stage Energy-Field noisy channels. Three explicit v1 boundaries remain for future work: (1) strict runtime blindness to latent $\xi$ (pure experience good); (2) fixed-strategy dynamics rather than endogenous congestion equilibria; and (3) single-shot terminal commitment without post-match separation and re-entry.
 
 \begin{thebibliography}{13}
 \bibitem{cover2006} T.~M. Cover and J.~A. Thomas, \textit{Elements of Information Theory}, 2nd ed., Wiley-Interscience, 2006.
