@@ -317,7 +317,7 @@ for (const [name, s] of [
   ['FULL MODEL ', sumFull],
   ['NO PENETRAT', sumNoPen],
   ['NO BASE    ', sumNoBase],
-  ['NO OUT     ', sumNoOut],
+  ['NO PLAYER_A OUT', sumNoOut],
   ['LOW DECODER', sumLowDec],
   ['NO SHY BIAS', sumNoShy],
   ['NO BAYESINV', sumNoInv],
@@ -337,16 +337,16 @@ console.log('\n=================================================================
 console.log('GROUP 3: STANDARD HUMAN BASELINE & ANCHOR SENSITIVITY CHECKS');
 console.log('======================================================================');
 
-// 3A: Budget Multiplier kappa sensitivity (1.0 vs 1.5 vs 2.0) at baseline point
+// 3A: Budget Multiplier kappa sensitivity (1.0 vs 1.5 vs 2.0) at baseline point (MC=1000 for tight SE)
 for (const kap of [1.0, 1.5, 2.0]) {
   const scK = tmpl.buildScenario();
   getK('player_kappa').apply!(scK, kap);
-  const cK = evaluateCell(scK, { monteCarloRuns: 400, baseSeed: BASE_SEED, rankBy: 'winRate' });
+  const cK = evaluateCell(scK, { monteCarloRuns: 1000, baseSeed: BASE_SEED, rankBy: 'winRate' });
   const top = Object.values(cK.metrics).sort((a, b) => b.winRate - a.winRate)[0];
   console.log(`[3A] kappa=${kap.toFixed(1)} -> dom=${cK.dominantShortCode} | best=${top.shortCode} (${(top.winRate * 100).toFixed(1)}%)`);
 }
 
-// 3B: Similarity Coupling rho0 sensitivity (0.2 vs 0.4 vs 0.6)
+// 3B: Similarity Coupling rho0 sensitivity (0.2 vs 0.4 vs 0.6, MC=1000)
 import { buildBandedSimilarity } from './core/standardHuman.js';
 for (const rho of [0.2, 0.4, 0.6]) {
   const scR = tmpl.buildScenario();
@@ -356,7 +356,7 @@ for (const rho of [0.2, 0.4, 0.6]) {
     if (ag.outKernel) ag.outKernel.S = sMat;
     if (ag.inKernel) ag.inKernel.S = sMat;
   }
-  const cR = evaluateCell(scR, { monteCarloRuns: 400, baseSeed: BASE_SEED, rankBy: 'winRate' });
+  const cR = evaluateCell(scR, { monteCarloRuns: 1000, baseSeed: BASE_SEED, rankBy: 'winRate' });
   const top = Object.values(cR.metrics).sort((a, b) => b.winRate - a.winRate)[0];
   console.log(`[3B] rho0=${rho.toFixed(1)}  -> dom=${cR.dominantShortCode} | best=${top.shortCode} (${(top.winRate * 100).toFixed(1)}%)`);
 }

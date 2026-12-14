@@ -190,7 +190,7 @@ $$
 
 对于一般参数下的输出核 $M_{\text{out}}$ 与输入核 $M_{\text{in}}$，矩阵乘法不满足交换律，即 $M_{\text{out}} \cdot M_{\text{in}} \neq M_{\text{in}} \cdot M_{\text{out}}$。
 
-**证明（前级坍缩不可逆反例）**：设发送端完全丧失清晰度（$\beta_{\text{out}}^{\text{eff}} = 0, h_{\text{out}} = \mathbf{0}$），则 $M_{\text{out}} = \frac{1}{K}\mathbf{1}\mathbf{1}^\top$ 为秩 1 的全均匀矩阵。此时无论接收端如何清晰（即便 $\beta_{\text{in}}^{\text{eff}} \to +\infty$ 令 $M_{\text{in}} = I_K$），级联结果恒为 $M_{\text{out}} \cdot M_{\text{in}} = \frac{1}{K}\mathbf{1}\mathbf{1}^\top$，所有意图动作的观测分布完全相同、互信息归零；反之，若发送端清晰（$M_{\text{out}} = I_K$）而接收端带有非均匀势场 $h_{\text{in}} \neq \mathbf{0}$，二者乘积保留势场结构。这从数学上严格证明：**前级表达坍缩具有不可逆性，改善前级表达障碍的优先级在一般情形下严格高于单方面迎合后级偏见。**
+**证明（前级坍缩不可逆反例）**：设发送端完全丧失清晰度（$\beta_{\text{out}}^{\text{eff}} = 0, h_{\text{out}} = \mathbf{0}$），则 $M_{\text{out}} = \frac{1}{K}\mathbf{1}\mathbf{1}^\top$ 为秩 1 的全均匀矩阵。此时无论接收端如何清晰（即便 $\beta_{\text{in}}^{\text{eff}} \to +\infty$ 令 $M_{\text{in}} = I_K$），级联结果恒为 $M_{\text{out}} \cdot M_{\text{in}} = \frac{1}{K}\mathbf{1}\mathbf{1}^\top$，所有意图动作的观测分布完全相同、互信息归零；反之，若发送端清晰（$M_{\text{out}} = I_K$）而接收端带有非均匀势场 $h_{\text{in}} \neq \mathbf{0}$，二者乘积保留势场结构。这从数学上严格刻画了数据处理不等式的**边界非对称性：前级完全表达坍缩在下游具有不可逆性**。
 
 ---
 

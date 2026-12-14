@@ -1,15 +1,14 @@
 /**
- * Standard Human Baseline Profile (Zero-Point Anchor for All Scenarios & Characters)
+ * Standard Human Reference Profile (Centralized Reference Convention for All Scenarios & Characters)
  *
- * Every parameter is anchored to an explicit dimensionless or physical reference point
- * (zero arbitrary magic numbers). All characters in any scenario template should be
- * expressed strictly as explicit deviations from `STANDARD_HUMAN`.
+ * Centralizes baseline parameters into a single standardized convention so that all characters
+ * in any scenario template are expressed strictly as explicit deviations from `STANDARD_HUMAN`.
  */
 
 import { ActionSpec, KernelConfig, Matrix } from './types.js';
 
 export const STANDARD_HUMAN = {
-  /** Exact inverse temperature where K=6 banded S(rho=0.4) yields p_acc = 50% single-layer accuracy */
+  /** Reference inverse temperature where K=6 banded S(rho=0.4) yields ~56-58% single-layer accuracy (exact 50% at beta~2.01) */
   betaC: 2.35,
   /** Adjacent semantic similarity coupling in tridiagonal banded S */
   rho0: 0.40,

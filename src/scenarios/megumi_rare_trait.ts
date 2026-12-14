@@ -357,7 +357,7 @@ export const MEGUMI_RARE_TRAIT_TEMPLATE: ScenarioTemplate = {
   name: '★ 旗舰2：纯对称零裁判——平滑含噪产出与加藤惠自主选人',
   displayMode: 'focal_policy_phase',
   envRationale: '彻底删除外部上帝视角裁判与数组顺序偏置：送达产出按 S[a][â]·V_i(a) 平滑衰减（绝不凭空造价值），聪明加藤惠用动态校准 + 乘性序贯贝叶斯反演亲自发出 commit_push 选人。',
-  sceneContext: '【纯对称三层架构】1. 物理层：三段核 + 当面高穿透；2. 价值层：V_delivered = S[a][â]·V_i(a) × 偏好权重 w_Megumi（主角与两类情敌 100% 同规则）；3. 认知层：学习速率 η_learn 在线校准 + 乘性序贯贝叶斯反演，由加藤惠自己的决策函数亲自选出伴侣。',
+  sceneContext: '【纯对称三层架构】1. 物理层：三段核 + 当面高穿透 + 情绪疲劳；2. 价值层：V_delivered = S[a][â]·V_i(a) 仅用于事后客观契合度结算（零上帝视角）；3. 认知层：接收方在执行期严格只看含噪观测 â，执行静态先验逐轮贝叶斯反演并亲自发出 commit_push 选人。',
   coreConclusion: '点击上方三图层与任意格点，直接追踪「没遇见 / 浅层漏筛错过 / 被截胡 / 深度未打动」的真实相变边界。',
   participants: {
     activePlayer: '你（player_A）：以一般人基准为零点，自由调节表达 β_out、精力 κ、不可锻造内敛内核 ξ_A。',
@@ -421,6 +421,11 @@ export const MEGUMI_RARE_TRAIT_TEMPLATE: ScenarioTemplate = {
       sweepValues: [0.8, 1.3, 1.8, 2.3, 2.8],
       apply: (sc, val) => {
         sc.agents[0].budgetMax = { time: val * BASELINE_HUMAN.cPathTime, emotion: val * BASELINE_HUMAN.cPathEmo };
+        sc.agents[0].outKernelFn = createFatigueKernelFn(
+          val * BASELINE_HUMAN.cPathEmo,
+          BASELINE_HUMAN.fatigueDecay,
+          BASELINE_HUMAN.fatigueIdleShift
+        );
       },
     },
     {

@@ -1,0 +1,122 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\newtheorem{axiom}{Axiom}
+\newtheorem{proposition}{Proposition}
+
+\title{\textbf{Sequential Screening and Multi-Agent Decision Dynamics under Finite Budgets and Three-Stage Energy-Field Noisy Channels}}
+\author{Noisy Screening Lab Authors\\
+\small Open-Source Repository: \texttt{noisy-screening-lab} (MIT License)}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present a symmetric, headless multi-agent simulation framework and formal decision-theoretic model for sequential screening under finite multi-dimensional budgets and noisy perception. Actions are decoupled into generalized triples $(C_i(a), \delta_i(a), V_i(a))$ representing objective cost, per-layer carrier penetration, and objective value output. Interactions pass through a three-stage cascaded Energy-Field (Gibbs/Softmax) stochastic channel $P(\hat{a}\mid a) = e_a M_{\text{out}}^{\text{eff}}(a) M_{\text{base}}^{\text{eff}}(a) M_{\text{in}}^{\text{eff}}(a)$ with optional state-dependent emotional fatigue hooks. Strictly adhering to the Data Processing Inequality and experience-good economics, runtime policies observe only distorted actions $\hat{a}$ and perform Bayesian inversion, while post-episode ground-truth compatibility is settled via similarity-attenuated delivered value $V_{\text{delivered}} = S[a][\hat{a}] V_i(a)$. We prove two boundary propositions (closed-form single-step critical cost and boundary irreversibility of upstream collapse), formalize Emotional Intelligence along four orthogonal physical parameters, and evaluate the framework on a reproducible Low-SNR / Flat-Affect Benchmark via an 8-axis orthogonal ablation suite with Common Random Numbers (CRN) paired standard-error critical bands.
+\end{abstract}
+
+\section{Introduction and Axiomatic Foundation}
+In high-stakes real-world screening—such as hiring, venture capital due diligence, and intimate partner search—decision makers operate under strict time and emotional budget constraints while communicating through noisy, biased channels. Classical signaling theory \cite{spence1973} and cheap-talk models \cite{crawford1982} typically analyze equilibrium separation under stylized noise, whereas practical strategy design requires a transparent, falsifiable computational instrument capable of mapping phase transitions across multi-dimensional perturbations.
+
+\begin{axiom}[Utility-Driven Rationality and Multi-Dimensional Finite Budgets]
+Each agent $i \in \mathcal{I} = \{1,\dots,N\}$ chooses actions from a finite discrete space $\mathcal{A}_i$ to maximize a pluggable trajectory utility $U_i(\mathcal{H}_T^{\text{full}})$, subject to a hard multi-dimensional budget constraint $\sum_{t=0}^{T-1} \sum_{j \neq i} \mathbf{C}_i(a_t^{(i\to j)}) \le \mathbf{B}_i \in \mathbb{R}_{\ge 0}^d$.
+\end{axiom}
+
+\begin{axiom}[Three-Stage Noisy Channel and Fog of War]
+Every directed action $a \in \mathcal{A}_i$ from $i$ to $j$ is distorted by a cascaded stochastic channel into a discrete observation $\hat{a}$. Under standard visibility, agent $i$'s runtime history $\mathcal{H}_t^{(i)}$ strictly exposes only its own intended actions and incoming distorted observations $\hat{a}$, never peers' latent states $s_j$, channel parameters, or post-episode ground-truth delivered value.
+\end{axiom}
+
+\begin{axiom}[Experience-Good Separation]
+Runtime decisions depend solely on observable noisy effort $\hat{a}$, whereas post-episode match quality depends on similarity-attenuated objective output $V_{\text{delivered}} = S[a][\hat{a}] V_i(a)$ weighted by receiver preferences $w_j$ \cite{nelson1970,jovanovic1979}.
+\end{axiom}
+
+\noindent\textit{Modeling Scope.} In this preprint we focus on fixed-policy dynamics and phase boundaries under given strategy profiles $\boldsymbol{\pi} = (\pi_1,\dots,\pi_N)$; dynamic equilibrium evolution and market congestion are preserved as future extensions.
+
+\section{Formal Model}
+\subsection{Generalized Action Triple and Three-Stage Energy-Field Channel}
+Each action $a \in \mathcal{A}_i$ is defined by $(C_i(a), \delta_i(a), V_i(a))$, where $\delta_i(a) = (\delta_{\text{out}}, \delta_{\text{base}}, \delta_{\text{in}}) \in \mathbb{R}_{\ge 0}^3$ denotes per-layer carrier penetration. For each layer $k \in \{\text{out}, \text{base}, \text{in}\}$, the effective inverse temperature is:
+\begin{equation}
+\beta_k^{\text{eff}}(a) = \beta_k + \gamma_k \cdot \delta_k(a),
+\end{equation}
+where $\beta_k \ge 0$ is base clarity and $\gamma_k \ge 0$ is layer penetrability. The $K \times K$ row-stochastic transition matrix $M_k^{\text{eff}}(a)$ follows a Gibbs/Softmax energy field \cite{mckelvey1995}:
+\begin{equation}
+M_k^{\text{eff}}(u \to v \mid a) = \frac{\exp\!\bigl(\beta_k^{\text{eff}}(a)\, S_k[u][v] + h_k[v]\bigr)}{\sum_{m=0}^{K-1} \exp\!\bigl(\beta_k^{\text{eff}}(a)\, S_k[u][m] + h_k[m]\bigr)},
+\end{equation}
+where $S_k$ is a strictly diagonally dominant similarity matrix (default tridiagonal banded $S(\rho_0)$) and $h_k \in \mathbb{R}^K$ is a finite potential bias field. The final observation distribution is computed in $O(K^2)$ time as:
+\begin{equation}
+P(\hat{a} \mid a) = e_a \cdot M_{\text{out}}^{\text{eff}}(a) \cdot M_{\text{base}}^{\text{eff}}(a) \cdot M_{\text{in}}^{\text{eff}}(a),
+\end{equation}
+with a single discrete random sample drawn from $P(\hat{a} \mid a)$ (strictly no $\arg\max$). Parameters $(\beta_k, h_k)$ naturally generalize to state-dependent kernels $(\beta_k(B_t, t), h_k(B_t, t))$ to capture emotional fatigue and alertness fluctuations.
+
+\subsection{Receiver Bayesian Inversion and Four-Axis EQ Decomposition}
+By the Data Processing Inequality \cite{shannon1948,cover2006}, a forward stochastic matrix $M_{\text{in}}$ can only add noise or preserve information ($M_{\text{in}} = I_K$). A high-EQ receiver's restoration capability is instead modeled via per-round Bayesian inversion over its subjective channel model $(\hat{M}_{\text{out}}, \hat{M}_{\text{base}})$:
+\begin{equation}
+P_j(a \mid \hat{a}) = \frac{P(\hat{a} \mid a; \hat{M}_{\text{out}}, \hat{M}_{\text{base}})\, P_j(a)}{\sum_{a'} P(\hat{a} \mid a'; \hat{M}_{\text{out}}, \hat{M}_{\text{base}})\, P_j(a') + \varepsilon}.
+\end{equation}
+Building on Salovey \& Mayer \cite{salovey1990}, we decompose Emotional Intelligence into four orthogonal, testable parameters: (1) expressive clarity $\beta_{\text{out}}$, (2) decoding clarity $\beta_{\text{in}}$ and Bayesian inversion, (3) penetration-aware channel selection $\delta_k(a)$, and (4) emotional stability under fatigue.
+
+\section{Analytical Propositions}
+\begin{proposition}[Single-Step Penetration Critical Cost]
+For $T=1$ with scalar cost $C(a)$, high-type prior $P_0$, win payoff $U_{\text{win}}$, low-type cliff loss $L_{\text{ruin}} \ge 0$, and effective delivery probability $p_{\text{del}}(a)$, action $a$ strictly dominates zero-cost withdrawal iff:
+\begin{equation}
+C(a) < C^*(a) = P_0 \cdot p_{\text{del}}(a) \cdot U_{\text{win}} - (1 - P_0) \cdot L_{\text{ruin}}.
+\end{equation}
+\end{proposition}
+
+\begin{proposition}[Boundary Irreversibility of Upstream Collapse]
+Cascaded energy-field matrices are non-commutative ($M_{\text{out}} M_{\text{in}} \neq M_{\text{in}} M_{\text{out}}$). If upstream clarity collapses completely ($\beta_{\text{out}}^{\text{eff}} = 0, h_{\text{out}} = \mathbf{0}$), then $M_{\text{out}} = \frac{1}{K}\mathbf{1}\mathbf{1}^\top$ is rank-1, and for any row-stochastic $M_{\text{in}}$ (even $M_{\text{in}} = I_K$), $M_{\text{out}} M_{\text{in}} = \frac{1}{K}\mathbf{1}\mathbf{1}^\top$ with zero mutual information $I(A;\hat{A})=0$. Thus complete upstream collapse is irreversible downstream.
+\end{proposition}
+
+\section{Reproducible Experiments and 8-Axis Orthogonal Ablations}
+All experiments are reproducible via \texttt{npm run reproduce} (\texttt{src/reproduce\_paper.ts}) using Common Random Numbers (CRN) and a paired standard-error critical band ($|\Delta| < 1.96 \cdot \mathrm{SE}(\Delta)$ marked as \texttt{.}).
+
+We evaluate a Low-SNR / Flat-Affect Benchmark (\texttt{megumi\_rare\_trait.ts}) anchored to a centralized reference convention (\texttt{STANDARD\_HUMAN}: $\beta_c = 2.35$, $\rho_0 = 0.40$, $C_{\text{path}} = (8, 11)$, $V_{\text{base}} = (5,5)$, $\text{fatigueDecay}=0.35$). A concrete pool of $N_{\text{cand}}=6$ candidates (containing exactly one flat-affect, high-decoding target with $h_{\text{idle}} = +0.6$ and $\beta_{\text{in}} = 1.6\beta_c$) is anonymously shuffled each episode alongside two adaptive rivals (rare-trait prevalence $p_{\text{rare}} = 0.15$). Five executable strategies compete: \texttt{W} (withdraw), \texttt{F} (sequential deep-probe with stop-loss), \texttt{S} (two-stage shallow-to-deep funnel), \texttt{D} (self-improve then funnel), and \texttt{P} (parallel deep push).
+
+\begin{table}[h]
+\centering
+\caption{Full 8-Axis Orthogonal Ablation Summary ($\xi_A \times \beta_{\text{out}}$, 25 cells, 300 MC/cell, $N_{\text{cand}}=6, \kappa=1.5$).}
+\label{tab:ablation}
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+Ablation Condition & Mean Best WinRate & $\Delta$ vs. Full & Critical (\texttt{.}) & Empirical Interpretation \\
+\midrule
+\texttt{FULL MODEL} & 4.84\% & --- & 92\% & Reference Low-SNR baseline \\
+\texttt{NO PENETRAT} ($\delta_k=0$) & \textbf{1.87\%} & \textbf{-61.4\%} & 92\% & Primary positive lever (in-person penetration) \\
+\texttt{NO BAYESINV} (raw read) & \textbf{11.04\%} & \textbf{+128.1\%} & 88\% & Bayesian skepticism raises screening bar \\
+\texttt{NO PLAYER\_A OUT} & \textbf{6.20\%} & \textbf{+28.1\%} & 92\% & Validates upstream clarity impact \\
+\texttt{NO RIVALS} & \textbf{5.95\%} & \textbf{+22.9\%} & 80\% & Competition compresses training window \\
+\texttt{LOW DECODER} ($\beta_{\text{in}}=1.2$) & \textbf{4.13\%} & \textbf{-14.6\%} & 88\% & Receiver misreading degrades conversion \\
+\texttt{NO FATIGUE} & \textbf{5.27\%} & \textbf{+8.8\%} & 88\% & Emotional fatigue imposes measurable drag \\
+\texttt{NO BASE} ($M_{\text{base}}=I$) & 4.52\% & -6.6\% & 88\% & Noiseless environment speeds up rivals \\
+\texttt{NO SHY BIAS} ($h_{\text{idle}}=0$) & 5.01\% & +3.6\% & 96\% & Modest flat-affect false-negative tax \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{Standard-Human Sensitivity (Group 3):} Sweeping protagonist budget $\kappa \in \{1.0, 1.5, 2.0\}$ reveals a sharp phase transition: \texttt{0.0\%} at $\kappa=1.0$, \texttt{F (8.8\%)} at $\kappa=1.5$, and statistically dominant \texttt{S (32.3\%)} at $\kappa=2.0$. Sweeping similarity coupling $\rho_0 \in \{0.2, 0.4, 0.6\}$ yields monotonic degradation (\texttt{11.0\%} $\to$ \texttt{8.8\%} $\to$ \texttt{7.5\%}). The high critical-band share (80--96\%) in Table~\ref{tab:ablation} honestly reflects the flat, variance-dominated nature of low-SNR screening under tight budgets.
+
+\section{Limitations and Future Work}
+Three boundaries apply to this v1 release: (1) runtime policies are strictly blind to latent innate trait $\xi$ (pure experience good); (2) strategy profiles are fixed rather than dynamically evolving to congestion equilibria; and (3) terminal commitment ends the episode without breakup or re-entry.
+
+\begin{thebibliography}{13}
+\bibitem{cover2006} T.~M. Cover and J.~A. Thomas, \textit{Elements of Information Theory}, 2nd ed., Wiley-Interscience, 2006.
+\bibitem{crawford1982} V.~P. Crawford and J.~Sobel, ``Strategic information transmission,'' \textit{Econometrica}, 50(6):1431--1451, 1982.
+\bibitem{goleman1995} D.~Goleman, \textit{Emotional Intelligence}, Bantam Books, 1995.
+\bibitem{jovanovic1979} B.~Jovanovic, ``Job matching and the theory of turnover,'' \textit{J. Political Economy}, 87(5):972--990, 1979.
+\bibitem{kahneman2021} D.~Kahneman, O.~Sibony, and C.~R. Sunstein, \textit{Noise: A Flaw in Human Judgment}, Little, Brown Spark, 2021.
+\bibitem{kamenica2011} E.~Kamenica and M.~Gentzkow, ``Bayesian persuasion,'' \textit{American Economic Review}, 101(6):2590--2615, 2011.
+\bibitem{mckelvey1995} R.~D. McKelvey and T.~R. Palfrey, ``Quantal response equilibria for normal form games,'' \textit{Games and Economic Behavior}, 10(1):6--38, 1995.
+\bibitem{nelson1970} P.~Nelson, ``Information and consumer behavior,'' \textit{J. Political Economy}, 78(2):311--329, 1970.
+\bibitem{salovey1990} P.~Salovey and J.~D. Mayer, ``Emotional intelligence,'' \textit{Imagination, Cognition and Personality}, 9(3):185--211, 1990.
+\bibitem{shannon1948} C.~E. Shannon, ``A mathematical theory of communication,'' \textit{Bell System Technical Journal}, 27(3):379--423, 1948.
+\bibitem{simon1955} H.~A. Simon, ``A behavioral model of rational choice,'' \textit{Quarterly J. Economics}, 69(1):99--118, 1955.
+\bibitem{smallwood1973} R.~D. Smallwood and E.~J. Sondik, ``The optimal control of partially observable Markov processes over a finite horizon,'' \textit{Operations Research}, 21(5):1071--1088, 1973.
+\bibitem{spence1973} M.~Spence, ``Job market signaling,'' \textit{Quarterly J. Economics}, 87(3):355--374, 1973.
+\end{thebibliography}
+
+\end{document}
