@@ -30,8 +30,8 @@
 \newtheorem{axiom}{公理}
 \newtheorem{proposition}{命题}
 
-\title{\textbf{有限多元预算与三段能量场含噪信道下的序贯筛选与多主体决策动力学}\\[6pt]
-\large Sequential Screening and Multi-Agent Decision Dynamics under Finite Multi-Dimensional Budgets and Three-Stage Energy-Field Noisy Channels}
+\title{\textbf{MEGUMI：多元预算与三段能量场含噪信道下的多主体序贯筛选博弈}\\[6pt]
+\large MEGUMI: Multi-Agent Energy-Field Games Under Multi-Dimensional Budgets and Imperfect Channels}
 \author{Noisy Screening Lab 研究组\\
 \small 开源仿真引擎与可复现数据仓库：\texttt{noisy-screening-lab}（MIT 协议）}
 \date{2026 年 12 月}
@@ -447,6 +447,15 @@ $3$ 人（先验 33.3\%） & \cellcolor{teal!14}\textbf{\texttt{S} 17\%}(截1\%)
 \begin{enumerate}
   \item \textbf{精力倍率相变（$\kappa \in \{1.0, 1.5, 2.0\}$）}：$\kappa=1.0$ 时胜率为 $0.0\%$；$\kappa=1.5$ 时 \texttt{F} 达 $8.8\%$；$\kappa=2.0$ 时触发剧烈策略相变，两阶段漏斗 \texttt{S} 以 \textbf{$32.3\%$} 成为统计显著占优策略；
   \item \textbf{语义混淆敏感性（$\rho_0 \in \{0.2, 0.4, 0.6\}$）}：最高胜率随 $\rho_0$ 增大呈平滑单调衰减（$11.0\%\to 8.8\%\to 7.5\%$），占优趋势由直接深挖 \texttt{F} 平滑转向先修炼 \texttt{D}，证明结论对基准常量具备稳健性。
+\end{enumerate}
+
+\subsection{实验启示：对现实中 4 条粗浅直觉的反驳}
+上述实验数据并非停留在抽象符号层面，而是直接反驳了现实社交与筛选中 4 条流传最广的粗浅经验：
+\begin{enumerate}
+  \item \textbf{反驳“嘴甜/学话术就能追到任何人”}：组 1A 表明，$\xi_A\le 0.25$ 为绝对零胜率硬门槛死区——在经验品结构下，短期修炼表达（$\beta_{\text{out}}$）只能帮你把已有内核传出去，\textbf{绝无法凭空伪造底层契合度}。
+  \item \textbf{反驳“高价值对象一定会被情敌秒抢走，普通人没机会”}：组 1B 证实，当对象具备高解码筛选力且看重稀缺内生特质（$p_{\text{rare}}\to 0.05$）时，绝大多数功利情敌会被自然过滤，被截胡率从 $11\%$ 断崖降至 $0\%\text{--}1\%$——\textbf{高筛选力客观上为你拉长了“她一直在等你”的等待窗口}。
+  \item \textbf{反驳“线上多聊几天就能看清一个人”}：八维正交消融（表~\ref{tab:ablation}）显示，关闭分渠道当面穿透（$\delta_k=0$）会使平均胜率直接暴跌 \textbf{$61.4\%$}。在强底噪浅层闲聊里空耗精力，既容易被客套陷阱的假阳性误导，又容易把低调的真高价值对象漏筛掉。
+  \item \textbf{反驳“没成只是因为我不够主动/晚了一步”}：在大池紧预算区，超过 $90\%$ 格点落入临界带（\texttt{.}），而组 3A 显示精力倍率从 $\kappa=1.5\to 2.0$ 会触发两阶段漏斗 \texttt{S} 胜率近 4 倍的相变跃升（$8.8\%\to 32.3\%$）。\textbf{真正决定胜率的往往不是“盲目抢跑”，而是先选对小池子（降 $N_{\text{cand}}$）与留足深度验真的精力冗余（提 $\kappa$）。}
 \end{enumerate}
 
 % ============================================================================
