@@ -361,10 +361,38 @@ $0.4$ & \cD & \cD & \cD & \cC & \cW \\
 为了让读者一眼看懂，我们先把所有角色和规则用日常直觉讲清楚（括号内为对应的数学参数注释）：
 \begin{itemize}
   \item \textbf{你（主角）}：精力和时间都有限（默认可支撑 $1.5$ 条完整推进路径，$\kappa=1.5$，对应时间 $12$、情绪 $16.5$），天生带有某种无法靠短期学话术伪造的内敛平稳度（$\xi_A\in[0,1]$，决定深度相处时的稳定产出 $V_{\text{stability}}=10\xi_A$）。你不知道人群里谁是谁，只能靠实际互动去试探。
-  \item \textbf{真·加藤惠（人群里确定有 1 位，但随机藏在 $N_{\text{cand}}=6$ 人中）}：平时在群聊或浅层寒暄里非常低调平淡、存在感极低（低调偏置 $h_{\text{idle}}=+0.6$），但她看人极准（解码清晰度 $\beta_{\text{in}}=1.6\beta_c=3.76$）、情绪极度平稳不易疲惫（疲劳衰减 $d=0.05$），真正看重的是对方能否在平淡日常里稳定接住自己，对浮夸画饼不敏感（偏好权重 $w=\{1.0, 0.1\}$）。
+  \item \textbf{真·加藤惠（人群里确定有 1 位，但随机藏在 $N_{\text{cand}}=6$ 人中）}：平时在群聊或浅层寒暄里非常低调平淡、存在感极低（低调偏置 $h_{\text{idle}}=+0.6$），但她看人极准（解码清晰度 $\beta_{\text{in}}=1.6\beta_c=3.76$）、情绪极度平稳不易疲惫（疲劳衰减系数 $\alpha_{\text{decay}}=0.05$），真正看重的是对方能否在平淡日常里稳定接住自己，对浮夸画饼不敏感（偏好权重 $w=\{1.0, 0.1\}$）。
   \item \textbf{高颜值客套陷阱（人群里确定有 1 位）}：浅层闲聊时特别热情礼貌，看起来比真·加藤惠还主动（客套偏置 $h_{\text{casual}}=+1.5$）；但一旦你升级到高成本的一对一深度约会，她不愿付出真心，立刻敷衍退回观望（\texttt{idle}）露馅。
   \item \textbf{普通冷淡路人（其余 $N_{\text{cand}}-2$ 位）}：一般人基准，对你无感、不主动投入。
   \item \textbf{两位竞争情敌（精力与你完全一样，$\kappa=1.5$）}：人群里只有极少数（比例 $p_{\text{rare}}$）天生具备加藤惠喜欢的内敛平稳内核（产出 $\{10,5\}$），绝大多数（$1-p_{\text{rare}}$）属于有钱有颜但急躁功利的类型（产出 $\{1,10\}$）。
+\end{itemize}
+
+\noindent\textbf{共享 6 动作空间（$\mathcal{A}_i, K=6$）：} 主角与两位情敌共享完全对称的 6 动作空间（锚定 \texttt{STANDARD\_HUMAN}：$\beta_c=2.35, \rho_0=0.40, C_{\text{path}}=(8,11), V_{\text{base}}=(5,5)$），由各自内生平稳度 $\xi\in[0,1]$ 与资源产出 $r$ 参数化（表~\ref{tab:zh-actions}）。其中 \texttt{self\_improve} 仅提升表达清晰度 $\beta_{\text{out}}$，\textbf{无法改变内生平稳度 $\xi$}。
+
+\begin{table}[h]
+\centering
+\caption{Low-SNR / Flat-Affect 标杆案例共享 6 动作空间 $\mathcal{A}_i$（$K=6$）。}
+\label{tab:zh-actions}
+\footnotesize
+\begin{tabular}{@{}clllll@{}}
+\toprule
+$x$ & 动作 ID & 成本 $(t, e)$ & 三层穿透 $(\delta_{\text{out}}, \delta_{\text{base}}, \delta_{\text{in}})$ & 客观产出 $(V_{\text{stab}}, V_{\text{res}})$ & 机制语义 \\
+\midrule
+$0$ & \texttt{withdraw} & $(0, 0)$ & $(0, 0, 0)$（旁路） & $(0, 0)$ & 零成本终态退场 \\
+$1$ & \texttt{idle} & $(0.5, 0)$ & $(0, 0, 0)$ & $(0, 0)$ & 观望等待 \\
+$2$ & \texttt{casual\_social} & $(1.0, 1.0)$ & $(0.3, 0.5, 0.3)$ & $(2\xi, 1)$ & 浅层闲聊（低穿透） \\
+$3$ & \texttt{focused\_date} & $(2.5, 2.0)$ & $(1.2, 3.0, 2.5)$ & $(10\xi, r)$ & 当面一对一深度相处（高穿透） \\
+$4$ & \texttt{commit\_push} & $(1.0, 5.0)$ & $(1.5, 3.0, 3.0)$ & $(12\xi, r)$ & 明确表白/确立关系（终态） \\
+$5$ & \texttt{self\_improve} & $(1.5, 3.5)$ & $(0, 0, 0)$（旁路） & $(0, 0)$ & 仅提升 $\beta_{\text{out}}$（不改 $\xi$） \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{三段信道核、能力调制 $m_i(t)$ 与效用函数闭环：}
+\begin{itemize}
+  \item \textbf{三段核 $(\beta_k, \gamma_k, h_k, S_k)$}：全层统一 $\gamma_k=1.0$ 与三对角相似度矩阵 $S(\rho_0=0.40)$；环境层 $\beta_{\text{base}}=\beta_c=2.35, h_{\text{base}}=\mathbf{0}$；主角扫频 $\beta_{\text{out}}\in[1.20,4.70]$，理想目标 $\beta_{\text{in}}=1.6\beta_c, h_{\text{out}}[1]=+0.6$，客套陷阱 $h_{\text{out}}[2]=+1.5$。
+  \item \textbf{能力调制 $m_i(t)$}：实例化为精力消耗比例 $m_i(t)=1-e_{\text{rem}}(t)/e_{\max}\in[0,1]$，动态调制 $\beta_k(m_t)=\beta_k\cdot\max(0.25, 1-\alpha_{\text{decay}} m_t)$ 与 $h_k(m_t)[1]=h_k[1]+\Delta h_{\text{idle}} m_t$（一般人 $\alpha_{\text{decay}}=0.35, \Delta h_{\text{idle}}=+0.8$；加藤惠 $\alpha_{\text{decay}}=0.05$）。
+  \item \textbf{对称裁决与效用函数 $U_i$}：执行期加藤惠仅观测含噪信号 $\hat{x}$ 并做逐轮贝叶斯反演，当解码诚意达标时自主发出终态 \texttt{commit\_push} 选人；事后契合度独立检验 $\sum w\cdot V_{\text{delivered}}\ge 2.0\times V_{\text{base}}^{\text{stability}}$，主角轨迹效用为 $U_A = 100\cdot\mathbb{I}[\text{被选中}\land\text{真实契合}] - \text{BudgetSpent}_A$。
 \end{itemize}
 
 \noindent\textbf{你的 5 种可选策略（全部严守现实盲区，谁也不能开上帝视角）：}
