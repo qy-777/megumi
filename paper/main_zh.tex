@@ -74,7 +74,7 @@
 
 \begin{table}[h]
 \centering
-\caption{核心符号与物理含义对照表}
+\caption{核心博弈论原语符号对照表（不含过程采样量与具体效用函数内部参数）}
 \label{tab:symbols}
 \begin{tabular}{@{}llp{8.4cm}@{}}
 \toprule
@@ -84,37 +84,29 @@ $\mathcal{I}=\{1,\dots,N\}$ & 有限集合 & 对称交互实体集合（无主�
 $a \in \mathcal{A}_i$ & 私有有限集 & 实体 $i$ 的私有决策（含撤退/观望等零成本终态决策） \\
 $x(a)\in\mathcal{X}$ & $\{0,\dots,K-1\}$ & 决策 $a$ 对外映射的客观信号/产出档位 \\
 $(\mathbf{C}_i(a), \delta_i(a), V_i(a))$ & $\mathbb{R}_{\ge 0}^d \times \mathbb{R}_{\ge 0}^3 \times \mathbb{R}^m$ & 决策三元组：多元消耗、分渠道穿透力、客观体验产出 \\
-$\sigma_i(t)\in\Sigma_i$ & 状态空间 & 实体 $i$ 第 $t$ 轮的内部状态（如冷静态、愤怒态、疲惫态） \\
+$m_i(t)$ & $\mathbb{R}$ & 实体 $i$ 的广义一维实值能力调制函数（具体驱动因素由案例塌缩定义） \\
 $\beta_k, \gamma_k, h_k, S_k$ & $\mathbb{R}_{\ge 0}, \mathbb{R}_{\ge 0}, \mathbb{R}^K, \mathbb{R}^{K\times K}$ & 第 $k\in\{\text{out},\text{base},\text{in}\}$ 层清晰度、可穿透度、势场偏置与相似度矩阵 \\
-$\hat{x}$ & $\{0,\dots,K-1\}$ & 经三段核单次离散采样后对手观测到的含噪产出信号 \\
-$V_{\text{delivered}}$ & $\mathbb{R}^m$ & 事后结算的平滑含噪产出 $S[x][\hat{x}]\cdot V_i(a)$（执行期不可见） \\
-$w_j$ & $\mathbb{R}^m$ & 接收方 $j$ 对不同客观产出维度的主观偏好权重向量 \\
+$U_i(\mathcal{H}_T^{\text{full}})$ & $\mathbb{R}$ & 实体 $i$ 的可插拔终局轨迹效用泛函（偏好权重等参数内生于具体效用设计） \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{三段能量场 Softmax 信道与内部状态依赖核}
+\subsection{三段能量场 Softmax 信道与一维状态能力调制核}
 在定向交互 $i\to j$ 中，对每一层 $k\in\{\text{out},\text{base},\text{in}\}$，决策 $a$ 所携带的分渠道载波穿透力 $\delta_k(a)\ge 0$ 与该层可穿透度 $\gamma_k\ge 0$ 共同决定有效逆温度（有效清晰度）：
 \begin{equation}
-\beta_k^{\text{eff}}(a, \sigma_t) = \beta_k(\sigma_t) + \gamma_k \cdot \delta_k(a).
+\beta_k^{\text{eff}}(a, m_t) = \beta_k(m_t) + \gamma_k \cdot \delta_k(a).
 \end{equation}
-第 $k$ 层 $K\times K$ 行随机转移矩阵 $M_k^{\text{eff}}(a,\sigma_t)$ 由统一 Gibbs/Softmax 能量场生成 \cite{mckelvey1995}：
+第 $k$ 层 $K\times K$ 行随机转移矩阵 $M_k^{\text{eff}}(a,m_t)$ 由统一 Gibbs/Softmax 能量场生成 \cite{mckelvey1995}：
 \begin{equation}
-M_k^{\text{eff}}(u\to v \mid a,\sigma_t) = \frac{\exp\!\bigl(\beta_k^{\text{eff}}(a,\sigma_t)\,S_k[u][v] + h_k(\sigma_t)[v]\bigr)}{\sum_{m=0}^{K-1}\exp\!\bigl(\beta_k^{\text{eff}}(a,\sigma_t)\,S_k[u][m] + h_k(\sigma_t)[m]\bigr)}.
+M_k^{\text{eff}}(u\to v \mid a,m_t) = \frac{\exp\!\bigl(\beta_k^{\text{eff}}(a,m_t)\,S_k[u][v] + h_k(m_t)[v]\bigr)}{\sum_{m=0}^{K-1}\exp\!\bigl(\beta_k^{\text{eff}}(a,m_t)\,S_k[u][m] + h_k(m_t)[m]\bigr)}.
 \end{equation}
-其中 $S_k$ 为严格对角占优的基础语义相似度矩阵（默认三对角带状矩阵 $S(\rho_0)$）；$h_k(\sigma_t)\in\mathbb{R}^K$ 为状态依赖的倾向势场向量。最终观测信号分布以 $O(K^2)$ 复杂度计算：
+其中 $S_k$ 为严格对角占优的基础语义相似度矩阵（默认三对角带状矩阵 $S(\rho_0)$）；$h_k(m_t)\in\mathbb{R}^K$ 为受状态调制的倾向势场向量。最终观测信号分布以 $O(K^2)$ 复杂度计算：
 \begin{equation}
-P(\hat{x}\mid x, a) = e_x \cdot M_{\text{out}}^{\text{eff}}(a,\sigma_i(t))\cdot M_{\text{base}}^{\text{eff}}(a)\cdot M_{\text{in}}^{\text{eff}}(a,\sigma_j(t)),
+P(\hat{x}\mid x, a) = e_x \cdot M_{\text{out}}^{\text{eff}}(a,m_i(t))\cdot M_{\text{base}}^{\text{eff}}(a)\cdot M_{\text{in}}^{\text{eff}}(a,m_j(t)),
 \end{equation}
-并在最终分布上执行\textbf{唯一一次离散随机抽样}（严禁 $\arg\max$）。
+并在最终分布上执行\textbf{唯一一次离散随机抽样}生成过程观测 $\hat{x}$（严禁 $\arg\max$）。
 
-\noindent\textbf{内部状态分析（拒绝将情绪简化为预算消耗比例）：} 现实中，个体的情绪与直觉并非“剩余预算越少越迟钝”的单调函数——例如一个精力极其充沛的个体同样可能处于\textbf{愤怒态}（清晰度骤降且负向敌意势场飙升），而一个精力见底的个体也可能处于\textbf{疲惫退缩态}（清晰度下降且退缩势场 $h_{\text{idle}}$ 抬升）。因此，本模型将情绪刻画为显式的\textbf{内部状态空间 $\Sigma_i$}（如 $\Sigma_i = \{\text{冷静态}, \text{愤怒态}, \text{疲惫态}, \text{亢奋态}\}$），并由状态转移规则 $\sigma_i(t+1) = \Phi_i(\sigma_i(t), \mathcal{H}_t^{(i)}, \mathbf{B}_t)$ 驱动。每个状态映射为一组独特的 $\bigl(\beta_k(\sigma), h_k(\sigma)\bigr)$：
-\begin{itemize}
-  \item \textbf{冷静态}：高基础清晰度 $\beta_k$，中性势场 $h_k\approx\mathbf{0}$；
-  \item \textbf{愤怒态}（可发生在预算饱满时）：清晰度骤降，且负向/冲突档位势场急剧抬升；
-  \item \textbf{疲惫态}（常由持续预算消耗触发）：清晰度衰减，且消极退缩档位势场 $h[\text{idle}]$ 抬升。
-\end{itemize}
-静态核即 $\Sigma_i$ 退化为单点集合（恒处于冷静态）时的特例。
+\noindent\textbf{广义一维实值能力调制函数 $m_i(t)\in\mathbb{R}$：} 在理论核心层，本模型不预设任何具体心理学或社会学标签，仅引入一个连续的一维实函数 $m_i(t)$ 刻画实体信道能力随时间、资源状态、交互历史或外生因素产生的动态起伏，直接作用于核清晰度 $\beta_k(m_t)$ 与势场 $h_k(m_t)$。$m_i(t)$ 具体对应何种现实机制（如人类情绪平稳度、生理疲惫度、团队协作负荷或物理设备信道衰减），全部留待具体案例通过显式塌缩实例化；静态核即 $m_i(t)\equiv\text{const}$ 时的特例。
 
 \subsection{接收方逐轮贝叶斯反演与情商的四维形式化拆分}
 由数据处理不等式 \cite{shannon1948,cover2006} 可知，前向矩阵 $M_{\text{in}}$ 只能增加误判或至多保持无损（$M_{\text{in}}=I_K$）。接收方真正的解码还原能力体现为观测到含噪信号 $\hat{x}$ 后，利用主观认知核 $(\hat{M}_{\text{out}}, \hat{M}_{\text{base}})$ 执行逐轮贝叶斯反演：
@@ -169,7 +161,17 @@ C(a) < C^*(a) = P_0 \cdot p_{\text{del}}(a)\cdot U_{\text{win}} - (1-P_0)\cdot L
 \end{tabular}
 \end{table}
 
-\noindent\textbf{基线退化验证（组 0）：} 在 \texttt{V2-7} 中关闭全部三段核（$M_{\text{out}}=M_{\text{base}}=M_{\text{in}}=I_K$）并令 $T=1$（500 MC），激进策略 \texttt{D} 虽有 $61.6\%$ 胜率，但因误投断崖惩罚导致期望净值为 $-78.60\pm 8.71$，引擎严格判退场 \texttt{W}（$0.00$）占优，与命题 1 闭式解精确吻合。这证明底层引擎在无噪退化边界上无任何逻辑冲突。
+\noindent\textbf{逐案例深度剖析（与第 5 章标杆案例同等标准，仅自由度更低、单轴更纯粹）：}
+\begin{enumerate}
+  \item \textbf{\texttt{V2-1}（异质人群池先验）}：对应招聘/海选中混杂高水分简历的现实场景。理论塌缩为 $N=2$、冻结状态调制与发送端噪声，仅放开人群先验比例与环境清晰度 $\beta_{\text{base}}$。实证显示高穿透直球 \texttt{D}（$52.0\%$）在中等底噪下反超低成本试探，验证了先验由人群构成自然导出的无泄漏机制。
+  \item \textbf{\texttt{V2-2}（分渠道穿透隔离）}：对应“公开高调承诺（高 $\delta_{\text{base}}$）”与“私下精准交付（高 $\delta_{\text{in}}$）”的现实抉择。冻结 $M_{\text{out}}=I$，独立扫描环境底噪与接收偏见。实证显示私下精准策略 \texttt{I}（$51.0\%$）在强接收偏见区稳定胜出，证实分渠道穿透的正交有效性。
+  \item \textbf{\texttt{V2-3}（多矩阵并发预算）}：对应有限精力下“单点死磕 vs 多线并行”的现实资源分配。冻结信道噪声，放开多目标并发与共享预算。并行推进策略 \texttt{P} 胜率达 $91.0\%$，证明并发带宽可由共享预算自然吸收，无需额外硬编码并发上限。
+  \item \textbf{\texttt{V2-4}（个体与群体福利背离）}：对应零和竞争中“个体理性导致群体内耗”的经济学现象。对称设定双方效用并同步记录个体均值与群体总福利，实证复现了个优策略 \texttt{A}（$62.0\%$）与社会总福利最大化解的清晰分离。
+  \item \textbf{\texttt{V2-5}（背景板与认知错觉）}：对应决策者高估自身识人能力（主观假设核 $\hat{\beta} \gg \beta_{\text{true}}$）的过度自信陷阱。冻结真实底噪，扫描主观核偏差，实证显示盲目自信策略 \texttt{N}（$40.0\%$）产生高达 $37\%$ 的翻车率，验证了主观核与真实核严格解耦的必要性。
+  \item \textbf{\texttt{V2-6}（发送端前级坍缩）}：对应高压/嘴笨导致表达完全失真的现实场景，直接检验命题 2。冻结接收端无损（$M_{\text{in}}=I$），令 $\beta_{\text{out}}\to 0$，实证显示前级失真直接抹平下游收益，唯有结构化输出策略 \texttt{O}（$58.0\%$）可缓解坍缩。
+  \item \textbf{\texttt{V2-7}（断崖惩罚与必亏死区，组 0 基线退化）}：对应高风险雷区试错，直接检验命题 1。关闭全部三段核并令 $T=1$（500 MC），激进策略 \texttt{D} 虽有 $61.6\%$ 胜率，但因误投断崖惩罚期望净值跌至 $-78.60\pm 8.71$，引擎严格判退场 \texttt{W}（$0.00$）占优，精确吻合闭式解析解。
+  \item \textbf{\texttt{V2-8}（双边目标错位）}：对应“一方追求确立关系、一方追求维持距离”的非对称诉求。双方绑定独立 \texttt{successCondition}，实证显示在目标错位下，高穿透探测 \texttt{D}（$52.0\%$）能更快触发止损或识别边界，避免陷入无效消耗。
+\end{enumerate}
 
 % ============================================================================
 \section{综合标杆案例：Low-SNR / Flat-Affect 稀缺特质筛选与八维正交消融}
