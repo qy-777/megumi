@@ -71,7 +71,18 @@ export const V2_1_TEMPLATE: ScenarioTemplate = {
     blindSpots: ['未包含多对象并行竞争。'],
   },
   knobs: [
-    { path: 'agents[1].populationPool[2].weight', label: '强客套低质权重 w_fake', min: 0, max: 0.5, step: 0.1, defaultValue: 0.25, sweepValues: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5] },
+    {
+      path: 'agents[1].populationPool[2].weight',
+      label: '强客套低质权重 w_fake (固定总先验 P=0.5)',
+      min: 0, max: 0.5, step: 0.1, defaultValue: 0.25, sweepValues: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5],
+      apply: (sc, val) => {
+        const pool = sc.agents[1].populationPool;
+        if (pool && pool.length >= 4) {
+          pool[2].weight = val;
+          pool[3].weight = Math.max(0, Number((0.5 - val).toFixed(4)));
+        }
+      },
+    },
     { path: 'environment.baseKernel.beta', label: '环境底噪清晰度 β_base', min: 0.4, max: 3.6, step: 0.8, defaultValue: 1.6, sweepValues: [0.4, 1.2, 2.0, 2.8, 3.6] },
   ],
   defaultAxes: { xPath: 'agents[1].populationPool[2].weight', yPath: 'environment.baseKernel.beta' },
@@ -277,7 +288,9 @@ export const V2_3_TEMPLATE: ScenarioTemplate = {
       for (const pid of context.peerIds) {
         if (history.some((h) => h.direction === 'outgoing' && h.peerId === pid && h.selfActionId === 'commit')) continue;
         if (!history.some((h) => h.direction === 'outgoing' && h.peerId === pid && h.selfActionId === 'probe')) {
-          if (selfState.budgetRem < 40) return { targetId: pid, actionId: 'withdraw' };
+          const probeCost = typeof context.actionSpace[2].cost === 'number' ? context.actionSpace[2].cost : 12;
+          const commitCost = typeof context.actionSpace[3].cost === 'number' ? context.actionSpace[3].cost : 30;
+          if (selfState.budgetRem < probeCost + commitCost) return { targetId: pid, actionId: 'withdraw' };
           return { targetId: pid, actionId: 'probe' };
         }
         if (history.some((h) => h.direction === 'incoming' && h.peerId === pid && (h.observedOpponentActionIdx ?? 0) >= 2)) {
@@ -390,10 +403,14 @@ export const V2_4_TEMPLATE: ScenarioTemplate = {
     blindSpots: ['未包含动态策略演化。'],
   },
   knobs: [
-    { path: 'agents[0].actionSpace[3].cost', label: '重注成本 C(commit)', min: 10, max: 50, step: 10, defaultValue: 25, sweepValues: [10, 20, 30, 40, 50] },
+    {
+      path: ['agents[0].actionSpace[3].cost', 'agents[1].actionSpace[3].cost'],
+      label: '双边对称重注成本 C(commit)',
+      min: 10, max: 50, step: 10, defaultValue: 25, sweepValues: [10, 20, 30, 40, 50],
+    },
     { path: 'environment.baseKernel.beta', label: '环境清晰度 β_base', min: 0.4, max: 3.6, step: 0.8, defaultValue: 1.6, sweepValues: [0.4, 1.2, 2.0, 2.8, 3.6] },
   ],
-  defaultAxes: { xPath: 'agents[0].actionSpace[3].cost', yPath: 'environment.baseKernel.beta' },
+  defaultAxes: { xPath: 'agents[0].actionSpace[3].cost|agents[1].actionSpace[3].cost', yPath: 'environment.baseKernel.beta' },
   buildScenario: (): ScenarioConfig => {
     const actions = makeStdActions(6, 25, 6);
     // First valid commit to a target wins that target exclusively
@@ -468,12 +485,12 @@ export const V2_4_TEMPLATE: ScenarioTemplate = {
   },
 };
 
-/** V2-5: Zero-Overhead Background Agents (N=6) + Cognitive Illusion */
+/** V2-5: Zero-Overhead Background Agents (N=5) + Cognitive Illusion */
 export const V2_5_TEMPLATE: ScenarioTemplate = {
   id: 'V2_5_background_and_illusion',
   shortLabel: 'V2-5 背景板与认知错觉',
-  name: 'V2-5：零开销背景板（N=6）与异质池下的主观认知错觉',
-  envRationale: 'N=6（1 中心 + 2 真实异质对手 + 3 零预算无策略背景板），验证背景板严格零干扰，同时考察高估清晰度的主观假设核在异质客套池中的失配。',
+  name: 'V2-5：零开销背景板（N=5）与异质池下的主观认知错觉',
+  envRationale: 'N=5（1 中心 + 1 真实异质对手 + 3 零预算无策略背景板），验证背景板严格零干扰，同时考察高估清晰度的主观假设核在异质客套池中的失配。',
   sceneContext: '【情境】你身处一个 6 人大群，其中 3 人只是潜水背景板，真正与你有关的是 2 位不知底细的潜在合作者，且群里充满客套。 【冲突】潜水背景板不该干扰你的判断，但如果你盲目高估群里信号的清晰度，极易被客套话误导重注。 【问题】主观自信度与环境真实清晰度错配时，收益如何塌陷？',
   coreConclusion: '3 名零预算背景板对真实博弈结果严格零干扰（误差 0.0）；当主观清晰度过低（β_assumed = 0.5）时，低清区退回撤退（W）、高清区由严格筛选（S）占优；当主观与真实清晰度达到中等以上（β_true ≥ 1.2, β_assumed ≥ 1.75）时，朴素贝叶斯（N）占优。',
   participants: {
@@ -681,7 +698,18 @@ export const V2_7_TEMPLATE: ScenarioTemplate = {
   },
   knobs: [
     { path: 'horizonT', label: '规划时间步长 T', min: 1, max: 8, step: 1, defaultValue: 4, sweepValues: [1, 2, 3, 4, 6, 8] },
-    { path: 'agents[1].populationPool[2].weight', label: '剥削变体权重 w_exploit', min: 0.05, max: 0.45, step: 0.1, defaultValue: 0.25, sweepValues: [0.05, 0.15, 0.25, 0.35, 0.45] },
+    {
+      path: 'agents[1].populationPool[2].weight',
+      label: '剥削变体权重 w_exploit (固定总先验)',
+      min: 0.05, max: 0.45, step: 0.1, defaultValue: 0.25, sweepValues: [0.05, 0.15, 0.25, 0.35, 0.45],
+      apply: (sc, val) => {
+        const pool = sc.agents[1].populationPool;
+        if (pool && pool.length >= 3) {
+          pool[2].weight = val;
+          pool[1].weight = Math.max(0, Number((0.45 - val).toFixed(4)));
+        }
+      },
+    },
   ],
   defaultAxes: { xPath: 'horizonT', yPath: 'agents[1].populationPool[2].weight' },
   buildScenario: (): ScenarioConfig => {

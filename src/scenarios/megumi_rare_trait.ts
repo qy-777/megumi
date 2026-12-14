@@ -79,11 +79,13 @@ function bindRareTraitObjectives(sc: ScenarioConfig, xiA: number, pRare: number)
   }
 
   const targetIds = getTargetIds(sc);
+  // Dimensionless compatibility threshold: >= 2.0x STANDARD_HUMAN deep stability output (scale-invariant!)
+  const COMPAT_THRESHOLD = 2.0 * BASELINE_HUMAN.deepOutput.stability;
   const checkRealCompatibility = (h: readonly FullHistoryRecord[], suitorId: string, megumiId: string): boolean => {
     const totalVal = h
       .filter((r) => r.fromId === suitorId && r.toId === megumiId)
       .reduce((s, r) => s + dotValue(r.deliveredValue, MEGUMI_PREF_WEIGHTS), 0);
-    return totalVal >= 10;
+    return totalVal >= COMPAT_THRESHOLD;
   };
 
   sc.agents[0].objective = {
