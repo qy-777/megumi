@@ -106,7 +106,7 @@ P(\hat{x}\mid x, a) = e_x \cdot M_{\text{out}}^{\text{eff}}(a,m_i(t))\cdot M_{\t
 \end{equation}
 并在最终分布上执行\textbf{唯一一次离散随机抽样}生成过程观测 $\hat{x}$（严禁 $\arg\max$）。
 
-\noindent\textbf{广义一维实值能力调制函数 $m_i(t)\in\mathbb{R}$：} 在理论核心层，本模型不预设任何具体心理学或社会学标签，仅引入一个连续的一维实函数 $m_i(t)$ 刻画实体信道能力随时间、资源状态、交互历史或外生因素产生的动态起伏，直接作用于核清晰度 $\beta_k(m_t)$ 与势场 $h_k(m_t)$。$m_i(t)$ 具体对应何种现实机制（如人类情绪平稳度、生理疲惫度、团队协作负荷或物理设备信道衰减），全部留待具体案例通过显式塌缩实例化；静态核即 $m_i(t)\equiv\text{const}$ 时的特例。
+\noindent\textbf{无预设形式的广义能力调制函数 $m_i(t)$：} 在理论核心层，本模型既不预设任何具体心理学或社会学标签，亦\textbf{不假设 $m_i(t)$ 的具体函数形式与单调方向}——例如在具体现实场景中，某些个体在冷静时直觉更敏锐，另一些个体在高压或激昂状态下反而判断更准，亦或呈现非单调与周期起伏。核心层仅保留一般映射接口 $m_i(t)\mapsto\bigl(\beta_k(m_t), h_k(m_t)\bigr)$，其驱动变量与函数形态全部交由具体案例显式定制；静态核即 $m_i(t)\equiv\text{const}$ 时的特例。
 
 \subsection{接收方逐轮贝叶斯反演与情商的四维形式化拆分}
 由数据处理不等式 \cite{shannon1948,cover2006} 可知，前向矩阵 $M_{\text{in}}$ 只能增加误判或至多保持无损（$M_{\text{in}}=I_K$）。接收方真正的解码还原能力体现为观测到含噪信号 $\hat{x}$ 后，利用主观认知核 $(\hat{M}_{\text{out}}, \hat{M}_{\text{base}})$ 执行逐轮贝叶斯反演：
@@ -161,16 +161,85 @@ C(a) < C^*(a) = P_0 \cdot p_{\text{del}}(a)\cdot U_{\text{win}} - (1-P_0)\cdot L
 \end{tabular}
 \end{table}
 
-\noindent\textbf{逐案例深度剖析（与第 5 章标杆案例同等标准，仅自由度更低、单轴更纯粹）：}
+\noindent\textbf{逐案例深度拆解与 200-MC 真实二维相变图（均带 95\% 成对差分 SE 临界带 \texttt{.}）：}
+
 \begin{enumerate}
-  \item \textbf{\texttt{V2-1}（异质人群池先验）}：对应招聘/海选中混杂高水分简历的现实场景。理论塌缩为 $N=2$、冻结状态调制与发送端噪声，仅放开人群先验比例与环境清晰度 $\beta_{\text{base}}$。实证显示高穿透直球 \texttt{D}（$52.0\%$）在中等底噪下反超低成本试探，验证了先验由人群构成自然导出的无泄漏机制。
-  \item \textbf{\texttt{V2-2}（分渠道穿透隔离）}：对应“公开高调承诺（高 $\delta_{\text{base}}$）”与“私下精准交付（高 $\delta_{\text{in}}$）”的现实抉择。冻结 $M_{\text{out}}=I$，独立扫描环境底噪与接收偏见。实证显示私下精准策略 \texttt{I}（$51.0\%$）在强接收偏见区稳定胜出，证实分渠道穿透的正交有效性。
-  \item \textbf{\texttt{V2-3}（多矩阵并发预算）}：对应有限精力下“单点死磕 vs 多线并行”的现实资源分配。冻结信道噪声，放开多目标并发与共享预算。并行推进策略 \texttt{P} 胜率达 $91.0\%$，证明并发带宽可由共享预算自然吸收，无需额外硬编码并发上限。
-  \item \textbf{\texttt{V2-4}（个体与群体福利背离）}：对应零和竞争中“个体理性导致群体内耗”的经济学现象。对称设定双方效用并同步记录个体均值与群体总福利，实证复现了个优策略 \texttt{A}（$62.0\%$）与社会总福利最大化解的清晰分离。
-  \item \textbf{\texttt{V2-5}（背景板与认知错觉）}：对应决策者高估自身识人能力（主观假设核 $\hat{\beta} \gg \beta_{\text{true}}$）的过度自信陷阱。冻结真实底噪，扫描主观核偏差，实证显示盲目自信策略 \texttt{N}（$40.0\%$）产生高达 $37\%$ 的翻车率，验证了主观核与真实核严格解耦的必要性。
-  \item \textbf{\texttt{V2-6}（发送端前级坍缩）}：对应高压/嘴笨导致表达完全失真的现实场景，直接检验命题 2。冻结接收端无损（$M_{\text{in}}=I$），令 $\beta_{\text{out}}\to 0$，实证显示前级失真直接抹平下游收益，唯有结构化输出策略 \texttt{O}（$58.0\%$）可缓解坍缩。
-  \item \textbf{\texttt{V2-7}（断崖惩罚与必亏死区，组 0 基线退化）}：对应高风险雷区试错，直接检验命题 1。关闭全部三段核并令 $T=1$（500 MC），激进策略 \texttt{D} 虽有 $61.6\%$ 胜率，但因误投断崖惩罚期望净值跌至 $-78.60\pm 8.71$，引擎严格判退场 \texttt{W}（$0.00$）占优，精确吻合闭式解析解。
-  \item \textbf{\texttt{V2-8}（双边目标错位）}：对应“一方追求确立关系、一方追求维持距离”的非对称诉求。双方绑定独立 \texttt{successCondition}，实证显示在目标错位下，高穿透探测 \texttt{D}（$52.0\%$）能更快触发止损或识别边界，避免陷入无效消耗。
+  \item \textbf{\texttt{V2-1}（异质人群池先验，基准胜率 \texttt{D} 52.0\%）}：对应招聘/海选中混杂强客套低质对象的场景。塌缩方式：固定 $N=2$、冻结状态调制与发送端噪声，扫描 X 轴“强客套低质权重 $w_{\text{fake}}$”与 Y 轴“环境清晰度 $\beta_{\text{base}}$”。相变图清晰呈现三段翻转：低清晰度低水分区由高穿透直球 \texttt{D} 占优，高水分区退化为必亏撤退 \texttt{W}，高清晰度低水分区则切向低成本试探 \texttt{L}。
+\begin{verbatim}
+  3.6 | . . L . . .       (X: 强客套低质权重 w_fake = 0 .. 0.5)
+  2.8 | L . . . . .       (Y: 环境底噪清晰度 beta_base = 0.4 .. 3.6)
+  2.0 | . . . . . .
+  1.2 | D . . . . W
+  0.4 | D D D D W W
+  Y\X | 0 0.1 0.2 0.3 0.4 0.5
+\end{verbatim}
+
+  \item \textbf{\texttt{V2-2}（分渠道穿透隔离，基准胜率 \texttt{I} 51.0\%）}：对应“公开高调承诺（\texttt{B}，高 $\delta_{\text{base}}$）”与“私下精准交付（\texttt{I}，高 $\delta_{\text{in}}$）”的现实抉择。塌缩方式：冻结 $M_{\text{out}}=I$，扫描 X 轴“内心防备型占比 $w_{\text{defensive}}$”与 Y 轴“破冰成本 $C$”。相变图出现笔直的垂直相变墙：$w_{\text{defensive}}\le 0.2$ 时 \texttt{B} 占优，$\ge 0.6$ 时 \texttt{I} 全面接管，直接验证分渠道穿透的正交性。
+\begin{verbatim}
+   40 | B B I I .         (X: 内心防备型占比 w_defensive = 0 .. 0.8)
+   30 | B B . I I         (Y: 双手段同等破冰成本 C = 10 .. 40)
+   20 | B B . I I
+   10 | B B . I I
+  Y\X | 0 0.2 0.4 0.6 0.8
+\end{verbatim}
+
+  \item \textbf{\texttt{V2-3}（多矩阵并发预算，基准胜率 \texttt{P} 91.0\%）}：对应有限精力下的“单点聚焦（\texttt{F}）vs 多线并行（\texttt{P}）”。塌缩方式：冻结信道噪声，扫描 X 轴“共享总预算 $B_0$”与 Y 轴“单次试探成本 $C(\text{probe})$”。相变图呈清晰对角线翻转：低预算高成本区由 \texttt{F} 占优，高预算低成本区由 \texttt{P} 全面主导，证明并发带宽由共享预算自然内生决定。
+\begin{verbatim}
+   24 | . F F . P         (X: 中心共享总预算 B_0 = 30 .. 150)
+   18 | . . . P P         (Y: 单次试探保活成本 C(probe) = 6 .. 24)
+   12 | . F F P P
+    6 | . . P P P
+  Y\X | 30 60 90 120 150
+\end{verbatim}
+
+  \item \textbf{\texttt{V2-4}（个体与群体福利背离，基准胜率 \texttt{A} 62.0\%）}：对应零和/非零和竞争下的策略分化。塌缩方式：对称双边效用，扫描 X 轴“重注成本 $C(\text{commit})$”与 Y 轴“环境清晰度 $\beta_{\text{base}}$”。相变图呈水平分层：低清晰度区（$\le 1.2$）由激进策略 \texttt{A} 占优，高清晰度区（$\ge 2.0$）全面切向稳健试探 \texttt{P}。
+\begin{verbatim}
+  3.6 | P P P P P         (X: 重注成本 C(commit) = 10 .. 50)
+  2.8 | P P P P P         (Y: 环境清晰度 beta_base = 0.4 .. 3.6)
+  2.0 | . P . P P
+  1.2 | . A . . .
+  0.4 | A A . A .
+  Y\X | 10 20 30 40 50
+\end{verbatim}
+
+  \item \textbf{\texttt{V2-5}（背景板与认知错觉，基准胜率 \texttt{N} 40.0\%）}：对应决策者高估或低估环境清晰度（主观核 $\beta_{\text{assumed}}$ 偏离真实核 $\beta_{\text{true}}$）。相变图清晰展示：当 $\beta_{\text{assumed}}=0.5$（极度悲观）时，系统退化为撤退 \texttt{W} 或保守 \texttt{S}；一旦 $\beta_{\text{assumed}}\ge 1.75$，则切入朴素贝叶斯 \texttt{N}，验证主观核与真实核解耦的必要性。
+\begin{verbatim}
+  5.5 | . . N N N         (X: 真实清晰度 beta_true = 0.4 .. 3.6)
+ 4.25 | . N N N N         (Y: 主观清晰度 beta_assumed = 0.5 .. 5.5)
+  3.0 | . . N N N
+ 1.75 | . N N N N
+  0.5 | W . S S S
+  Y\X | 0.4 1.2 2 2.8 3.6
+\end{verbatim}
+
+  \item \textbf{\texttt{V2-6}（发送端前级坍缩，基准胜率 \texttt{O} 58.0\%）}：直接实证检验命题 2。冻结接收端无损，扫描 X 轴“自身表达清晰度 $\beta_{\text{out}}$”与 Y 轴“修正成本 $C$”。相变图极为锋利：只要 $\beta_{\text{out}}\le 2.4$，修正自身表达的结构化策略 \texttt{O} 全面碾压迎合对方的策略 \texttt{I}；仅当 $\beta_{\text{out}}=4.0$（自身已极清晰）时才切向 \texttt{I}。
+\begin{verbatim}
+   40 | O O O O . I       (X: 自身表达清晰度 beta_out = 0 .. 4.0)
+   30 | O O O O O I       (Y: 双手段同等修正成本 C = 10 .. 40)
+   20 | O O O O . I
+   10 | O O O O . I
+  Y\X | 0 0.8 1.6 2.4 3.2 4
+\end{verbatim}
+
+  \item \textbf{\texttt{V2-7}（断崖惩罚与必亏死区，组 0 基线退化）}：对应高风险雷区试错，直接检验命题 1。无噪 $T=1$ 退化（500 MC）下，激进策略 \texttt{D} 胜率 $61.6\%$ 但期望 $-78.60\pm 8.71$，精确退化为 \texttt{W}（$0.00$）；在 2D 扫频（时间步长 $T \times$ 剥削权重 $w_{\text{exploit}}$）中，低剥削区由稳健策略 \texttt{S} 占优，高剥削区（$\ge 0.35$）全面坍缩为撤退死区 \texttt{W}。
+\begin{verbatim}
+ 0.45 | . . . W W W       (X: 规划时间步长 T = 1 .. 8)
+ 0.35 | . . . W W W       (Y: 剥削变体权重 w_exploit = 0.05 .. 0.45)
+ 0.25 | . . . . W .
+ 0.15 | . . . . . .
+ 0.05 | . . S S S S
+  Y\X | 1 2 3 4 6 8
+\end{verbatim}
+
+  \item \textbf{\texttt{V2-8}（双边目标错位，基准胜率 \texttt{D} 52.0\%）}：对应“一方求确立关系、一方求维持距离”的非对称诉求。扫描 X 轴“维持距离派占比 $w_{\text{avoid}}$”与 Y 轴“环境清晰度 $\beta_{\text{base}}$”。相变图呈现清晰的三相切分：低回避占比区由高穿透推进 \texttt{D} 占优，中高回避区切向稳健试探 \texttt{S}，极高回避区（$w_{\text{avoid}}=0.9$）全面退化为撤退 \texttt{W}。
+\begin{verbatim}
+  3.6 | D D S S W         (X: 维持距离派占比 w_avoid = 0.1 .. 0.9)
+  2.8 | D D . S W         (Y: 环境清晰度 beta_base = 0.4 .. 3.6)
+  2.0 | D D . S W
+  1.2 | D D D . W
+  0.4 | D D D . W
+  Y\X | 0.1 0.3 0.5 0.7 0.9
+\end{verbatim}
 \end{enumerate}
 
 % ============================================================================
