@@ -214,25 +214,103 @@ const resAblD = runSweep2D(
 );
 print2DMap('Group 2D [ABLATION LOW]: Low-Decoding Receiver beta_in = 1.2 (xi_A x beta_out)', resAblD, false);
 
-// Structured Ablation Summary
+// Ablation E: Environment Base Noise OFF (M_base = I)
+const scAblE = tmpl.buildScenario();
+scAblE.environment.baseKernel.enabled = false;
+const resAblE = runSweep2D(
+  scAblE,
+  { path: xXi.path, label: xXi.label, values: xXi.sweepValues!, apply: xXi.apply },
+  { path: yBeta.path, label: yBeta.label, values: yBeta.sweepValues!, apply: yBeta.apply },
+  { monteCarloRuns: MC_RUNS, baseSeed: BASE_SEED, zThreshold: 1.96, rankBy: 'winRate' }
+);
+
+// Ablation F: Sender Output Noise OFF (M_out = I for player_A, testing Proposition 2 front-end impact)
+const scAblF = tmpl.buildScenario();
+scAblF.agents[0].outKernel.enabled = false;
+scAblF.agents[0].outKernelFn = undefined;
+const resAblF = runSweep2D(
+  scAblF,
+  { path: xXi.path, label: xXi.label, values: xXi.sweepValues!, apply: xXi.apply },
+  { path: yBeta.path, label: yBeta.label, values: yBeta.sweepValues!, apply: yBeta.apply },
+  { monteCarloRuns: MC_RUNS, baseSeed: BASE_SEED, zThreshold: 1.96, rankBy: 'winRate' }
+);
+
+// Ablation G: Rival Competition OFF (rivals withdraw immediately, isolating pure competition pressure)
+const scAblG = tmpl.buildScenario();
+for (const ag of scAblG.agents) {
+  if (ag.id.startsWith('rival_')) {
+    ag.policyFn = () => ({ targetId: 'target_1', actionId: 'withdraw' });
+  }
+}
+const resAblG = runSweep2D(
+  scAblG,
+  { path: xXi.path, label: xXi.label, values: xXi.sweepValues!, apply: xXi.apply },
+  { path: yBeta.path, label: yBeta.label, values: yBeta.sweepValues!, apply: yBeta.apply },
+  { monteCarloRuns: MC_RUNS, baseSeed: BASE_SEED, zThreshold: 1.96, rankBy: 'winRate' }
+);
+
+// Ablation H: Receiver Bayesian Inversion OFF (Megumi uses naive raw observation a_hat >= 3 instead of Bayesian inversion)
+const scAblH = tmpl.buildScenario();
+const disableInversion = (sc: ScenarioConfig) => {
+  for (const ag of sc.agents) {
+    if (ag.fixedTrueState === 2) {
+      ag.policyFn = (s, h) => {
+        const activeSuitors = ['player_A', 'rival_1', 'rival_2'].filter((sid) =>
+          h.some((r) => r.direction === 'incoming' && r.peerId === sid)
+        );
+        if (activeSuitors.length === 0) return [];
+        const scored = activeSuitors.map((sid, idx) => {
+          const incoming = h.filter((r) => r.direction === 'incoming' && r.peerId === sid);
+          const rawDeep = incoming.filter((r) => (r.observedOpponentActionIdx ?? 0) >= 3).length;
+          return { sid, score: rawDeep + ((s.t + idx) % activeSuitors.length) * 1e-6, rawDeep };
+        });
+        scored.sort((a, b) => b.score - a.score);
+        if (scored[0].rawDeep >= 2) return { targetId: scored[0].sid, actionId: 'commit_push' };
+        return scored.map((it, idx) => ({ targetId: it.sid, actionId: it.rawDeep >= 1 && idx === 0 ? 'focused_date' : 'idle' }));
+      };
+    }
+  }
+};
+disableInversion(scAblH);
+const resAblH = runSweep2D(
+  scAblH,
+  {
+    path: xXi.path,
+    label: xXi.label,
+    values: xXi.sweepValues!,
+    apply: (s, v) => {
+      xXi.apply!(s, v);
+      disableInversion(s);
+    },
+  },
+  { path: yBeta.path, label: yBeta.label, values: yBeta.sweepValues!, apply: yBeta.apply },
+  { monteCarloRuns: MC_RUNS, baseSeed: BASE_SEED, zThreshold: 1.96, rankBy: 'winRate' }
+);
+
+// Structured Full 8-Axis Ablation Summary
 const sumFull = summarizeGrid(res1A);
 const sumNoPen = summarizeGrid(resAblA);
 const sumNoFat = summarizeGrid(resAblB);
 const sumNoShy = summarizeGrid(resAblC);
 const sumLowDec = summarizeGrid(resAblD);
-console.log('\n=== 4-AXIS ORTHOGONAL ABLATION SUMMARY (xi_A x beta_out, 25 cells, MC=300) ===');
-console.log(
-  `[FULL MODEL ] meanBestWinRate=${(sumFull.meanBestWinRate * 100).toFixed(2)}% | critical=${(sumFull.criticalRatio * 100).toFixed(0)}% | dom=${JSON.stringify(sumFull.domCounts)}`
-);
-console.log(
-  `[NO PENETRAT] meanBestWinRate=${(sumNoPen.meanBestWinRate * 100).toFixed(2)}% | critical=${(sumNoPen.criticalRatio * 100).toFixed(0)}% | dom=${JSON.stringify(sumNoPen.domCounts)}`
-);
-console.log(
-  `[NO FATIGUE ] meanBestWinRate=${(sumNoFat.meanBestWinRate * 100).toFixed(2)}% | critical=${(sumNoFat.criticalRatio * 100).toFixed(0)}% | dom=${JSON.stringify(sumNoFat.domCounts)}`
-);
-console.log(
-  `[NO SHY BIAS] meanBestWinRate=${(sumNoShy.meanBestWinRate * 100).toFixed(2)}% | critical=${(sumNoShy.criticalRatio * 100).toFixed(0)}% | dom=${JSON.stringify(sumNoShy.domCounts)}`
-);
-console.log(
-  `[LOW DECODER] meanBestWinRate=${(sumLowDec.meanBestWinRate * 100).toFixed(2)}% | critical=${(sumLowDec.criticalRatio * 100).toFixed(0)}% | dom=${JSON.stringify(sumLowDec.domCounts)}`
-);
+const sumNoBase = summarizeGrid(resAblE);
+const sumNoOut = summarizeGrid(resAblF);
+const sumNoRiv = summarizeGrid(resAblG);
+const sumNoInv = summarizeGrid(resAblH);
+console.log('\n=== FULL 8-AXIS ORTHOGONAL ABLATION SUMMARY (xi_A x beta_out, 25 cells, MC=300) ===');
+for (const [name, s] of [
+  ['FULL MODEL ', sumFull],
+  ['NO PENETRAT', sumNoPen],
+  ['NO BASE    ', sumNoBase],
+  ['NO OUT     ', sumNoOut],
+  ['LOW DECODER', sumLowDec],
+  ['NO SHY BIAS', sumNoShy],
+  ['NO BAYESINV', sumNoInv],
+  ['NO RIVALS  ', sumNoRiv],
+  ['NO FATIGUE ', sumNoFat],
+] as const) {
+  const deltaPct = sumFull.meanBestWinRate > 0 ? ((s.meanBestWinRate - sumFull.meanBestWinRate) / sumFull.meanBestWinRate) * 100 : 0;
+  console.log(
+    `[${name}] meanBestWinRate=${(s.meanBestWinRate * 100).toFixed(2)}% (${deltaPct >= 0 ? '+' : ''}${deltaPct.toFixed(1)}%) | critical=${(s.criticalRatio * 100).toFixed(0)}% | dom=${JSON.stringify(s.domCounts)}`
+  );
+}
