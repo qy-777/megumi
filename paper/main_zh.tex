@@ -1,0 +1,295 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=0.95in]{geometry}
+\usepackage{xeCJK}
+\setCJKmainfont[BoldFont=Songti SC Bold, ItalicFont=Kaiti SC]{Songti SC}
+\setCJKsansfont{PingFang SC}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\hypersetup{colorlinks=true, linkcolor=blue!60!black, citecolor=blue!60!black, urlcolor=blue!60!black}
+\linespread{1.22}
+
+\newtheorem{axiom}{公理}
+\newtheorem{proposition}{命题}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  frame=single,
+  rulecolor=\color{gray!40},
+  backgroundcolor=\color{gray!6},
+  breaklines=true
+}
+
+\title{\textbf{有限预算与三段能量场含噪信道下的序贯筛选与多主体决策动力学}\\[6pt]
+\large Sequential Screening and Multi-Agent Decision Dynamics under Finite Budgets and Three-Stage Energy-Field Noisy Channels}
+\author{Noisy Screening Lab 研究组\\
+\small 开源仿真引擎与可复现数据仓库：\texttt{noisy-screening-lab}（MIT 协议）}
+\date{2026 年 12 月}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+在亲密关系匹配、人才招聘、风险投资尽调与组织协作等高风险序贯决策场景中，决策者普遍面临有限时间与情绪预算约束下的强噪声筛选困境：发送方的善意与能力在表达端可能失真，在传播环境中可能被底噪淹没，在接收端亦可能被偏见与钝感误读。本文提出一套完全对称、无头（Headless）的多主体含噪序贯筛选形式化模型与计算仿真框架。模型将广义离散动作解耦为三元组 $\bigl(C_i(a), \delta_i(a), V_i(a)\bigr)$，分别刻画多元客观消耗、分渠道载波穿透力与客观体验产出；定向感知过程由三级级联能量场（Gibbs/Softmax）随机矩阵 $P(\hat{a}\mid a) = e_a M_{\text{out}}^{\text{eff}}(a) M_{\text{base}}^{\text{eff}}(a) M_{\text{in}}^{\text{eff}}(a)$ 统一表达，并自然支持状态依赖的情绪疲劳核泛化。严格遵循信息论数据处理不等式与经验品经济学原则，执行期策略仅观测含噪落地动作 $\hat{a}$ 并执行逐轮贝叶斯反演，事后长期契合度则按相似度衰减产出 $V_{\text{delivered}} = S[a][\hat{a}] V_i(a)$ 独立结算，彻底杜绝上帝视角泄漏。理论上，我们证明了单步穿透临界成本闭式解（命题 1）与前级表达完全坍缩的边界不可逆性（命题 2），并将心理学中的情商（EQ）形式化拆解为四个可独立检验的正交物理维度。实证上，我们在统一标准人类参考基准（\texttt{STANDARD\_HUMAN}）下构建了低信噪比/低调偏置基准场景（Low-SNR / Flat-Affect Benchmark），通过同种子成对差分标准误临界带（CRN Paired-SE），完整执行了基线退化（组 0）、二维扰动场相变扫频（组 1）、全系统八维正交消融（组 2）与标准人基准敏感性检验（组 3），揭示了分渠道穿透（-61.4\%）、发送端失真（+28.1\%）、竞争压缩（+22.9\%）、贝叶斯审慎门槛效应（+128.1\%）以及精力预算相变（$\kappa=1.0\to 2.0$ 胜率由 $0.0\%$ 跃升至 $32.3\%$）等非平凡动力学规律。
+
+\medskip
+\noindent\textbf{关键词：} 含噪序贯筛选；能量场 Softmax 信道；分渠道穿透；经验品匹配；情商形式化；正交消融实验
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ============================================================================
+\section{引言与核心公理体系}
+% ============================================================================
+\subsection{研究背景与问题提出}
+现实世界中的大多数序贯筛选问题（如长期伴侣搜寻、核心岗位招聘、早期风险投资筛选），其根本难度并不在于信息完全对称条件下的高阶策略博弈，而在于\textbf{有限精力与时间预算下的强噪声识别}。在交互过程中，即便双方均无恶意欺骗，行动者的真实意图仍会依次经历三重失真：
+\begin{enumerate}
+  \item \textbf{发送端表达失真（$M_{\text{out}}$）}：个体因表达能力不足、紧张或刻意低调（Flat-Affect），导致发出的行为信号偏离真实意图；
+  \item \textbf{环境底噪干扰（$M_{\text{base}}$）}：线上文字沟通、喧闹酒局等低带宽环境将真诚信号与客套敷衍混为一谈；
+  \item \textbf{接收端解码偏见（$M_{\text{in}}$）}：接收方因防备心理、钝感或情绪疲惫，对到达的信号产生系统性误判。
+\end{enumerate}
+
+现有理论文献在刻画这一现象时往往存在割裂：高成本信号博弈 \cite{spence1973} 与廉价谈话 \cite{crawford1982} 侧重均衡存在性，较少将多层可穿透噪声与多维有限预算统一建模；信息论 \cite{shannon1948,cover2006} 提供了严格的数据处理不等式，却缺乏与多主体效用、竞争截胡及心理学情商概念 \cite{salovey1990} 的直接接口。本文的目标是构建一套\textbf{极简、完全对称、可一键复现且可证伪}的理论与仿真仪器，使研究者能够在同一数学底座上定量绘制策略相变图，并通过全量正交消融严格检验每一个机制的真实边际贡献。
+
+\subsection{三条核心公理与分析切面}
+\begin{axiom}[效用驱动与多元有限预算]
+系统由任意有限个对称交互实体 $\mathcal{I}=\{1,2,\dots,N\}$ 构成。每个实体 $i\in\mathcal{I}$ 拥有有限离散动作集 $\mathcal{A}_i$ 与可插拔终局轨迹效用函数 $U_i(\mathcal{H}_T^{\text{full}})$，并在有限交互视野 $T\ge 1$ 内受唯一多元硬预算约束：
+\[
+\sum_{t=0}^{T-1}\sum_{j\neq i} \mathbf{C}_i\bigl(a_t^{(i\to j)}\bigr) \le \mathbf{B}_i \in \mathbb{R}_{\ge 0}^d.
+\]
+\end{axiom}
+
+\begin{axiom}[三段含噪信道与执行期不可知迷雾]
+任意实体 $i$ 向 $j$ 发起离散动作 $a\in\mathcal{A}_i$ 后，均经过发送端、环境与接收端三级随机矩阵信道采样生成离散观测 $\hat{a}$。在标准信息权限下，实体 $i$ 第 $t$ 轮可见的局部历史 $\mathcal{H}_t^{(i)}$ 严格遵循白名单机制：仅包含自身已发出的意图动作及收到的对手含噪观测 $\hat{a}$，\textbf{严禁窥探}对手隐状态 $s_j$、自身动作被信道扭曲后的结果 $\hat{a}^{(i\to j)}$ 以及环境真实核参数。
+\end{axiom}
+
+\begin{axiom}[经验品分离原则]
+承接经验品经济学 \cite{nelson1970,jovanovic1979}，执行期决策与主观筛选严格仅依赖含噪行为观测 $\hat{a}$；事后客观匹配收益则依据相似度衰减的真实送达产出 $V_{\text{delivered}} = S[a][\hat{a}]V_i(a)$ 与接收方偏好权重 $w_j$ 独立结算，避免执行期出现违反数据处理不等式的无噪声侧信道。
+\end{axiom}
+
+\noindent\textbf{分析切面说明：} 本框架在数据结构上原生支持对称多主体扩展；本文当前切面聚焦给定固定策略组合 $\boldsymbol{\pi}=(\pi_1,\dots,\pi_N)$ 下的含噪动力学与相变边界，动态策略演化与市场拥挤均衡留作后续扩展，而不将其写死为公理限制。
+
+% ============================================================================
+\section{形式化模型与数学结构}
+% ============================================================================
+\subsection{核心符号体系}
+为保证论文完全自洽，表~\ref{tab:symbols} 汇总了本文全部核心符号与物理含义。
+
+\begin{table}[h]
+\centering
+\caption{核心符号与物理含义对照表}
+\label{tab:symbols}
+\begin{tabular}{@{}llp{9.2cm}@{}}
+\toprule
+符号 & 取值域 & 物理含义 \\
+\midrule
+$\mathcal{I}=\{1,\dots,N\}$ & 有限集合 & 对称交互实体集合（无主客体硬编码区分） \\
+$a \in \mathcal{A}_i$ & $\{0,\dots,K-1\}$ & 广义离散动作，含撤退/观望等零成本终态动作（无 STOP 特判） \\
+$(C_i(a), \delta_i(a), V_i(a))$ & $\mathbb{R}_{\ge 0}^d \times \mathbb{R}_{\ge 0}^3 \times \mathbb{R}^m$ & 动作三元组：多元消耗、分渠道穿透力、客观体验产出 \\
+$\beta_k, \gamma_k, h_k, S_k$ & $\mathbb{R}_{\ge 0}, \mathbb{R}_{\ge 0}, \mathbb{R}^K, \mathbb{R}^{K\times K}$ & 第 $k\in\{\text{out},\text{base},\text{in}\}$ 层清晰度、可穿透度、势场偏置与相似度矩阵 \\
+$\hat{a}$ & $\{0,\dots,K-1\}$ & 经三段核单次离散采样后的实际落地观测动作 \\
+$V_{\text{delivered}}$ & $\mathbb{R}^m$ & 事后结算的平滑含噪产出 $S[a][\hat{a}]\cdot V_i(a)$（执行期不可见） \\
+$w_j$ & $\mathbb{R}^m$ & 接收方 $j$ 对不同客观产出维度的主观偏好权重向量 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{三段能量场 Softmax 信道与状态依赖疲劳核}
+在定向交互 $i\to j$ 中，对每一层 $k\in\{\text{out},\text{base},\text{in}\}$，动作 $a$ 所携带的分渠道载波穿透力 $\delta_k(a)\ge 0$ 与该层的可穿透度（防穿透倒数）$\gamma_k\ge 0$ 共同决定有效逆温度（有效清晰度）：
+\begin{equation}
+\beta_k^{\text{eff}}(a) = \beta_k + \gamma_k \cdot \delta_k(a).
+\end{equation}
+第 $k$ 层 $K\times K$ 行随机转移矩阵 $M_k^{\text{eff}}(a)$ 由统一 Gibbs/Softmax 能量场生成 \cite{mckelvey1995}：
+\begin{equation}
+M_k^{\text{eff}}(u\to v \mid a) = \frac{\exp\!\bigl(\beta_k^{\text{eff}}(a)\,S_k[u][v] + h_k[v]\bigr)}{\sum_{m=0}^{K-1}\exp\!\bigl(\beta_k^{\text{eff}}(a)\,S_k[u][m] + h_k[m]\bigr)}.
+\end{equation}
+其中 $S_k$ 为严格对角占优的基础语义相似度矩阵（默认三对角带状矩阵 $S(\rho_0)$：对角为 $1$，相邻档位为 $\rho_0$，远距为 $0$）；$h_k\in\mathbb{R}^K$ 为倾向势场向量，正分量产生引力偏向（如客套假阳性或低调退缩），极大负分量产生心理盲区。最终观测分布以 $O(K^2)$ 复杂度计算：
+\begin{equation}
+P(\hat{a}\mid a) = e_a \cdot M_{\text{out}}^{\text{eff}}(a)\cdot M_{\text{base}}^{\text{eff}}(a)\cdot M_{\text{in}}^{\text{eff}}(a).
+\end{equation}
+系统仅在最终分布 $P(\hat{a}\mid a)$ 上执行\textbf{唯一一次离散随机抽样}，严禁使用 $\arg\max$。
+
+\noindent\textbf{状态依赖核泛化（情绪起伏与疲劳效应）：} 为刻画人类直觉与情绪在多轮交互中的时变起伏，核参数 $(\beta_k, h_k)$ 可泛化为剩余情绪预算与轮次的函数 $\bigl(\beta_k(B_t, t), h_k(B_t, t)\bigr)$。令情绪消耗比例为 $r_t = 1 - B_t^{\text{emo}} / B_{\max}^{\text{emo}} \in [0,1]$，则标准疲劳核定义为：
+\begin{equation}
+\beta_k(r_t) = \beta_k \cdot \max\bigl(0.25,\; 1 - d_{\text{fatigue}}\cdot r_t\bigr), \qquad h_k[\text{idle}](r_t) = h_k[\text{idle}] + \Delta h_{\text{idle}}\cdot r_t,
+\end{equation}
+同时刻画情绪耗尽时的清晰度衰减与消极退缩倾向（静态核即 $d_{\text{fatigue}}=\Delta h_{\text{idle}}=0$ 的特例）。
+
+\subsection{接收方逐轮贝叶斯反演与情商的四维形式化拆分}
+由数据处理不等式 \cite{shannon1948,cover2006} 可知，前向随机矩阵 $M_{\text{in}}$ 只能增加误判或最多保持无损（$M_{\text{in}}=I_K$），无法凭空逆转前级失真。接收方真正的解码还原能力体现为在观测到 $\hat{a}$ 后，基于自身对发送方与环境失真结构的认知核 $(\hat{M}_{\text{out}}, \hat{M}_{\text{base}})$ 执行\textbf{逐轮贝叶斯反演}：
+\begin{equation}
+P_j(a\mid \hat{a}) = \frac{P\bigl(\hat{a}\mid a;\; \hat{M}_{\text{out}}, \hat{M}_{\text{base}}\bigr)\,P_j(a)}{\sum_{a'=0}^{K-1} P\bigl(\hat{a}\mid a';\; \hat{M}_{\text{out}}, \hat{M}_{\text{base}}\bigr)\,P_j(a') + \varepsilon}.
+\end{equation}
+承接 Salovey 与 Mayer \cite{salovey1990} 的经典情感智能理论，本文拒绝将“高情商”当作零成本玄学，而是在上述方程中将其严格拆解为四个可独立做控制变量实验的正交物理维度：
+\begin{enumerate}
+  \item \textbf{精准表达力（$\beta_{\text{out}}$）}：降低发送端跑偏概率，防止前级坍缩；
+  \item \textbf{精准解码与反演力（$\beta_{\text{in}}$ 与 $P_j(a\mid \hat{a})$）}：压缩自身偏见误判，透过环境底噪审慎还原对方努力；
+  \item \textbf{场景穿透选择力（$\delta_k(a)$）}：识别何时应支付客观成本切换至高穿透当面场景击穿底噪、识破客套伪装；
+  \item \textbf{情绪稳定性（$d_{\text{fatigue}}, \Delta h_{\text{idle}}$）}：在持续消耗下维持清晰度与理性回应不崩盘。
+\end{enumerate}
+
+% ============================================================================
+\section{核心解析命题与证明}
+% ============================================================================
+\begin{proposition}[$T=1$ 单步穿透相变的闭式临界成本]
+当 $T=1$ 且成本退化为标量 $C(a)$ 时，设对手高价值总体边际先验为 $P_0$，成功送达收益为 $U_{\text{win}}$，对低价值对象误投触发的额外断崖损失为 $L_{\text{ruin}}\ge 0$，动作 $a$ 在三段能量场核下的有效送达概率为 $p_{\text{del}}(a) = \sum_{v\in\mathcal{A}_{\text{win}}}[e_a M_{\text{out}}^{\text{eff}}(a)M_{\text{base}}^{\text{eff}}(a)M_{\text{in}}^{\text{eff}}(a)]_v$。则动作 $a$ 严格占优于零成本撤退（收益 $0$）的充要条件为：
+\begin{equation}
+C(a) < C^*(a) = P_0 \cdot p_{\text{del}}(a) \cdot U_{\text{win}} - (1 - P_0)\cdot L_{\text{ruin}}.
+\end{equation}
+\end{proposition}
+\begin{proof}
+在单步交互中，执行动作 $a$ 的期望净收益为 $\mathbb{E}[U(a)] = P_0 \cdot p_{\text{del}}(a)\cdot U_{\text{win}} - (1-P_0)\cdot L_{\text{ruin}} - C(a)$。令 $\mathbb{E}[U(a)] > 0$ 移项即得上式。当 $C(a) \ge C^*(a)$ 时，任何入局动作期望非正，系统必然进入必亏死区并退化为撤退。
+\end{proof}
+
+\begin{proposition}[级联能量场信道的非交换性与前级坍缩边界不可逆性]
+一般参数下 $M_{\text{out}}\cdot M_{\text{in}} \neq M_{\text{in}}\cdot M_{\text{out}}$。若发送端完全丧失清晰度（$\beta_{\text{out}}^{\text{eff}}=0, h_{\text{out}}=\mathbf{0}$），则无论接收端清晰度多高（即便 $\beta_{\text{in}}^{\text{eff}}\to +\infty$ 令 $M_{\text{in}}=I_K$），级联信道互信息恒为零，前级完全坍缩在下游具有绝对不可逆性。
+\end{proposition}
+\begin{proof}
+当 $\beta_{\text{out}}^{\text{eff}}=0$ 且 $h_{\text{out}}=\mathbf{0}$ 时，Softmax 核退化为秩 1 的全均匀矩阵 $M_{\text{out}} = \frac{1}{K}\mathbf{1}\mathbf{1}^\top$。对任意行随机矩阵 $M_{\text{in}}$（满足 $M_{\text{in}}\mathbf{1}=\mathbf{1}$），均有 $M_{\text{out}}M_{\text{in}} = \frac{1}{K}\mathbf{1}(\mathbf{1}^\top M_{\text{in}})$，其所有行完全相同，故 $\forall a,a'\in\mathcal{A},\; P(\hat{a}\mid a)=P(\hat{a}\mid a')$，互信息 $I(A;\hat{A})=0$。反之，若 $M_{\text{out}}=I_K$ 而 $M_{\text{in}}$ 带非均匀势场 $h_{\text{in}}\neq\mathbf{0}$，则乘积保留势场结构，故一般情形下不满足交换律。该结论亦是数据处理不等式在信道边界上的直接推论。
+\end{proof}
+
+% ============================================================================
+\section{标准人类基准与全量可复现实验}
+% ============================================================================
+\subsection{统一标准人类参考基准（\texttt{STANDARD\_HUMAN}）与基准场景定义}
+为避免多变量实验沦为随意拍脑袋的“调参游戏”，我们将一般人的各项基准参数集中封装为统一参考约定 \texttt{STANDARD\_HUMAN}（表~\ref{tab:baseline}），所有角色均严格定义为相对该基准的显式偏差。
+
+\begin{table}[h]
+\centering
+\caption{统一标准人类参考基准（\texttt{STANDARD\_HUMAN}）与 Low-SNR 基准场景角色偏差}
+\label{tab:baseline}
+\begin{tabular}{@{}lll@{}}
+\toprule
+参数 / 角色 & 基准值 / 相对偏差 & 现实对应与物理语义 \\
+\midrule
+清晰度基准 $\beta_c$ & $2.35$（$K=6, \rho_0=0.40$） & 单层准确传达率约 $56\%\text{--}58\%$（精确 $50\%$ 在 $\beta\approx 2.01$） \\
+精力路径基准 $C_{\text{path}}$ & $(\text{time}: 8,\; \text{emotion}: 11)$ & 完整走完 1 条推进路径的无量纲基准，$\kappa = B/C_{\text{path}}$ \\
+客观产出基准 $V_{\text{base}}$ & $\{\text{stability}: 5,\; \text{resource}: 5\}$ & 一般人在深度约会中的均衡客观产出 \\
+情绪疲劳基准 & $d_{\text{fatigue}}=0.35,\; \Delta h_{\text{idle}}=0.8$ & 情绪耗尽时清晰度最多降 $35\%$，且退缩势场抬升 $+0.8$ \\
+\midrule
+高筛选低调目标（$s=2$） & $\beta_{\text{in}}=1.6\beta_c, h_{\text{idle}}=+0.6, d=0.05$ & 情绪极稳、高解码、浅层低调，偏好 $w=\{1.0, 0.1\}$ \\
+高颜值客套陷阱（$s=0$） & $h_{\text{casual}}=+1.5, d=0.45$ & 浅层热情假阳性高，深度约会退回 \texttt{idle} 露馅 \\
+两类异质情敌 & $p_{\text{rare}}$ 内敛型 $\{10,5\}$ vs 功利型 $\{1,10\}$ & 预算与主角完全对称（$\kappa=1.5$），带自适应锁定策略 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+在 Low-SNR / Flat-Affect 基准场景（社区趣味标杆案例“追寻加藤惠”，$T=10$）中，确定存在 $N_{\text{cand}}=6$ 名候选实体（严格包含 1 位高筛选低调目标、1 位客套陷阱与 4 位普通路人），每局开局无放回匿名洗牌（先验自然由 $1/N_{\text{cand}}$ 导出），同时配置 2 名自适应情敌。五种严格受限执行期信息的可执行策略同台竞技：
+\begin{itemize}
+  \item \texttt{W}（佛系撤退对照）：第 0 轮即零成本退场；
+  \item \texttt{F}（止损换人序贯深挖）：直接约见深度验证（\texttt{focused\_date}），无积极回应即止损切换下一位；
+  \item \texttt{S}（两阶段漏斗防伪筛查）：先用低成本 \texttt{casual\_social} 并发扫全场排除冷淡路人，再对有回应者上 \texttt{focused\_date} 验真；
+  \item \texttt{D}（先修炼再漏斗筛查）：第 0 轮先执行 \texttt{self\_improve} 提升 $\beta_{\text{out}}$，再转入两阶段漏斗；
+  \item \texttt{P}（双线并行深度推进）：每轮同时向 2 位候选人发起 \texttt{focused\_date}。
+\end{itemize}
+
+胜负完全由高筛选目标的决策函数自主裁决（亲自发出终态 \texttt{commit\_push}），事后按真实送达产出 $V_{\text{delivered}}\ge 10$ 检验长期契合度。所有二维相变图均采用同种子成对差分标准误（CRN Paired-SE）：当第一名与第二名均值差满足 $|\Delta| < 1.96\cdot\mathrm{SE}(\Delta)$ 时标为临界过渡带（\texttt{.}），拒绝将蒙特卡洛抖动包装为伪结论。
+
+\subsection{组 0：基线退化验证}
+在进入强噪声实验前，我们通过两条退化测试验证底层引擎与经典理论完全一致：
+\begin{enumerate}
+  \item \textbf{无噪 $T=1$ 断崖退化（500 MC）}：在 \texttt{V2\_7} 场景关闭全部噪声后，激进策略 \texttt{D} 胜率达 $61.6\%$，但因断崖惩罚导致期望净值为 $-78.60\pm 8.71$，系统严格判退场 \texttt{W}（$0.00$）占优，精确吻合命题 1；
+  \item \textbf{无噪 $N=3$ 基准退化（400 MC）}：关闭所有噪声与疲劳后，止损换人深挖 \texttt{F} 胜率跃升至 $38.3\%$，而浅层广撒网策略 \texttt{S/D/P} 因前期浪费预算退化为 $0.0\%$，完全符合无噪小池直接深挖最优的经典直觉。
+\end{enumerate}
+
+\subsection{组 1：核心扰动场二维相变矩阵}
+表~\ref{tab:group1a} 与表~\ref{tab:group1b} 展示了 300 次同种子蒙特卡洛扫频下的两张核心相变矩阵（格点格式为“占优策略 最高胜率(被情敌截胡率)”）。
+
+\begin{table}[h]
+\centering
+\caption{组 1A：先天特质 $\xi_A \times$ 表达清晰度 $\beta_{\text{out}}$ 二维相变矩阵（$N_{\text{cand}}=6, p_{\text{rare}}=0.15, \kappa=1.5, \text{MC}=300$）}
+\label{tab:group1a}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+$\beta_{\text{out}} \setminus \xi_A$ & $0.00$ & $0.25$ & $0.50$ & $0.75$ & $1.00$ \\
+\midrule
+$4.70$ & \texttt{.} 0\%(截1\%) & \texttt{.} 0\%(截4\%) & \texttt{.} 8\%(截3\%) & \texttt{.} 8\%(截4\%) & \texttt{F} 12\%(截2\%) \\
+$3.20$ & \texttt{.} 0\%(截1\%) & \texttt{.} 0\%(截2\%) & \texttt{.} 10\%(截2\%) & \texttt{.} 8\%(截2\%) & \texttt{.} 9\%(截4\%) \\
+$2.35$ & \texttt{.} 0\%(截3\%) & \texttt{.} 0\%(截3\%) & \texttt{.} 9\%(截2\%) & \texttt{.} 8\%(截2\%) & \texttt{.} 8\%(截1\%) \\
+$2.00$ & \texttt{.} 0\%(截1\%) & \texttt{.} 0\%(截3\%) & \texttt{.} 5\%(截2\%) & \texttt{D} 10\%(截3\%) & \texttt{.} 8\%(截1\%) \\
+$1.20$ & \texttt{.} 0\%(截3\%) & \texttt{.} 0\%(截3\%) & \texttt{.} 6\%(截2\%) & \texttt{.} 6\%(截2\%) & \texttt{.} 6\%(截3\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\caption{组 1B：人群稀缺比例 $p_{\text{rare}} \times$ 候选规模 $N_{\text{cand}}$ 等待窗口相变矩阵（$\xi_A=0.75, \beta_{\text{out}}=2.35, \kappa=1.5, \text{MC}=300$）}
+\label{tab:group1b}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+$N_{\text{cand}} \setminus p_{\text{rare}}$ & $0.05$ & $0.15$ & $0.25$ & $0.40$ & $0.60$ \\
+\midrule
+$15$ & \texttt{.} 3\%(截1\%) & \texttt{.} 4\%(截2\%) & \texttt{.} 4\%(截2\%) & \texttt{.} 3\%(截2\%) & \texttt{.} 3\%(截3\%) \\
+$12$ & \texttt{.} 3\%(截0\%) & \texttt{.} 3\%(截2\%) & \texttt{.} 4\%(截1\%) & \texttt{.} 4\%(截2\%) & \texttt{.} 2\%(截6\%) \\
+$9$  & \texttt{.} 5\%(截0\%) & \texttt{.} 5\%(截1\%) & \texttt{.} 5\%(截3\%) & \texttt{.} 5\%(截3\%) & \texttt{.} 6\%(截4\%) \\
+$6$  & \texttt{.} 8\%(截0\%) & \texttt{.} 9\%(截2\%) & \texttt{.} 7\%(截2\%) & \texttt{.} 10\%(截5\%) & \texttt{.} 9\%(截8\%) \\
+$3$  & \texttt{S} 17\%(截1\%) & \texttt{.} 15\%(截4\%) & \texttt{.} 13\%(截6\%) & \texttt{.} 13\%(截7\%) & \texttt{S} 19\%(截11\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent\textbf{核心机制解读：} 表~\ref{tab:group1a} 揭示了清晰的\textbf{硬门槛互补结构}：当 $\xi_A \le 0.25$ 时，无论如何提升表达 $\beta_{\text{out}}$，胜率恒为 $0\%$；跨过 $\xi_A \ge 0.50$ 后，提升 $\beta_{\text{out}}$ 才将胜率由 $6\%$ 推升至 $12\%$。表~\ref{tab:group1b} 证实了\textbf{低截胡等待窗口}：$N_{\text{cand}}=3$ 时，随 $p_{\text{rare}}$ 从 $0.60$ 降至 $0.05$，被具备稀缺特质情敌截胡的概率由 $11\%$ 断崖降至 $1\%$；$N_{\text{cand}}=6$ 时由 $8\%$ 降至 $0\%$。值得注意的是，在紧预算（$\kappa=1.5$）与大池（$N_{\text{cand}}\ge 6$）下，超过 $90\%$ 格点落入统计不可区分临界带（\texttt{.}），表明强噪声下各启发式策略差距极窄，单靠先手抢跑并无统计碾压优势。
+
+\subsection{组 2：全系统八维正交消融实验}
+为检验每个核心机制的真实边际贡献，表~\ref{tab:ablation} 在组 1A 的 25 格扫描场上逐一关闭或退化系统的 8 个正交机制（\texttt{npm run reproduce}）。
+
+\begin{table}[h]
+\centering
+\caption{全系统八维正交消融实验汇总（$\xi_A \times \beta_{\text{out}}$，25 格均值，$\text{MC}=300$）}
+\label{tab:ablation}
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+消融对照组（ON vs OFF） & 平均最高胜率 & 相对变化 & 临界带 & 机制解读与实证裁决 \\
+\midrule
+\texttt{FULL MODEL}（完整基准） & 4.84\% & --- & 92\% & 低信噪比紧预算基准 \\
+\texttt{NO PENETRAT}（$\delta_k=0$） & \textbf{1.87\%} & \textbf{-61.4\%} & 92\% & 第一核心正向杠杆（当面穿透） \\
+\texttt{NO BAYESINV}（改朴素直读） & \textbf{11.04\%} & \textbf{+128.1\%} & 88\% & 贝叶斯审慎反演内生抬高筛选门槛 \\
+\texttt{NO PLAYER\_A OUT}（$M_{\text{out}}=I$） & \textbf{6.20\%} & \textbf{+28.1\%} & 92\% & 印证前级表达清晰度的显著增益 \\
+\texttt{NO RIVALS}（关闭情敌竞争） & \textbf{5.95\%} & \textbf{+22.9\%} & 80\% & 无竞争时先修炼 \texttt{D} 占优格增至 5 \\
+\texttt{LOW DECODER}（$\beta_{\text{in}}=1.2$） & \textbf{4.13\%} & \textbf{-14.6\%} & 88\% & 接收端钝感误读显著压低转化 \\
+\texttt{NO FATIGUE}（关闭情绪疲劳） & \textbf{5.27\%} & \textbf{+8.8\%} & 88\% & 情绪疲劳在对称设定下具显著损耗 \\
+\texttt{NO BASE}（$M_{\text{base}}=I$） & 4.52\% & -6.6\% & 88\% & 无底噪时情敌同步提速，向 \texttt{F} 偏移 \\
+\texttt{NO SHY BIAS}（$h_{\text{idle}}=0$） & 5.01\% & +3.6\% & 96\% & 低调偏置制造温和的假阴性税 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{组 3：标准人类基准敏感性检验}
+为验证结论并非特定基准常数的偶然产物，我们对精力倍率 $\kappa\in\{1.0,1.5,2.0\}$ 与相似度耦合 $\rho_0\in\{0.2,0.4,0.6\}$ 做了高样本敏感性检验（$\text{MC}=1000$）：
+\begin{itemize}
+  \item \textbf{精力预算相变（$\kappa$ 敏感性）}：$\kappa=1.0$ 时胜率为 $0.0\%$（预算不足以支撑 6 人池筛查）；$\kappa=1.5$ 时 \texttt{F} 达 $8.8\%$；$\kappa=2.0$ 时触发剧烈相变，两阶段漏斗 \texttt{S} 以 \textbf{$32.3\%$} 成为统计显著占优策略（跃升近 4 倍）。
+  \item \textbf{语义混淆敏感性（$\rho_0$ 敏感性）}：随相邻混淆耦合 $\rho_0$ 由 $0.2\to 0.4\to 0.6$ 递增，最高胜率单调平滑衰减（$11.0\%\to 8.8\%\to 7.5\%$），且占优趋势从直接深挖 \texttt{F} 平滑转向先修炼 \texttt{D}，证明模型具备良好的数值鲁棒性。
+\end{itemize}
+
+% ============================================================================
+\section{相关工作、模型边界与总结}
+% ============================================================================
+\subsection{相关工作定位}
+本文工作位于六支经典文献的交汇处：信息论含噪信道与人类判断噪声 \cite{shannon1948,cover2006,kahneman2021}、高成本信号与廉价谈话/贝叶斯说服 \cite{spence1973,crawford1982,kamenica2011}、经验品与搜寻匹配 \cite{nelson1970,jovanovic1979}、有限理性与量化响应均衡 \cite{simon1955,mckelvey1995}、部分可观测序贯决策 \cite{smallwood1973} 以及情感智能心理学基础 \cite{salovey1990,goleman1995}。本文的核心贡献在于以极简的三级 Softmax 能量场矩阵与动作三元组，将上述分散概念统一进了零上帝视角、可一键复现的计算博弈仪器中。
+
+\subsection{模型边界与未来工作}
+为守住科学可证伪性，本文坦诚声明当前 v1 版本的三条边界：（1）纯经验品设定下执行期不可直接观测 $\xi$，未来可扩展深度互动对 $\xi$ 的部分提前显露；（2）当前考察固定策略动力学切面，未纳入全员内卷高并发策略后的拥挤均衡演化；（3）终态 \texttt{commit\_push} 结束单局，未包含错配后的解除关系与重入市场机制。
+
+\begin{thebibliography}{13}
+\bibitem{cover2006} T.~M. Cover and J.~A. Thomas, \textit{Elements of Information Theory}, 2nd ed., Wiley-Interscience, 2006.
+\bibitem{crawford1982} V.~P. Crawford and J.~Sobel, ``Strategic information transmission,'' \textit{Econometrica}, 50(6):1431--1451, 1982.
+\bibitem{goleman1995} D.~Goleman, \textit{Emotional Intelligence}, Bantam Books, 1995.
+\bibitem{jovanovic1979} B.~Jovanovic, ``Job matching and the theory of turnover,'' \textit{J. Political Economy}, 87(5):972--990, 1979.
+\bibitem{kahneman2021} D.~Kahneman, O.~Sibony, and C.~R. Sunstein, \textit{Noise: A Flaw in Human Judgment}, Little, Brown Spark, 2021.
+\bibitem{kamenica2011} E.~Kamenica and M.~Gentzkow, ``Bayesian persuasion,'' \textit{American Economic Review}, 101(6):2590--2615, 2011.
+\bibitem{mckelvey1995} R.~D. McKelvey and T.~R. Palfrey, ``Quantal response equilibria for normal form games,'' \textit{Games and Economic Behavior}, 10(1):6--38, 1995.
+\bibitem{nelson1970} P.~Nelson, ``Information and consumer behavior,'' \textit{J. Political Economy}, 78(2):311--329, 1970.
+\bibitem{salovey1990} P.~Salovey and J.~D. Mayer, ``Emotional intelligence,'' \textit{Imagination, Cognition and Personality}, 9(3):185--211, 1990.
+\bibitem{shannon1948} C.~E. Shannon, ``A mathematical theory of communication,'' \textit{Bell System Technical Journal}, 27(3):379--423, 1948.
+\bibitem{simon1955} H.~A. Simon, ``A behavioral model of rational choice,'' \textit{Quarterly J. Economics}, 69(1):99--118, 1955.
+\bibitem{smallwood1973} R.~D. Smallwood and E.~J. Sondik, ``The optimal control of partially observable Markov processes over a finite horizon,'' \textit{Operations Research}, 21(5):1071--1088, 1973.
+\bibitem{spence1973} M.~Spence, ``Job market signaling,'' \textit{Quarterly J. Economics}, 87(3):355--374, 1973.
+\end{thebibliography}
+
+\end{document}
