@@ -21,7 +21,20 @@ export const BASELINE_HUMAN = {
   kappa: 1.0,
   deepOutput: { stability: 5, resource: 5 },
   etaLearn: 0.20,
+  /** Baseline emotional fatigue sensitivity: up to 35% clarity drop as emotion budget depletes */
+  fatigueDecay: 0.35,
 } as const;
+
+/** State-dependent emotional fatigue kernel factory: beta(B_emo) = beta_0 * (1 - decay * (1 - emoRatio)) */
+function makeFatigueKernelFn(maxEmo: number, decay: number) {
+  return (ctx: { budgetVecRem?: Record<string, number>; baseKernel: ScenarioConfig['agents'][number]['outKernel'] }) => {
+    if (!ctx.baseKernel.enabled || decay <= 0 || maxEmo <= 0) return ctx.baseKernel;
+    const emoRem = ctx.budgetVecRem?.emotion ?? maxEmo;
+    const spentRatio = Math.min(1, Math.max(0, 1 - emoRem / maxEmo));
+    const factor = Math.max(0.25, 1 - decay * spentRatio);
+    return { ...ctx.baseKernel, beta: Number(((ctx.baseKernel.beta ?? BASELINE_HUMAN.betaC) * factor).toFixed(4)) };
+  };
+}
 
 function buildBandedSimilarity(K: number, rho: number): Matrix {
   return Array.from({ length: K }, (_, i) =>
@@ -215,7 +228,7 @@ function buildScenarioWithPoolSize(poolSize: number): ScenarioConfig {
     name: string,
     fixedTrueState: number,
     isPoliteTrap: boolean,
-    etaLearn: number,
+    fatigueDecay: number,
     outKernel = { enabled: true, beta: BASELINE_HUMAN.betaC, gamma: 1.0, S: S_BANDED } as ScenarioConfig['agents'][number]['outKernel'],
     inKernel = { enabled: true, beta: BASELINE_HUMAN.betaC, gamma: 1.0, S: S_BANDED } as ScenarioConfig['agents'][number]['inKernel']
   ) => ({
@@ -223,6 +236,7 @@ function buildScenarioWithPoolSize(poolSize: number): ScenarioConfig {
     actionSpace: baseActions.map((a) => ({ ...a })),
     outKernel,
     inKernel,
+    inKernelFn: makeFatigueKernelFn(30, fatigueDecay),
     policyId: fixedTrueState === 2 ? 'smart_megumi' : isPoliteTrap ? 'polite_trap' : 'cold_bystander',
     policyFn: makeSmartTargetPolicy(isPoliteTrap),
     objective: {
@@ -242,24 +256,24 @@ function buildScenarioWithPoolSize(poolSize: number): ScenarioConfig {
   const targetAgents: ScenarioConfig['agents'] = [
     makeConcreteTarget(
       'target_1',
-      '真·加藤惠（偏差：β_in=1.6β_c, η_learn=0.50）',
+      '真·加藤惠（偏差：β_in=1.6β_c, 情绪极稳 fatigue=0.05）',
       2,
       false,
-      0.50,
+      0.05,
       { enabled: true, beta: BASELINE_HUMAN.betaC * 1.1, gamma: 0.5, S: S_BANDED, h: [0, 0.6, 0, 0.2, -0.8, -1] },
       { enabled: true, beta: Number((BASELINE_HUMAN.betaC * 1.6).toFixed(2)), gamma: 1.0, S: S_BANDED }
     ),
     makeConcreteTarget(
       'target_2',
-      '高颜值客套陷阱（偏差：h_casual=+1.5, 深度退缩）',
+      '高颜值客套陷阱（偏差：h_casual=+1.5, 情绪易疲劳 fatigue=0.45）',
       0,
       true,
-      BASELINE_HUMAN.etaLearn,
+      0.45,
       { enabled: true, beta: BASELINE_HUMAN.betaC, gamma: 0, S: S_BANDED, h: [0, -0.3, 1.5, -0.5, -1, -1] }
     ),
   ];
   for (let i = 3; i <= N; i++) {
-    targetAgents.push(makeConcreteTarget(`target_${i}`, `普通冷淡路人 ${i}（一般人基准）`, 0, false, BASELINE_HUMAN.etaLearn));
+    targetAgents.push(makeConcreteTarget(`target_${i}`, `普通冷淡路人 ${i}（一般人基准 fatigue=0.35）`, 0, false, BASELINE_HUMAN.fatigueDecay));
   }
 
   // Adaptive rivals with lock-on (no longer blind round-robin!) and distinct starting offsets
@@ -270,6 +284,7 @@ function buildScenarioWithPoolSize(poolSize: number): ScenarioConfig {
     actionSpace: makeSuitorActions(0.1, 10),
     outKernel: { enabled: true, beta: BASELINE_HUMAN.betaC, gamma: 1.0, S: S_BANDED },
     inKernel: { enabled: true, beta: BASELINE_HUMAN.betaC, gamma: 1.0, S: S_BANDED },
+    outKernelFn: makeFatigueKernelFn(1.5 * BASELINE_HUMAN.cPathEmo, BASELINE_HUMAN.fatigueDecay),
     policyId: 'rival_adaptive',
     policyFn: ((s: { t: number }, h: readonly { direction: string; peerId: string; observedOpponentActionIdx?: number }[]) => {
       const locked = targetIds.find((tid) =>
