@@ -66,6 +66,17 @@
   \item \textbf{可一键复现的正交与消融实证体系}：提供零 UI 依赖的无头仿真引擎（\texttt{npm run reproduce}），先通过 8 组正交验证案例逐一验证单轴相变，再在统一标准人类参考基准下完成综合标杆场景的八维全量正交消融与敏感性检验。
 \end{enumerate}
 
+\subsection{相关工作与文献定位}
+本文处于信息论、信息经济学、有限理性博弈与情感智能研究的交汇处，与以下六支经典文献直接对话，并针对各自的局限做出扩展：
+\begin{enumerate}
+  \item \textbf{含噪信道与人类判断噪声}：Shannon \cite{shannon1948} 与 Cover \& Thomas \cite{cover2006} 奠定了离散含噪信道与数据处理不等式的数学基石；Kahneman 等 \cite{kahneman2021} 系统揭示了人类判断中普遍存在的偏差（Bias）与随机噪声（Noise）。本文以三级能量场随机矩阵将模糊度与方向性偏置统一进可计算的博弈内核，并证明了前级坍缩的边界不可逆性。
+  \item \textbf{高成本信号传递与廉价谈话}：Spence \cite{spence1973} 建立了高成本信号分离范式，Crawford \& Sobel \cite{crawford1982} 刻画了零成本廉价谈话的信息上限，Kamenica \& Gentzkow \cite{kamenica2011} 发展了贝叶斯说服理论。本文通过分渠道载波穿透力 $\delta_k(a)$，在连续谱上统一了低成本浅层试探与高成本强穿透行动。
+  \item \textbf{经验品与搜寻匹配理论}：Nelson \cite{nelson1970} 与 Jovanovic \cite{jovanovic1979} 建立了事前筛选与事后验真的经验品搜寻匹配框架。本文在信息论层面严格分离执行期观测 $\hat{x}$ 与事后产出结算 $V_{\text{delivered}}$，杜绝无噪声侧信道。
+  \item \textbf{有限理性与量化响应均衡}：Simon \cite{simon1955} 提出了有限理性框架，McKelvey \& Palfrey \cite{mckelvey1995} 引入了基于 Logit/Softmax 逆温度的量化响应均衡（QRE）。本文将 Gibbs/Softmax 结构推广至三段定向感知信道。
+  \item \textbf{部分可观测序贯决策（POMDP）}：Smallwood \& Sondik \cite{smallwood1973} 给出了单主体 POMDP 信念更新框架。本文在保持多主体完全对称的同时，将经典单主体筛选自然涵盖为对手被动时的特例。
+  \item \textbf{情感智能（EQ）的心理学基础}：Salovey \& Mayer \cite{salovey1990} 与 Goleman \cite{goleman1995} 建立了情感智能的经典心理学分支，但多停留在定性量表。本文将其形式化拆解为四个可进入博弈方程的正交物理参数。
+\end{enumerate}
+
 \subsection{三条核心公理与分析切面}
 \begin{axiom}[效用驱动与多元有限预算]
 系统由任意有限个对称交互实体 $\mathcal{I}=\{1,2,\dots,N\}$ 构成。每个实体 $i\in\mathcal{I}$ 拥有私有的有限离散决策空间 $\mathcal{A}_i$ 与可插拔终局轨迹效用泛函 $U_i(\mathcal{H}_T^{\text{full}})$，并在有限交互视野 $T\ge 1$ 内受唯一多元硬预算约束：
@@ -343,59 +354,64 @@ $0.4$ & \cD & \cD & \cD & \cC & \cW \\
 % ============================================================================
 \section{综合标杆案例：Low-SNR / Flat-Affect 稀缺特质筛选与八维正交消融}
 % ============================================================================
-\subsection{案例塌缩设计：从通用理论到具体现实指标}
-为检验全部机制耦合后的真实表现，我们构建了综合标杆案例——\textbf{低信噪比/低调偏置稀缺筛选场景（Low-SNR / Flat-Affect Benchmark，社区趣味标杆为“追寻加藤惠”）}。该案例如何由通用理论严格塌缩而成？
-\begin{enumerate}
-  \item \textbf{多元预算塌缩（$d=2$）}：将公理 1 的广义预算实例化为二维向量 $\mathbf{B}_i = (\text{time}, \text{emotion})$，以单条完整推进路径 $C_{\text{path}}=(8,11)$ 为无量纲单位（$\kappa = B/C_{\text{path}}$）；
-  \item \textbf{信号空间塌缩（$K=6$）}：将连续互动映射为 6 档标准产出信号：\texttt{0:退场}、\texttt{1:观望}、\texttt{2:浅层社交}、\texttt{3:当面深度约会}、\texttt{4:明确确立关系}、\texttt{5:自我修炼}；
-  \item \textbf{内部状态塌缩}：将内部状态空间 $\Sigma_i$ 简化为由情绪预算消耗驱动的“冷静态 $\to$ 疲惫退缩态”连续过渡（保留愤怒态等离散状态转移接口供后续案例使用）；
-  \item \textbf{标准人类参考基准（\texttt{STANDARD\_HUMAN}）}：统一锚定一般人参数 $\beta_c=2.35$（$K=6,\rho_0=0.40$ 下单层准确率约 $56\%\text{--}58\%$）、$V_{\text{base}}=\{\text{stability}:5, \text{resource}:5\}$、$d_{\text{fatigue}}=0.35, \Delta h_{\text{idle}}=0.8$。
-\end{enumerate}
+\subsection{案例故事与直觉设定：如何在人群里找到“你的加藤惠”？}
+前面 8 组正交实验分别检验了单个机制的开关；本章我们把所有机制合在一起，放进一个大家都有切身体会的现实难题里：\textbf{在有限的时间和精力下，怎么在一群人里找到那个平时低调不显眼、但真正契合的理想对象（社区标杆案例“追寻加藤惠”，对应学术上的 Low-SNR / Flat-Affect Benchmark）？}
 
-在此基准上，所有角色均定义为相对标准人类的显式偏差：
+为了让读者一眼看懂，我们先把所有角色和规则用日常直觉讲清楚（括号内为对应的数学参数注释）：
 \begin{itemize}
-  \item \textbf{高筛选低调目标（确定 1 位，$s=2$）}：高解码 $\beta_{\text{in}}=1.6\beta_c=3.76$、浅层低调偏置 $h_{\text{idle}}=+0.6$、情绪极稳（$d=0.05$）、偏好权重 $w=\{1.0, 0.1\}$（极度看重平稳内核，对显性画饼不敏感）；
-  \item \textbf{高颜值客套陷阱（确定 1 位，$s=0$）}：浅层客套势场 $h_{\text{casual}}=+1.5$，但在当面深度约会下因不愿付高成本直接退回 \texttt{idle} 露馅；
-  \item \textbf{普通冷淡路人（$N_{\text{cand}}-2$ 位，$s=0$）}：标准人类基准，不主动投入；
-  \item \textbf{两类异质情敌（2 位，预算与主角对称 $\kappa=1.5$）}：按人群稀缺比例 $p_{\text{rare}}$ 抽样为稀缺内敛型（$V=\{10,5\}$）或显性功利型（$V=\{1,10\}$），采用自适应锁定策略；
-  \item \textbf{主角（你）}：拥有不可被 \texttt{self\_improve} 伪造的内敛内核 $\xi_A\in[0,1]$（$V_{\text{stability}}=10\xi_A$），对比五种严格受限执行期信息的策略：\texttt{W}（撤退）、\texttt{F}（止损换人序贯深挖）、\texttt{S}（两阶段浅层-深度漏斗）、\texttt{D}（先修炼 1 轮再漏斗）、\texttt{P}（双线并行推进）。
+  \item \textbf{你（主角）}：精力和时间都有限（默认可支撑 $1.5$ 条完整推进路径，$\kappa=1.5$，对应时间 $12$、情绪 $16.5$），天生带有某种无法靠短期学话术伪造的内敛平稳度（$\xi_A\in[0,1]$，决定深度相处时的稳定产出 $V_{\text{stability}}=10\xi_A$）。你不知道人群里谁是谁，只能靠实际互动去试探。
+  \item \textbf{真·加藤惠（人群里确定有 1 位，但随机藏在 $N_{\text{cand}}=6$ 人中）}：平时在群聊或浅层寒暄里非常低调平淡、存在感极低（低调偏置 $h_{\text{idle}}=+0.6$），但她看人极准（解码清晰度 $\beta_{\text{in}}=1.6\beta_c=3.76$）、情绪极度平稳不易疲惫（疲劳衰减 $d=0.05$），真正看重的是对方能否在平淡日常里稳定接住自己，对浮夸画饼不敏感（偏好权重 $w=\{1.0, 0.1\}$）。
+  \item \textbf{高颜值客套陷阱（人群里确定有 1 位）}：浅层闲聊时特别热情礼貌，看起来比真·加藤惠还主动（客套偏置 $h_{\text{casual}}=+1.5$）；但一旦你升级到高成本的一对一深度约会，她不愿付出真心，立刻敷衍退回观望（\texttt{idle}）露馅。
+  \item \textbf{普通冷淡路人（其余 $N_{\text{cand}}-2$ 位）}：一般人基准，对你无感、不主动投入。
+  \item \textbf{两位竞争情敌（精力与你完全一样，$\kappa=1.5$）}：人群里只有极少数（比例 $p_{\text{rare}}$）天生具备加藤惠喜欢的内敛平稳内核（产出 $\{10,5\}$），绝大多数（$1-p_{\text{rare}}$）属于有钱有颜但急躁功利的类型（产出 $\{1,10\}$）。
 \end{itemize}
 
-\noindent\textbf{无噪退化检验（组 0B）：} 当 $N_{\text{cand}}=3$ 且关闭全部噪声与疲劳（400 MC）时，\texttt{F} 胜率升至 $38.3\%$，而前期耗费预算的浅层策略 \texttt{S/D/P} 退化至 $0.0\%$，验证了无噪小池下直接深挖最优的经典直觉。
+\noindent\textbf{你的 5 种可选策略（全部严守现实盲区，谁也不能开上帝视角）：}
+\begin{enumerate}
+  \item \texttt{W}（\textbf{佛系撤退}）：直接放弃不入局，作为零成本基准线；
+  \item \texttt{F}（\textbf{挨个深挖、不对就换}）：不浪费时间闲聊，直接约人一对一深度相处（\texttt{focused\_date}），没积极反馈就立刻止损换下一位；
+  \item \texttt{S}（\textbf{先广撒网、再深度验真}）：先用低成本浅层闲聊（\texttt{casual\_social}）快速扫一遍全场排除明显冷淡的路人，再对有回应的人约深度相处验真假；
+  \item \texttt{D}（\textbf{先提升自己、再漏斗筛查}）：开局先花 1 轮修炼表达清晰度（\texttt{self\_improve}），然后再按 \texttt{S} 的节奏筛查；
+  \item \texttt{P}（\textbf{双线同时深挖}）：每轮同时约 2 个人深度相处，用更高精力消耗换取速度。
+\end{enumerate}
+
+\noindent\textbf{无噪退化检验（组 0B）：} 当圈子缩到 3 人且关闭全部噪声与疲劳（400 MC）时，直接深挖 \texttt{F} 胜率升至 $38.3\%$，而前期把预算花在闲聊上的 \texttt{S/D/P} 退化为 $0.0\%$，完全符合“没噪声的小圈子直接真诚约会最管用”的常识。
 
 \subsection{核心二维扰动场相变（组 1）}
 所有二维相变图均采用同种子成对差分标准误（CRN Paired-SE，300 MC），当第一名与第二名均值差满足 $|\Delta|<1.96\cdot\mathrm{SE}(\Delta)$ 时标为统计不可区分临界带（\texttt{.}）。
 
+\noindent\textbf{读图指南：} 下方两张相变表中，每个格子显示\textbf{“占优策略 + 最高胜率 (被情敌抢先追走的概率)”}；浅灰底色（\texttt{.}）表示各策略差距小于统计误差，深灰底色（\texttt{0\%}）表示硬门槛必亏死区，彩色底色表示该策略统计显著胜出。
+
 \begin{table}[h]
 \centering
-\caption{组 1A：先天特质 $\xi_A \times$ 表达清晰度 $\beta_{\text{out}}$ 二维相变（$N_{\text{cand}}=6, p_{\text{rare}}=0.15, \kappa=1.5$）}
+\caption{组 1A：先天内敛契合度 $\xi_A \times$ 表达清晰度 $\beta_{\text{out}}$（$N_{\text{cand}}=6, p_{\text{rare}}=0.15, \kappa=1.5$）}
 \label{tab:g1a}
 \begin{tabular}{@{}cccccc@{}}
 \toprule
-$\beta_{\text{out}} \setminus \xi_A$ & $0.00$ & $0.25$ & $0.50$ & $0.75$ & $1.00$ \\
+表达 $\beta_{\text{out}} \setminus$ 内核 $\xi_A$ & $0.00$ & $0.25$ & $0.50$ & $0.75$ & $1.00$ \\
 \midrule
-$4.70$ & \texttt{.} 0\%(截1\%) & \texttt{.} 0\%(截4\%) & \texttt{.} 8\%(截3\%) & \texttt{.} 8\%(截4\%) & \texttt{F} 12\%(截2\%) \\
-$3.20$ & \texttt{.} 0\%(截1\%) & \texttt{.} 0\%(截2\%) & \texttt{.} 10\%(截2\%) & \texttt{.} 8\%(截2\%) & \texttt{.} 9\%(截4\%) \\
-$2.35$ & \texttt{.} 0\%(截3\%) & \texttt{.} 0\%(截3\%) & \texttt{.} 9\%(截2\%) & \texttt{.} 8\%(截2\%) & \texttt{.} 8\%(截1\%) \\
-$2.00$ & \texttt{.} 0\%(截1\%) & \texttt{.} 0\%(截3\%) & \texttt{.} 5\%(截2\%) & \texttt{D} 10\%(截3\%) & \texttt{.} 8\%(截1\%) \\
-$1.20$ & \texttt{.} 0\%(截3\%) & \texttt{.} 0\%(截3\%) & \texttt{.} 6\%(截2\%) & \texttt{.} 6\%(截2\%) & \texttt{.} 6\%(截3\%) \\
+$4.70$（极清晰） & \cellcolor{gray!18}0\%(截1\%) & \cellcolor{gray!18}0\%(截4\%) & \cellcolor{gray!6}\texttt{.} 8\%(截3\%) & \cellcolor{gray!6}\texttt{.} 8\%(截4\%) & \cellcolor{blue!12}\textbf{\texttt{F} 12\%}(截2\%) \\
+$3.20$（较清晰） & \cellcolor{gray!18}0\%(截1\%) & \cellcolor{gray!18}0\%(截2\%) & \cellcolor{gray!6}\texttt{.} 10\%(截2\%) & \cellcolor{gray!6}\texttt{.} 8\%(截2\%) & \cellcolor{gray!6}\texttt{.} 9\%(截4\%) \\
+$2.35$（一般人） & \cellcolor{gray!18}0\%(截3\%) & \cellcolor{gray!18}0\%(截3\%) & \cellcolor{gray!6}\texttt{.} 9\%(截2\%) & \cellcolor{gray!6}\texttt{.} 8\%(截2\%) & \cellcolor{gray!6}\texttt{.} 8\%(截1\%) \\
+$2.00$（略嘴笨） & \cellcolor{gray!18}0\%(截1\%) & \cellcolor{gray!18}0\%(截3\%) & \cellcolor{gray!6}\texttt{.} 5\%(截2\%) & \cellcolor{red!12}\textbf{\texttt{D} 10\%}(截3\%) & \cellcolor{gray!6}\texttt{.} 8\%(截1\%) \\
+$1.20$（很嘴笨） & \cellcolor{gray!18}0\%(截3\%) & \cellcolor{gray!18}0\%(截3\%) & \cellcolor{gray!6}\texttt{.} 6\%(截2\%) & \cellcolor{gray!6}\texttt{.} 6\%(截2\%) & \cellcolor{gray!6}\texttt{.} 6\%(截3\%) \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \begin{table}[h]
 \centering
-\caption{组 1B：人群稀缺比例 $p_{\text{rare}} \times$ 候选规模 $N_{\text{cand}}$ 等待窗口相变（$\xi_A=0.75, \beta_{\text{out}}=2.35, \kappa=1.5$）}
+\caption{组 1B：人群稀缺比例 $p_{\text{rare}} \times$ 圈子人数 $N_{\text{cand}}$ 等待窗口（$\xi_A=0.75, \beta_{\text{out}}=2.35, \kappa=1.5$）}
 \label{tab:g1b}
 \begin{tabular}{@{}cccccc@{}}
 \toprule
-$N_{\text{cand}} \setminus p_{\text{rare}}$ & $0.05$ & $0.15$ & $0.25$ & $0.40$ & $0.60$ \\
+人数 $N_{\text{cand}} \setminus$ 稀缺度 $p_{\text{rare}}$ & $0.05$（极稀缺） & $0.15$ & $0.25$ & $0.40$ & $0.60$（常见） \\
 \midrule
-$15$ & \texttt{.} 3\%(截1\%) & \texttt{.} 4\%(截2\%) & \texttt{.} 4\%(截2\%) & \texttt{.} 3\%(截2\%) & \texttt{.} 3\%(截3\%) \\
-$12$ & \texttt{.} 3\%(截0\%) & \texttt{.} 3\%(截2\%) & \texttt{.} 4\%(截1\%) & \texttt{.} 4\%(截2\%) & \texttt{.} 2\%(截6\%) \\
-$9$  & \texttt{.} 5\%(截0\%) & \texttt{.} 5\%(截1\%) & \texttt{.} 5\%(截3\%) & \texttt{.} 5\%(截3\%) & \texttt{.} 6\%(截4\%) \\
-$6$  & \texttt{.} 8\%(截0\%) & \texttt{.} 9\%(截2\%) & \texttt{.} 7\%(截2\%) & \texttt{.} 10\%(截5\%) & \texttt{.} 9\%(截8\%) \\
-$3$  & \texttt{S} 17\%(截1\%) & \texttt{.} 15\%(截4\%) & \texttt{.} 13\%(截6\%) & \texttt{.} 13\%(截7\%) & \texttt{S} 19\%(截11\%) \\
+$15$ 人（先验 6.7\%） & \cellcolor{gray!6}\texttt{.} 3\%(截1\%) & \cellcolor{gray!6}\texttt{.} 4\%(截2\%) & \cellcolor{gray!6}\texttt{.} 4\%(截2\%) & \cellcolor{gray!6}\texttt{.} 3\%(截2\%) & \cellcolor{gray!6}\texttt{.} 3\%(截3\%) \\
+$12$ 人（先验 8.3\%） & \cellcolor{gray!6}\texttt{.} 3\%(截0\%) & \cellcolor{gray!6}\texttt{.} 3\%(截2\%) & \cellcolor{gray!6}\texttt{.} 4\%(截1\%) & \cellcolor{gray!6}\texttt{.} 4\%(截2\%) & \cellcolor{gray!6}\texttt{.} 2\%(截6\%) \\
+$9$ 人（先验 11.1\%） & \cellcolor{gray!6}\texttt{.} 5\%(截0\%) & \cellcolor{gray!6}\texttt{.} 5\%(截1\%) & \cellcolor{gray!6}\texttt{.} 5\%(截3\%) & \cellcolor{gray!6}\texttt{.} 5\%(截3\%) & \cellcolor{gray!6}\texttt{.} 6\%(截4\%) \\
+$6$ 人（先验 16.7\%） & \cellcolor{gray!6}\texttt{.} 8\%(截0\%) & \cellcolor{gray!6}\texttt{.} 9\%(截2\%) & \cellcolor{gray!6}\texttt{.} 7\%(截2\%) & \cellcolor{gray!6}\texttt{.} 10\%(截5\%) & \cellcolor{gray!6}\texttt{.} 9\%(截8\%) \\
+$3$ 人（先验 33.3\%） & \cellcolor{teal!14}\textbf{\texttt{S} 17\%}(截1\%) & \cellcolor{gray!6}\texttt{.} 15\%(截4\%) & \cellcolor{gray!6}\texttt{.} 13\%(截6\%) & \cellcolor{gray!6}\texttt{.} 13\%(截7\%) & \cellcolor{teal!14}\textbf{\texttt{S} 19\%}(截11\%) \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -434,9 +450,18 @@ $3$  & \texttt{S} 17\%(截1\%) & \texttt{.} 15\%(截4\%) & \texttt{.} 13\%(截6\
 \end{enumerate}
 
 % ============================================================================
-\section{相关工作、模型边界与总结}
+\section{总结与模型边界}
 % ============================================================================
-本文工作与六支经典文献直接对话：信息论含噪信道与人类判断噪声 \cite{shannon1948,cover2006,kahneman2021}、高成本信号与廉价谈话/贝叶斯说服 \cite{spence1973,crawford1982,kamenica2011}、经验品与搜寻匹配 \cite{nelson1970,jovanovic1979}、有限理性与量化响应 \cite{simon1955,mckelvey1995}、部分可观测序贯决策 \cite{smallwood1973} 以及情感智能心理学 \cite{salovey1990,goleman1995}。本文诚实声明三条 v1 边界：（1）纯经验品设定下执行期不可直接观测 $\xi$；（2）当前聚焦固定策略动力学切面，未含全员内卷的拥挤均衡；（3）单次确立关系无分手重入机制。
+\subsection{全文总结}
+本文建立了一套强涵盖、完全对称的多主体含噪序贯筛选理论与无头仿真仪器（\texttt{noisy-screening-lab}）。在理论层，我们以三条极简公理、三级级联能量场 Softmax 信道、分渠道载波穿透与无预设形式的广义能力调制函数 $m_i(t)$，统一刻画了有限多元预算下的强噪声交互动力学，并给出了单步临界成本（命题 1）与前级坍缩边界不可逆性（命题 2）的解析证明。在实证层，我们通过 8 组正交验证案例逐一检验了引擎各维度的相变边界，继而在统一标准人类参考基准下完成了低信噪比/低调偏置标杆场景的八维全量正交消融与高样本敏感性检验，定量揭示了分渠道当面穿透、前级表达清晰度、贝叶斯审慎门槛与精力预算相变的核心规律。
+
+\subsection{模型边界与未来工作}
+为守住科学可证伪性，本文坦诚声明当前 v1 版本的三条边界，亦是后续工作的明确方向：
+\begin{enumerate}
+  \item \textbf{纯经验品信息边界}：当前设定中，执行期接收方严格只观测含噪信号 $\hat{x}$，无法直接窥探发送方的不可锻造内核 $\xi$；现实中深度互动对 $\xi$ 的部分提前显露可作为后续多信道扩展。
+  \item \textbf{固定策略切面与拥挤均衡}：当前聚焦给定策略组合下的含噪动力学；若市场中所有主体同步演化为高并发漏斗策略，接收端将面临拥挤效应并内生抬高筛选门槛，属于动态均衡演化扩展范畴。
+  \item \textbf{单次确立关系与不可逆性}：当前终态确立动作结束单局，未包含事后发现错配后的解除关系与重入市场机制。
+\end{enumerate}
 
 \begin{thebibliography}{13}
 \bibitem{cover2006} T.~M. Cover and J.~A. Thomas, \textit{Elements of Information Theory}, 2nd ed., Wiley-Interscience, 2006.
