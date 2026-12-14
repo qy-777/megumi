@@ -122,6 +122,18 @@ export function buildRuntimeHistoryWhitelist(
   return visible;
 }
 
+function remainingBudgetVec(
+  budgetMax: number | Record<string, number>,
+  spent: Record<string, number>
+): Record<string, number> | undefined {
+  if (typeof budgetMax === 'number') return undefined;
+  const rem: Record<string, number> = {};
+  for (const [k, maxVal] of Object.entries(budgetMax)) {
+    rem[k] = Math.max(0, maxVal - (spent[k] ?? 0));
+  }
+  return rem;
+}
+
 /**
  * Run a single headless symmetric multi-agent episode.
  */
