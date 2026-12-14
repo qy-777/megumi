@@ -11,6 +11,7 @@ import {
 import { MEGUMI_FLAGSHIP_TEMPLATE } from './scenarios/megumi_flagship';
 import { MEGUMI_RARE_TRAIT_TEMPLATE } from './scenarios/megumi_rare_trait';
 import { V2_TEMPLATES } from './scenarios/v2_orthogonal_suite';
+import { MegumiInsightsPanel } from './components/MegumiInsightsPanel';
 
 const ALL_BUILTIN_TEMPLATES: ScenarioTemplate[] = [
   MEGUMI_FLAGSHIP_TEMPLATE,
@@ -1165,6 +1166,15 @@ export default function App() {
             </div>
           </div>
         </details>
+
+        <MegumiInsightsPanel
+          buildCurrentScenario={() => template.buildScenario()}
+          policyCodes={template.policies.map((p) => ({
+            code: p.code,
+            name: p.name,
+            policyFn: p.policyFn,
+          }))}
+        />
       </main>
 
       {/* Template Workbench Modal (Create / Open / Edit Template JSON) */}

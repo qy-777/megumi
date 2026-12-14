@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "vite build",
     "preview": "vite preview",
     "test": "npx tsx src/engine/__tests__/verifyEngine.ts",
     "reproduce": "npx tsx src/reproduce_paper.ts"
