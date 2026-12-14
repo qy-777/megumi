@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "npx tsx src/engine/__tests__/verifyEngine.ts"
+    "test": "npx tsx src/engine/__tests__/verifyEngine.ts",
+    "reproduce": "npx tsx src/reproduce_paper.ts"
   },
   "dependencies": {
     "lucide-react": "^0.460.0",

@@ -1,42 +1,57 @@
-# 有限成本下的序贯筛选与含噪交互决策实验室 (Noisy Screening Lab)
+# Noisy Screening Lab — 含噪序贯筛选与多主体博弈仿真实验室
 
-一套基于 **部分可观测马尔可夫决策过程 (POMDP)** 与 **贝叶斯序贯分析** 的交互式决策求解器与蒙特卡洛模拟工作台。
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+一套**零 UI 依赖的无头多主体含噪博弈仿真引擎（TypeScript）** + **交互式 2D 相变热力图实验室（React + Vite）**，用于研究有限时间/情绪预算、三段能量场噪声信道与经验品筛选下的策略相变边界。
+
+> **双轨定位**：
+> - **理论与预印本**：见 [PAPER_FULL_MODEL.md](PAPER_FULL_MODEL.md)（形式化公理、三段 Softmax 能量场核、命题 1–2 解析证明、13 篇经典文献引用与四维正交消融实验）。
+> - **大众深度技术博客**：见 [BLOG_POST_MEGUMI.md](BLOG_POST_MEGUMI.md)（以“在人群里找到你的加藤惠”为 Low-SNR / Flat-Affect 趣味标杆案例，拆解信息论、情商 4 维参数与等待窗口相变）。
+
+---
 
 ## 核心特性
 
-1. **全动态维度高定制引擎**：
-   - 自由增删**对手底层策略态 $s \in \mathcal{S}$** 与**沟通性格角色 $\theta \in \Theta$**，动态编辑联合先验分布矩阵 $P_0(s, \theta)$；
-   - 支持预设滑块与专家模式编辑**决策误读转移矩阵** $P(\hat{a} \mid a; \theta)$ 及**我方接收观测混叠矩阵** $\mathbf{T}_{\text{self}}(\hat{r} \mid r)$；
-   - 四维分项成本账本（金钱物质、时间排期、情绪维持损耗、面子声誉敞口）与三种跨回合轨迹产出模式（里程碑兑现、长周期持续产出、公开声誉复利溢出）。
-2. **双层求解器 + 蒙特卡洛双引擎对账**：
-   - **理论无约束贝尔曼求解器 ($\pi^*$)**：精确逆向动态规划/信念单纯形值迭代，实时绘制分段线性凸价值函数 $J^*(P_0)$；
-   - **人类可执行简洁规则寻优器 ($\pi_{\text{exec}}^*$)**：在零浮点心算的计数器漏斗与容忍度 $\tau$ 规则空间中自动搜出最优实操规则，并计算其相对于理论极限的价值捕获效率比；
-   - **矢量化蒙特卡洛模拟器**：实时运行数千至十万次随机抽样轨迹，同屏核验理论解析解与模拟统计分布。
-3. **四维可视化仪表盘**：
-   - 任选双轴变量的 $15 \times 15$ **策略占优相图 (2D Dominance Phase Diagram)**；
-   - **噪声容忍度 $\tau$ 权衡响应曲线**（期望总净值 vs. 真同路人留存率）；
-   - **双轨动态演化图**（客观累计净值 $W_t$ vs. 主观后验信念 $P_t(s_+)$）与单局收益分布直方图。
+1. **三段能量场 Softmax 信道**：$P(\hat{a} \mid a) = e_a \cdot M_{\text{out}}^{\text{eff}}(a) \cdot M_{\text{base}}^{\text{eff}}(a) \cdot M_{\text{in}}^{\text{eff}}(a)$，支持分渠道载波穿透 $\delta_k(a)$、方向势场偏置 $h_k$ 与状态依赖情绪疲劳核。
+2. **严格零上帝视角与经验品分离**：执行期严格执行信息集白名单（只见自身动作与对手含噪观测 $\hat{a}$），事后按平滑含噪产出 $V_{\text{delivered}} = S[a][\hat{a}] \cdot V_i(a)$ 结算真实契合度。
+3. **CRN 成对差分 SE 临界带**：2D 相变图自动标出统计不可区分的临界过渡带（`.`），拒绝把蒙特卡洛随机抖动包装成伪结论。
+4. **交互式三图层实验室**：内置 10 个场景模板（含 8 个 V2 正交基准 + 2 个加藤惠旗舰案例），支持 `最优策略图 / 纯胜率热力图 / 被截胡率热力图` 0ms 切换、本地离线缓存与 JSON 模板自定义编辑。
 
-## 本地运行与构建
+---
+
+## 快速开始
 
 ```bash
-# 1. 安装前端依赖并启动热更新交互实验室
+# 1. 安装依赖
 npm install
+
+# 2. 启动本地交互式相变实验室
 npm run dev
 
-# 2. 运行数学引擎与第 4 章解析对账测试
-npm run test
-
-# 3. 构建静态生产包 (输出至 ./dist)
-npm run build
-
-# 4. 运行同构 Python / NumPy 十万次矢量化模拟与第 5 章批量实验
-python3 python_solver/solver_and_experiments.py
+# 3. 一键复现论文全部基线退化、2D 相变图与四维正交消融实验（约 60 秒）
+npm run reproduce
 ```
 
-## 一键部署至 GitHub Pages
+---
 
-本项目已内置 `.github/workflows/deploy.yml`，且 Vite 已配置相对路径 `base: './'`：
-1. 将本仓库推送至 GitHub（`main` 分支）；
-2. 在 GitHub 仓库进入 **Settings → Pages → Build and deployment**，将 **Source** 设为 **GitHub Actions**；
-3. 每次推送后，GitHub Actions 将自动编译并发布在线交互网页，直接分享 URL 即可在线运行与导入/导出 JSON 场景配置。
+## 项目结构
+
+```text
+src/
+├── core/
+│   ├── types.ts          # 广义动作三元组、三段核与状态依赖钩子类型
+│   ├── channel.ts        # 能量场 Softmax 核、记忆化缓存与贝叶斯反演
+│   ├── engine.ts         # 多主体对称同时博弈引擎（含 shuffleGroupIds 洗牌）
+│   ├── sweeper.ts        # 1D/2D 泛化参数扫频器与 CRN 成对 SE 临界带
+│   └── solver.ts         # 受限信息双求解器（人类可执行最优 & 纯粹数学最优）
+├── scenarios/
+│   ├── megumi_flagship.ts      # 旗舰 1：零魔法数字对称加藤惠基准
+│   ├── megumi_rare_trait.ts    # 旗舰 2：Low-SNR / Flat-Affect 稀缺特质对照台
+│   └── v2_orthogonal_suite.ts  # V2-1 ~ V2-8 正交审计基准套件
+├── reproduce_paper.ts    # 论文组 0 / 组 1 / 组 2 一键复现入口
+└── App.tsx               # 三图层交互实验室与模板编辑器
+```
+
+## 开源协议
+
+本项目采用 [MIT License](LICENSE) 开源。
