@@ -137,12 +137,21 @@ console.log('\n=================================================================
 console.log('GROUP 2: KEY INCREMENT ABLATION STUDIES (ON vs OFF)');
 console.log('======================================================================');
 
-// Ablation A: Per-layer Face-to-Face Penetration (delta_k ON vs delta_k = 0)
+// Ablation A: Per-layer Face-to-Face Penetration (delta_k ON vs delta_k = 0 symmetrically across ALL agents & populationPool!)
 const scAblA = tmpl.buildScenario();
 const disablePenetration = (sc: ScenarioConfig) => {
   for (const ag of sc.agents) {
     for (const act of ag.actionSpace) {
       act.penetration = 0;
+    }
+    if (ag.populationPool) {
+      for (const item of ag.populationPool) {
+        if (item.variant.actionSpace) {
+          for (const act of item.variant.actionSpace) {
+            act.penetration = 0;
+          }
+        }
+      }
     }
   }
 };
@@ -177,12 +186,14 @@ const resAblB = runSweep2D(
 );
 print2DMap('Group 2B [ABLATION OFF]: Emotional Fatigue = 0 (xi_A x beta_out)', resAblB, false);
 
-// Ablation C: Target Flat-Affect / Shyness Potential Bias (h_idle = +0.6 ON vs h = 0 OFF)
+// Ablation C: Target Flat-Affect / Shyness Potential Bias (ONLY zero h[1] = 0.6 -> 0, preserving all other h entries!)
 const scAblC = tmpl.buildScenario();
 const clearMegumiBias = (sc: ScenarioConfig) => {
   for (const ag of sc.agents) {
-    if (ag.fixedTrueState === 2 && ag.outKernel) {
-      ag.outKernel = { ...ag.outKernel, h: [0, 0, 0, 0, 0, 0] };
+    if (ag.fixedTrueState === 2 && ag.outKernel && ag.outKernel.h) {
+      const nextH = [...ag.outKernel.h];
+      nextH[1] = 0;
+      ag.outKernel = { ...ag.outKernel, h: nextH };
     }
   }
 };
@@ -249,7 +260,7 @@ const resAblG = runSweep2D(
   { monteCarloRuns: MC_RUNS, baseSeed: BASE_SEED, zThreshold: 1.96, rankBy: 'winRate' }
 );
 
-// Ablation H: Receiver Bayesian Inversion OFF (Megumi uses naive raw observation a_hat >= 3 instead of Bayesian inversion)
+// Ablation H: Receiver Bayesian Inversion OFF (preserves casual_social response tier so funnelPolicy S is NOT artificially broken!)
 const scAblH = tmpl.buildScenario();
 const disableInversion = (sc: ScenarioConfig) => {
   for (const ag of sc.agents) {
@@ -262,11 +273,15 @@ const disableInversion = (sc: ScenarioConfig) => {
         const scored = activeSuitors.map((sid, idx) => {
           const incoming = h.filter((r) => r.direction === 'incoming' && r.peerId === sid);
           const rawDeep = incoming.filter((r) => (r.observedOpponentActionIdx ?? 0) >= 3).length;
-          return { sid, score: rawDeep + ((s.t + idx) % activeSuitors.length) * 1e-6, rawDeep };
+          const lastIdx = incoming[incoming.length - 1]?.observedOpponentActionIdx ?? 1;
+          return { sid, score: rawDeep + ((s.t + idx) % activeSuitors.length) * 1e-6, rawDeep, lastIdx };
         });
         scored.sort((a, b) => b.score - a.score);
         if (scored[0].rawDeep >= 2) return { targetId: scored[0].sid, actionId: 'commit_push' };
-        return scored.map((it, idx) => ({ targetId: it.sid, actionId: it.rawDeep >= 1 && idx === 0 ? 'focused_date' : 'idle' }));
+        return scored.map((it, idx) => ({
+          targetId: it.sid,
+          actionId: it.lastIdx >= 3 && idx === 0 ? 'focused_date' : it.lastIdx >= 2 ? 'casual_social' : 'idle',
+        }));
       };
     }
   }
@@ -313,4 +328,35 @@ for (const [name, s] of [
   console.log(
     `[${name}] meanBestWinRate=${(s.meanBestWinRate * 100).toFixed(2)}% (${deltaPct >= 0 ? '+' : ''}${deltaPct.toFixed(1)}%) | critical=${(s.criticalRatio * 100).toFixed(0)}% | dom=${JSON.stringify(s.domCounts)}`
   );
+}
+
+// ============================================================================
+// GROUP 3: Standard Human Baseline & Key Anchor Sensitivity Checks
+// ============================================================================
+console.log('\n======================================================================');
+console.log('GROUP 3: STANDARD HUMAN BASELINE & ANCHOR SENSITIVITY CHECKS');
+console.log('======================================================================');
+
+// 3A: Budget Multiplier kappa sensitivity (1.0 vs 1.5 vs 2.0) at baseline point
+for (const kap of [1.0, 1.5, 2.0]) {
+  const scK = tmpl.buildScenario();
+  getK('player_kappa').apply!(scK, kap);
+  const cK = evaluateCell(scK, { monteCarloRuns: 400, baseSeed: BASE_SEED, rankBy: 'winRate' });
+  const top = Object.values(cK.metrics).sort((a, b) => b.winRate - a.winRate)[0];
+  console.log(`[3A] kappa=${kap.toFixed(1)} -> dom=${cK.dominantShortCode} | best=${top.shortCode} (${(top.winRate * 100).toFixed(1)}%)`);
+}
+
+// 3B: Similarity Coupling rho0 sensitivity (0.2 vs 0.4 vs 0.6)
+import { buildBandedSimilarity } from './core/standardHuman.js';
+for (const rho of [0.2, 0.4, 0.6]) {
+  const scR = tmpl.buildScenario();
+  const sMat = buildBandedSimilarity(6, rho);
+  scR.environment.baseKernel.S = sMat;
+  for (const ag of scR.agents) {
+    if (ag.outKernel) ag.outKernel.S = sMat;
+    if (ag.inKernel) ag.inKernel.S = sMat;
+  }
+  const cR = evaluateCell(scR, { monteCarloRuns: 400, baseSeed: BASE_SEED, rankBy: 'winRate' });
+  const top = Object.values(cR.metrics).sort((a, b) => b.winRate - a.winRate)[0];
+  console.log(`[3B] rho0=${rho.toFixed(1)}  -> dom=${cR.dominantShortCode} | best=${top.shortCode} (${(top.winRate * 100).toFixed(1)}%)`);
 }

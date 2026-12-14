@@ -328,6 +328,7 @@ function buildScenarioWithPoolSize(poolSize: number): ScenarioConfig {
         actionSpace: makeSuitorActions(0.75, BASELINE_HUMAN.deepOutput.resource),
         outKernel: { enabled: true, beta: BASELINE_HUMAN.betaC, gamma: 1.0, S: S_BANDED },
         inKernel: { enabled: true, beta: BASELINE_HUMAN.betaC, gamma: 1.0, S: S_BANDED },
+        outKernelFn: createFatigueKernelFn(1.5 * BASELINE_HUMAN.cPathEmo, BASELINE_HUMAN.fatigueDecay, BASELINE_HUMAN.fatigueIdleShift),
         policyId: 'S', policyFn: funnelPolicy,
         objective: { description: '', successCondition: () => false, utilityFn: () => 0 },
       },
