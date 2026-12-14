@@ -428,7 +428,6 @@ export function runEpisode(scenario: ScenarioConfig, seed = 42): EpisodeResult {
               baseKernel: senderState.runtimeOutKernel,
             })
           : senderState.runtimeOutKernel;
-        const receiverState = states[receiverIdx];
         const effInKernel = receiverCfg.inKernelFn
           ? receiverCfg.inKernelFn({
               t,
