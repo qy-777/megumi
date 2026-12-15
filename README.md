@@ -1,4 +1,4 @@
-# MEGUMI — 多元预算与三段能量场含噪信道下的多主体序贯博弈仿真实验室
+# MEGUMI — 三层噪声下的有限群体人类交互博弈
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25178089.svg)](https://doi.org/10.5281/zenodo.25178089)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -6,8 +6,10 @@
 一套**零 UI 依赖的多主体含噪博弈仿真引擎（TypeScript）** + **交互式 2D 相变热力图与单局回放实验室（React + Vite）**，用于研究有限多元预算、三段能量场含噪信道与经验品分离机制下的策略相变边界。
 
 > **论文、博客与在线体验**：
-> - **英文正式预印本（Zenodo DOI）**：[paper/main.pdf](paper/main.pdf) · DOI: [`10.5281/zenodo.25178089`](https://doi.org/10.5281/zenodo.25178089)
-> - **中文完整学术版 PDF**：[paper/main_zh.pdf](paper/main_zh.pdf)（含 8 组 V2 正交实验完整相变图与八维消融分析）
+> - **中文理论稿**：[PDF](paper/main_zh.pdf) · [LaTeX](paper/main_zh.tex)
+> - **English manuscript** · [PDF](paper/main.pdf) · [LaTeX](paper/main.tex)
+> - **[论文历史版本](paper/history/README.md)** · [旧版 DOI](https://doi.org/10.5281/zenodo.25178089)
+> - 本次修订涵盖公理、动态博弈和参数定标。下文的实验与在线演示沿用旧版设定。
 > - **大众深度技术博客**：[BLOG_POST_MEGUMI.md](BLOG_POST_MEGUMI.md)（《如何找到属于我的加藤惠》）
 > - **在线交互式 Demo（GitHub Pages）**：https://qy-777.github.io/megumi/
 
