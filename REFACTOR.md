@@ -24,7 +24,7 @@
 
 ## 验证日志
 
-Windows、PyTorch 2.9.1+cu130、RTX 4070 Ti SUPER。执行 `python -m unittest discover -s tests -v`。CPU 模式 21 项通过，CUDA 专用测试跳过。下方为完整 GPU 复跑。小图策略、效用最大绝对误差均为 0.0。锚点的非显存字段逐项相等。进程显存作为单独上限比较，未要求内存分配器逐字节复现。一次独立 CUDA 复跑在第 89 轮即时遗憾上发生浮点末位差异，严格测试当次失败，归档未改。跨运行不能据此保证逐位一致。
+Windows、PyTorch 2.9.1+cu130、RTX 4070 Ti SUPER。执行 `python -m unittest discover -s tests -v`。CPU 模式 21 项通过，CUDA 专用测试跳过。下方为原生 CUDA 模式的一次完整 GPU 复跑。小图策略、效用最大绝对误差均为 0.0。锚点的非显存字段逐项相等。进程显存使用求解器 14 GiB 上限单独检查。一次独立 CUDA 复跑在第 89 轮即时遗憾上发生浮点末位差异，严格测试当次失败，归档未改。跨运行不能据此保证逐位一致。
 
 ```text
 test_http (test_api.ApiTests.test_http) ... ok
@@ -60,3 +60,9 @@ Ran 22 tests in 158.740s
 OK
 
 ```
+
+## 确定性复核
+
+最终 CUDA 回归在锚点内打开 PyTorch 确定性算法并在退出时恢复原设置。启动进程时可设置 CUBLAS_WORKSPACE_CONFIG 为 `:4096:8`。在上述设备上独立复跑 160 轮，逐个比较 160 项追踪记录的每个字段，最大绝对误差为 0.0，全部其他非显存字段也严格相等，14/14 接线检查通过。该模式的独立复核峰值 560258048 字节，档案为 537489408 字节。显存分配随算法与进程变化，故不声称 JSON 字节一致。
+
+GitHub 的 CPU 工作流不执行 CUDA 专项。论文打包始终执行，仅当仓库已启用 GitHub Pages 才部署。

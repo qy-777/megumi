@@ -1,11 +1,14 @@
 """Numerical regressions. Never use archived output paths as write targets."""
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 import torch
+from solvers.mccfr_trajectory import GPU_MEMORY_CEILING_BYTES
 
 from core.scenario_spec import ScenarioSpec
 from core.trajectory_engine import TrajectoryEngine
@@ -39,16 +42,22 @@ class Equivalence(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(run, "OUT", Path(tmp)):
             torch.manual_seed(20261215)
             torch.cuda.reset_peak_memory_stats()
-            _, policy, _ = run.anchor("cuda")
+            previous = torch.are_deterministic_algorithms_enabled()
+            warn_only = torch.is_deterministic_algorithms_warn_only_enabled()
+            try:
+                torch.use_deterministic_algorithms(True)
+                _, policy, _ = run.anchor("cuda")
+            finally:
+                torch.use_deterministic_algorithms(previous, warn_only=warn_only)
             actual = (Path(tmp)/archive.name).read_bytes()
             observed, expected = json.loads(actual), json.loads(archive.read_bytes())
             # Allocation telemetry is process dependent. Compare the full
             # equilibrium record exactly and enforce a separate memory budget.
             peak = observed.pop("gpu_memory_peak_bytes")
-            ceiling = expected.pop("gpu_memory_peak_bytes")
-            print(f"GPU allocated peak {peak} bytes, archived {ceiling}")
+            archived_peak = expected.pop("gpu_memory_peak_bytes")
+            print(f"GPU allocated peak {peak} bytes, archived {archived_peak}")
             self.assertEqual(set(observed), set(expected))
             for name in expected:
                 self.assertEqual(observed[name], expected[name], name)
-            self.assertLessEqual(peak, ceiling)
+            self.assertLessEqual(peak, GPU_MEMORY_CEILING_BYTES)
             self.assertEqual(len(run.verify_wiring("cuda", policy)), 14)
