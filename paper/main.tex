@@ -53,18 +53,18 @@ Shannon's separation of transmission and reception provides a probabilistic repr
 Broadcast channels represent how one input reaches multiple recipients through a joint output distribution \cite{sudan}. In repeated games with private monitoring, players condition later choices on signals they receive individually \cite{sugaya}. Mailath and Morris examine how strategies use histories when monitoring is nearly public \cite{mailath2002}. Partially observable stochastic games provide a common framework for public information, private observations and timing \cite{kovarik}. We draw on these ideas to separate an action's intended recipient from its observers. A third party can discover a meeting without learning what was said.
 
 \paragraph{Individual variation and judgment}
-Salovey and Mayer distinguish the expression, appraisal and regulation of emotion \cite{salovey1990}. Kahneman, Sibony and Sunstein discuss variation across judges and across occasions for a single judge \cite{kahneman2021}. A single interaction rarely separates these sources. We allow expression and interpretation to change differently with individual state and consider what data could distinguish individual differences from changes within a person.
+Salovey and Mayer distinguish the expression, appraisal and regulation of emotion \cite{salovey1990}. Kahneman, Sibony and Sunstein discuss variation across judges and across occasions for a single judge \cite{kahneman2021}. A single interaction rarely separates these sources. We allow expression and interpretation to vary separately with interaction history and uncontrolled shocks.
 
 \paragraph{Random choice and random observation}
-In the quantal response framework of McKelvey and Palfrey, expected payoffs inform the probabilities of choosing actions \cite{mckelvey1995}. Our normalized exponential function takes signal similarities and directional biases as inputs and assigns probabilities to output signals. The behavioral strategy is specified separately. Observers may thus receive different signals even when the actor always chooses the same action.
+In the quantal response framework of McKelvey and Palfrey, expected payoffs inform the probabilities of choosing actions \cite{mckelvey1995}. We use general transition matrices to describe random distortion at each layer. Behavioral strategies separately determine action probabilities. The same action may thus give rise to different observations.
 
 \paragraph{Contributions}
-First, we distinguish discovery from changes in content while retaining dependence through shared expression. Second, we specify the timing of actions, resource settlement and individual state changes to separate current observations from subsequent effects. Third, we relate estimable parameters to available records and derive sufficient conditions for aggregating states and removing broadcast paths while preserving the target distribution.
+First, we distinguish discovery from changes in content while retaining dependence through shared expression. Second, we specify the timing of actions, resource settlement and history updates to separate current observations from subsequent effects. Third, we relate estimable parameters to available records and derive sufficient conditions for reducing histories and removing broadcast paths while preserving the target distribution.
 \subsection{Axioms and scope}
-\begin{axiom}[Utility pursuit and finite resources]
-Each player in a finite population seeks to maximize their own multidimensional expected utility. Resources are finite and expenditure cannot exceed available balances.
+\begin{axiom}[Finite resources and action choice]
+Each player in a finite population chooses actions using available information. Resources are finite and expenditure cannot exceed available balances.
 \end{axiom}
-Utility describes the outcomes a player pursues. Resources constrain feasible choices. Their dimensions and units may differ. Objectives can coincide, conflict or overlap.
+Actions can draw on the same resources. Time spent verifying a message leaves less time to prepare a proposal.
 
 \begin{axiom}[Interaction and broadcast]
 An action may affect multiple people. Visibility and information received may differ across people.
@@ -77,10 +77,10 @@ Noise affects personal expression, environmental transmission and personal decod
 Expression determines how an action is manifested, transmission determines which content reaches the recipient, and decoding determines how the recipient interprets it. Distinguishing the layers allows separate modeling of the sources of distortion.
 
 \paragraph{Scope}
-The model requires identifiable objectives and finite resource constraints. It excludes agents without objectives, processes permitting unlimited overdrafts and unlimited activity at no resource cost.
+Processes permitting unlimited overdrafts or unlimited activity at no resource cost fall outside the model.
 
 \section{A finite-player dynamic game}
-At the start of each period, players choose feasible actions based on available information. Detection and content observations then occur. Balances and individual states are updated at the end of the period. New information and states enter the next decision. Baseline transmission parameters remain fixed throughout the horizon.
+At the start of each period, players choose feasible actions using available information. Detection and content observations follow. Settlement and the updated history determine the records available for the next decision.
 
 \begin{table}[H]\centering\small
 \caption{Basic notation}
@@ -91,35 +91,34 @@ Symbol & Meaning\\ \hline
 $\mathcal N,\ t$ & Set of players and current decision period.\\
 $\mathcal A_i,\ a_{it}$ & Action space of $i$ and action selected this period.\\
 $b_{it}$ & Resources held by $i$ at the beginning of the period.\\
-$c_i(a),\ \delta(a),\ \mathbf V_{ij}(a)$ & Resource costs, layer-specific penetration and value signal for $j$.\\
-$\mathbf U_i$ & Function evaluating the history against the objectives of $i$.\\
+$c_i(a),\ \mathbf V_{ij}(a)$ & Resource costs and the value vector for recipient $j$.\\
+$\mathbf U_i$ & Function evaluating multidimensional outcomes for $i$ from the terminal history.\\
 $H_t,\ I_{it}$ & Record before the decision and the part available to $i$.\\
 $\pi_{it}$ & Rule used by $i$ to select an action given available information.\\
-$m_i(t)$ & Current state affecting expression and interpretation by $i$.\\
+$\xi_t$ & Uncontrolled endogenous or exogenous shocks in period $t$.\\
 $p_{ij,t}$ & Probability that $j$ detects the action of $i$.\\
-$M_{\mathrm{out},t}^i$ & Expression (action value for $j$ $\to$ value expressed by $i$).\\
-$M_{\mathrm{base}}^{ij}$ & Transmission (value expressed by $i$ $\to$ value received by $j$).\\
-$M_{\mathrm{in},t}^j$ & Decoding (received value $\to$ value understood by $j$).\\ \hline
+$M_{\mathrm{out},t}^{ij}$ & Expression given $(H_t,a_t,\xi_t)$, from action value for $j$ to expressed value.\\
+$M_{\mathrm{base},t}^{ij}$ & Transmission given $(H_t,a_t,\xi_t)$, from expressed to received value.\\
+$M_{\mathrm{in},t}^{ij}$ & Decoding given $(H_t,a_t,\xi_t)$, from received to interpreted value.\\ \hline
 \end{tabular}
 \end{table}
 
 \subsection{Players, action spaces and utility}
 Let $\mathcal N=\{1,\ldots,N\}$ be the players and $t=0,\ldots,T-1$ the decision periods. Player $i$ has action space $\mathcal A_i$. The joint action space is $\mathcal A=\prod_{i\in\mathcal N}\mathcal A_i$. Choices $a_{it}\in\mathcal A_i$ form the profile $a_t=(a_{it})_{i\in\mathcal N}$. Simultaneous moves directed at several people can form one composite action.
 
-Each action $a$ carries a cost vector $c_i(a)\in\mathbb R_+^{d_i}$, penetration $\delta(a)=(\delta_k(a))_{k\in\{\mathrm{out},\mathrm{base},\mathrm{in}\}}$ and a value signal for player $j$, $\mathbf V_{ij}(a)\in\mathbb R^{p_i}$. Given opening resources $b_{it}\in\mathbb R_+^{d_i}$, the feasible set is
+Each action $a\in\mathcal A_i$ has a cost vector $c_i(a)\in\mathbb R_+^{d_i}$ and a value vector $\mathbf V_{ij}(a)\in\mathbb R^p$ for recipient $j$. Given opening resources $b_{it}\in\mathbb R_+^{d_i}$, the feasible set is
 \[
  \mathcal A_i(b_{it})=\{a\in\mathcal A_i:c_i(a)\le b_{it}\}.
 \]
-The constraint applies componentwise to the total cost of a composite action. The vector retains the distinct dimensions of value conveyed by the action.
+The constraint applies componentwise to the total cost of a composite action.
 
-Write $H_t$ for the initial conditions and all prior actions, observations and outcomes. Utility $\mathbf U_i$ maps a terminal record $H_T$ into $\mathbb R^{d_i^U}$. Each player seeks to maximize expected utility subject to resource constraints. For a strategy profile $\pi=(\pi_i)_{i\in\mathcal N}$, expected utility is
+Utility $\mathbf U_i$ maps terminal history $H_T$ to $\mathbb R^{d_i^U}$ to evaluate outcomes for player $i$. Comparisons across mechanisms or scenarios use common dimensions and scales. For a strategy profile $\pi=(\pi_i)_{i\in\mathcal N}$, expected utility is
 \[
  \mathbf J_i(\pi)=\mathbb E_\pi[\mathbf U_i(H_T)].
 \]
 
-
 \subsection{Information and strategies}
-At the time of choice, player $i$ has information
+The full history $H_t$ before decision $t$ contains the initial conditions and all past joint actions, detections, observations, settlements and uncontrolled shocks. Player $i$ can use only the selected information
 \[
  I_{it}=\Phi_{it}(H_t)\subseteq H_t.
 \]
@@ -130,8 +129,7 @@ The map $\Phi_{it}$ specifies which records become available and when. A behavio
 \]
 Here $\Delta(\mathcal A_i)$ denotes distributions over the action space. A feasible strategy puts positive probability only on feasible actions. A deterministic strategy assigns probability one to a single action.
 
-Histories that the player cannot distinguish induce the same action distribution under a fixed strategy. In simultaneous play, new observations can inform only subsequent decisions.
-
+Histories that the player cannot distinguish induce the same action distribution under a fixed strategy. In simultaneous play, new observations can inform only subsequent decisions. Players choose actions. The transition matrices govern how the resulting signals change at each layer.
 
 \subsection{Stochastic visibility and three layers of noise}
 For an action by $i$, let $D_{ij,t}=1$ if $j$ detects it and zero otherwise. Detection probability is
@@ -140,50 +138,29 @@ For an action by $i$, let $D_{ij,t}=1$ if $j$ detects it and zero otherwise. Det
 \]
 Draw $(D_{ij,t})_{j\ne i}$ jointly. Individual probabilities are marginals of this law. When several observers rely on the same source, their marginal probabilities generally do not determine the probability of joint discovery.
 
-The signal carried through all three layers is a multidimensional value vector. Index the distinguishable vectors by $1,\ldots,K$ for the rows and columns of each matrix. Baseline clarity and bias are fixed at the start of the period. For this signal alone, action $a$ gives effective clarity
+Index the distinguishable value vectors by $1,\ldots,K$. Conditional on history $H_t$, joint action $a_t$ and uncontrolled shocks $\xi_t$, expression, transmission and decoding are row-stochastic matrices. For each ordered pair $(i,j)$, layer $k\in\{\mathrm{out},\mathrm{base},\mathrm{in}\}$ and input $u$,
 \[
- \widehat\beta_k(a)=[\beta_k+\gamma_k\delta_k(a)]_+,\qquad [z]_+=\max(0,z).
+ M_{k,t}^{ij}(u,v\mid H_t,a_t,\xi_t)\ge 0,\qquad
+ \sum_{v=1}^K M_{k,t}^{ij}(u,v\mid H_t,a_t,\xi_t)=1.
 \]
-Responsiveness $\gamma_k\ge0$ belongs to the sender, path or recipient for expression, transmission or decoding respectively. Suppressing player and time indices, the transition law for this signal is
-\[
- M_k(u,v\mid a)=\frac{\exp\{\widehat\beta_k(a) S_k(u,v)+h_k(v)\}}
- {\sum_{\ell=1}^K\exp\{\widehat\beta_k(a) S_k(u,\ell)+h_k(\ell)\}},
- \qquad k\in\{\mathrm{out},\mathrm{base},\mathrm{in}\}.
-\]
-Here $S_k$ is a similarity matrix, $\beta_k\ge0$ clarity and $h_k$ output bias. Each row is the output distribution for a given input. When the original symbol has the highest similarity, greater clarity increases the probability of preserving it. Increasing the bias toward one output attracts different inputs toward that output.
+Rows index inputs and columns index outputs. Any collection of conditional output distributions can be represented row by row. The rows can capture action-specific penetration, directional bias and selective insensitivity or sensitivity to differences in value. Applications may impose structure to reduce dimension.
 
-For recipient $j$, let $x_j,u_j,y_j$ denote the expressed, received and interpreted value vectors. When $D_{ij,t}=1$,
+For a given history and action profile, an uncontrolled shock $\xi_t$ may change error probabilities on several paths at once. A sudden noise in a meeting room may make several listeners more likely to mishear the speaker.
+
+Within one period, expression by $i$ may vary across recipients and decoding by $j$ may vary across senders. When $D_{ij,t}=1$, draw expressed, received and interpreted values in sequence,
 \begin{align*}
- x_j&\sim M^i_{\mathrm{out},t}(\mathbf V_{ij}(a_{it}),\cdot\mid a_{it}),\\
- u_j&\sim M_{\mathrm{base}}^{ij}(x_j,\cdot\mid a_{it}),\qquad
- y_j\sim M_{\mathrm{in},t}^j(u_j,\cdot\mid a_{it}).
+ x_j&\sim M_{\mathrm{out},t}^{ij}(\mathbf V_{ij}(a_{it}),\cdot\mid H_t,a_t,\xi_t),\\
+ u_j&\sim M_{\mathrm{base},t}^{ij}(x_j,\cdot\mid H_t,a_t,\xi_t),\\
+ y_j&\sim M_{\mathrm{in},t}^{ij}(u_j,\cdot\mid H_t,a_t,\xi_t).
 \end{align*}
-Set $y_j=\varnothing$ for missed actions. Draw the expressed vectors jointly for a broadcast. Recipients sharing the same expressed value have identical $x_j$. Environmental disturbances may also be shared.
+Set $y_j=\varnothing$ when undetected.
+
+In a public broadcast, recipients with the same input and expression matrix share a single draw $x$. For recipient-specific expression, draw the $x_j$ jointly with each marginal equal to its corresponding input row. One construction uses the same uniform draw to sample the quantile of each row. Different inputs may select different rows even in identical matrices.
 
 The probability of a particular interpretation equals the detection probability times the conditional probability of that interpretation given detection. A missed signal and a misunderstood signal therefore have distinct explanations. An elapsed observation interval may make a missing response informative. Missing records alone cannot establish silence.
 
-\subsection{Resource settlement and general state transitions}
-The case determines closing balances from costs and interaction outcomes, including any transfers triggered by observed information.
-
-
-
-Let $L_t$ collect $H_t$ and current actions, observations and settlement outcomes. Individual state evolves as
-\[
- m_i(t+1)=F_{i,t}\bigl(m_i(t),L_t,\xi_{i,t+1}\bigr).
-\]
-The disturbance $\xi_{i,t+1}$ is outside direct control. Own actions, others' actions and prior interactions can jointly influence state. No direction, duration or monotonicity of the effects is imposed.
-
-For $k\in\{\mathrm{out},\mathrm{in}\}$, the parameters of the next personal kernel are
-\[
- (\beta_{k,t+1}^i,h_{k,t+1}^i)=G_{ik}\bigl(m_i(t+1)\bigr).
-\]
-Combine the new states with $L_t$ to obtain $H_{t+1}$. Baseline environmental parameters are fixed per path.
-
-
-
-
-
-
+\subsection{Resource settlement and history updates}
+At the end of the period, joint actions and interaction outcomes determine resource balances $b_{i,t+1}$. Append $a_t$, detections, observations, settlements and shocks $\xi_t$ to $H_t$ to obtain $H_{t+1}$.
 
 \section{From a research question to a testable model}
 \subsection{Comparisons and records}
@@ -205,97 +182,48 @@ Comparisons of expression require comparable content, transmission conditions an
 Define the inputs and outputs of each layer and specify the comparison weights $w_u\ge0$ with $\sum_u w_u=1$. To describe ordinary performance, estimate frequencies from independently sampled records of the target population. To compare players on the same task, use identical input weights. A change in the mix of inputs can change average accuracy even when performance for every input remains unchanged.
 
 \paragraph{Reference player}
-Estimate individual expression and decoding kernels separately under comparable tasks and states. Let $B$ be the reference population and $\omega_i$ nonnegative population weights chosen in advance that sum to one. For inputs observed for all players, define
-\[
- M_k^{\rm ref}(u,v)=\sum_{i\in B}\omega_i M_k^i(u,v),
- \qquad k\in\{\mathrm{out},\mathrm{in}\}.
-\]
+Compare expression with a fixed recipient and decoding with a fixed sender under the same task and comparable histories. For each comparison choose the reference population $B$ in the relevant role and prespecify nonnegative weights summing to one. For inputs observed across that population, suppress common conditioning arguments and use
+\begin{align*}
+ M_{\mathrm{out},t}^{\mathrm{ref},j}(u,v)
+ &=\sum_{i\in B}\omega_i M_{\mathrm{out},t}^{ij}(u,v),\\
+ M_{\mathrm{in},t}^{i,\mathrm{ref}}(u,v)
+ &=\sum_{j\in B}\omega_j M_{\mathrm{in},t}^{ij}(u,v).
+\end{align*}
 To describe a randomly selected person, set weights according to the sampling design. Pooling all interactions gives frequent speakers greater influence. These approaches address different populations. An average kernel describes average performance in one interaction. Repeated contact with the same individual requires preserving persistent individual differences.
 
 \paragraph{Reference environment}
-On a specified path, estimate $M_{\rm base}^{ij}$ from independently verified records of emitted and received content. Use the same inputs and assessment rules. The recipient's eventual interpretation is a separate measurement from the content that arrived. Report detection probabilities separately from conditional content transitions. An undetected event does not count as a misinterpretation.
+On a specified path, estimate $M_{\mathrm{base},t}^{ij}$ from independently verified records of emitted and received content. Use the same inputs and assessment rules. The recipient's eventual interpretation is a separate measurement from the content that arrived. Report detection probabilities separately from conditional content transitions. An undetected event does not count as a misinterpretation.
 
 \paragraph{A theoretical reference without observations}
-To compare small, equal changes in penetration across layers, choose the point at which final accuracy is most sensitive to clarity. Conditional on detection, accuracy is the probability that the recipient interprets the entire value vector correctly.
-
-Suppose $K\ge2$ value vectors are distinguishable. Give the reference player's expression and decoding and the reference environment's transmission the same baseline clarity $\beta$. Set $S=I$, $h=0$ and reference penetration to zero in each layer. For successive transitions along one detected path, write
-
+For detected actions with $K\ge2$, if no evidence distinguishes error directions, a possible restriction on the matrices in Section 2 for every pair and layer is
 \[
- z=\frac{e^\beta-1}{e^\beta+K-1},\qquad
- M=zI+(1-z)P,\qquad P=\frac{\mathbf 1\mathbf 1^\top}{K}.
+ M(z)=zI+(1-z)P,\qquad P=\frac{1}{K}\mathbf 1\mathbf 1^\top,\qquad 0\le z\le1.
 \]
-Since $P^2=P$, the three transitions give $M^3=z^3 I+(1-z^3)P$. Thus
-
+Single-layer fidelity $z$ is the mixture weight on exact transmission. The remaining component draws uniformly from all $K$ value vectors. Single-layer accuracy is therefore $z+(1-z)/K$. With equal fidelity along a cascade, $P^2=P$ implies $M(z)^3=M(z^3)$. Final accuracy and the inverse for a target $q$ are
 \[
- Q(\beta)=(M^3)_{uu}=\frac{1+(K-1)z^3}{K},\qquad
- Q'(\beta)=\frac{3(K-1)}{K^2}z^2(1-z)\bigl[1+(K-1)z\bigr].
+ Q(z)=\frac{1+(K-1)z^3}{K},\qquad
+ z=\sqrt[3]{\frac{Kq-1}{K-1}},\quad 1/K\le q\le1.
 \]
-By symmetry, the marginal effect of changing just one layer at a common baseline is $Q'(\beta)/3$. Since $z$ increases strictly with clarity, maximizing this effect gives the interior condition
-\[
- 2+3(K-2)z-4(K-1)z^2=0.
-\]
-There is one root in $(0,1)$ and the marginal effect tends to zero at both endpoints. The unique reference is
-
-\[
- z_* = \frac{3(K-2)+\sqrt{9(K-2)^2+32(K-1)}}{8(K-1)},
- \qquad \beta_* = \log\frac{1+(K-1)z_*}{1-z_*}.
-\]
-
-\begin{center}
-\begin{tabular}{rrrr}
-\hline
-$K$ & $\beta_*$ & One-layer accuracy & Three-layer accuracy \\ \hline
-2 & 1.763 & 85.36\% & 67.68\% \\
-3 & 2.172 & 81.43\% & 58.37\% \\
-4 & 2.463 & 79.65\% & 54.02\% \\
-6 & 2.875 & 77.99\% & 49.88\% \\ \hline
-\end{tabular}
-\end{center}
-\paragraph{Application and checks}
-Set baseline clarity to $\beta_*$ for expression, decoding and transmission on each path. Use $\gamma_k=1$ to measure penetration in units of clarity. In the absence of evidence for state changes, set $m_i(t+1)=m_i(t)$. When a representative route to completion is known and involves no inflows, its cumulative costs provide a reference resource vector.
-
-For example, a reviewer might distinguish high and low commitments to timely delivery and confidentiality. If all four combinations are possible and distinguishable, $K=4$. Two presentation methods can convey the same value vector at different time costs. Third-party detection still depends on opportunities to observe the proposal.
-
-This reference maximizes a local effect and cannot estimate average human performance. Vary each baseline above and below the reference and report where conclusions change. Prefer independently recorded layer transitions whenever available.
+Choose a prespecified neutral accuracy target or use low, intermediate and high fidelity settings. Vary each layer up and down separately, replacing $z^3$ by $z_{\rm out}z_{\rm base}z_{\rm in}$. Hold detection and broadcast coupling fixed and report where conclusions change.
 
 \subsection{Calibration and identification}
 \paragraph{Detection and content}
 Estimating detection requires independent evidence of which actions occurred. If an observer detects $d$ of $n$ verified actions under comparable conditions, estimate $\widehat p=d/n$. Recording only detected events omits the denominator. Joint discovery requires a record of who detected each action.
 
-For detected events, record the action value for $j$ and the expressed, received and interpreted value vectors under common coding rules. Each adjacent pair supplies the input and output of one layer. Let $n_{uv}$ count transitions from $u$ to $v$. Then
+Group records by ordered pair, joint action and comparable histories. For detected events, record the action value for $j$ and the expressed, received and interpreted value vectors under common coding rules. Each adjacent pair supplies the input and output of one layer. Let $n_{uv}$ count transitions from $u$ to $v$. Then
 \[
  \widehat M(u,v)=\frac{n_{uv}}{\sum_\ell n_{u\ell}},
  \qquad \sum_\ell n_{u\ell}>0 .
 \]
 Mark unobserved rows as unknown. Do not count missing trials as errors or silently change the population across input classes.
 
-\paragraph{From transitions to clarity}
-Multiplying $S$ by a positive constant and dividing $\beta$ by it leaves all probabilities unchanged. Adding a common constant to the bias vector also cancels. Fix the scale of similarity and a common reference for bias before comparing clarity. In the absence of independent evidence on similarity, one may report the transition probabilities directly.
-
-\begin{proposition}[Calibrating a single layer]
-Suppose $K\ge2$, output bias is zero and each diagonal entry of the fixed similarity matrix strictly exceeds every other entry in its row. For fixed input weights $w_u$, average accuracy
-\[
- Q(\beta)=\sum_u w_u M(u,u)
-\]
-is strictly increasing for $\beta\ge0$. Every target strictly between $1/K$ and $1$ therefore determines a unique finite positive clarity.
-\end{proposition}
-\begin{proof}
-Differentiation gives
-\[
- \frac{\partial M(u,u)}{\partial\beta}
- =M(u,u)\left[S(u,u)-\sum_v M(u,v)S(u,v)\right]>0.
-\]
-The weighted average is strictly increasing. The conclusion follows by continuity from $Q(0)=1/K$ and $\lim_{\beta\to\infty}Q(\beta)=1$.
-\end{proof}
-
-Use $\sum_u w_u\widehat M(u,u)$ as the target and solve for clarity by bisection. For an identity similarity matrix and a target $q$, direct inversion gives
-\[
- \beta=\log\frac{(K-1)q}{1-q},\qquad 1/K<q<1 .
-\]
-When errors concentrate on specific outputs, matching average accuracy alone conceals their direction. Use the full table, fix $S$ and $\sum_v h(v)=0$, and examine the log likelihood $\sum_{u,v}n_{uv}\log M(u,v)$ for identification. Evaluate predictions on independent records. The average kernel of a population need not have the assumed exponential form. Compare the fitted kernel with the original table row by row.
 
 \paragraph{Identification from final records}
-With only initial inputs and final interpretations, fixed state, visibility and a conditional cascade, the data support estimation of the composite transition $P=M_{\rm out}M_{\rm base}M_{\rm in}$. Even when each layer satisfies the calibration conditions individually, $P$ generally cannot identify the three clarity parameters separately \cite{rothenberg}.
+Conditional on $(H_t,a_t,\xi_t)$ and detection, the composite transition for a cascade is
+\[
+ P_t^{ij}=M_{\mathrm{out},t}^{ij}M_{\mathrm{base},t}^{ij}M_{\mathrm{in},t}^{ij}.
+\]
+Initial inputs and final interpretations generally cannot identify the three factors uniquely \cite{rothenberg}. With unobserved shocks, the observed transition averages the product over shocks conditional on observed circumstances. It generally differs from the product of the average matrices.
 
 Consider two signal classes with symmetric error probabilities at each layer. If $q_k$ is the accuracy of layer $k$ and errors are independent, final accuracy $q$ satisfies
 \[
@@ -304,7 +232,7 @@ Consider two signal classes with symmetric error probabilities at each layer. If
 Each error reverses the signal and two reversals restore it. Exchanging two layer accuracies preserves the distribution of final responses. Locating distortion requires intermediate records or independent measurements of some layers.
 
 \paragraph{Change over time and independent evaluation}
-Repeated observations of the same individual are needed to separate individual differences from changes in state. When actions are self-selected, prior state may influence both the action and subsequent performance. Timing alone cannot establish causality. Without separate scales for the action effect and response coefficient, clarity changes constrain at most their product.
+Separating stable individual differences from shifts due to history or shocks requires repeated observations of the same person across histories with comparable counterparts and tasks. Prior events may affect both current choices and later outcomes. Timing alone cannot establish causality.
 
 Separate the records used for model selection and estimation from final evaluation \cite{cawley}. Hold out later dates for forecasting and entire individuals for prediction on new people. Assess detection rates, errors conditional on input and terminal outcomes separately. Account for repeated observations of individuals or groups when reporting sample sizes and uncertainty.
 
@@ -313,7 +241,7 @@ Separate the records used for model selection and estimation from final evaluati
 \subsection{Reducing players and broadcast paths}
 With $N$ players each having $A$ actions, a period has at most $A^N$ action profiles. An action with $N-1$ potential observers has up to $2^{N-1}$ detection patterns. These counts describe full enumeration. Sampling one trajectory from conditional distributions need not enumerate every combination. Specify the players, policies and outcomes to retain before reducing the model.
 
-\begin{proposition}[Sufficient conditions for preserving the target distribution]
+\begin{proposition}[Sufficient conditions for preserving the target distribution]\label{prop:history}
 In a finite discrete model, let $Z_t=g_t(H_t)$ be the retained record and $Y$ the terminal outcome of interest. For each policy profile considered, the distribution of $Y$ can be computed using $Z_t$ alone if the following conditions hold.
 \begin{enumerate}
 \item The reduced model preserves the initial distribution of $Z_0$.
@@ -328,6 +256,8 @@ The second condition defines a unique transition probability $Q_t(z'\mid z)$ at 
 \]
 Induction from the same initial distribution yields the same law of $Z_T$. The last condition yields the same law of $Y$.
 \end{proof}
+
+Finite-dimensional state variables such as fatigue, a trust score or the current situation define a candidate record $Z_t=g_t(H_t)$. If earlier events have no further effect on the conditional distribution of the next record and the terminal record recovers the target, matching the initial distribution makes this an exact reduction of Section 2's full history by Proposition~\ref{prop:history}.
 
 This sufficiency test is related to state equivalence in stochastic decision processes \cite{givan}. Policy comparisons require checking the conditions for each alternative. To optimize in the reduced model, one must preserve the same decision information and feasible choices for each player without revealing extra hidden information and verify the transition condition for every feasible action profile.
 

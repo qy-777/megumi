@@ -1,4 +1,4 @@
-name: Deploy MEGUMI Lab to GitHub Pages
+name: Deploy MEGUMI papers to GitHub Pages
 
 on:
   push:
@@ -20,15 +20,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: "npm"
-      - name: Install dependencies
-        run: npm ci
-      - name: Build static site
-        run: npm run build
+      - name: Package manuscripts
+        run: |
+          mkdir -p dist/paper
+          cp index.html dist/
+          cp paper/main.pdf paper/main_zh.pdf dist/paper/
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
