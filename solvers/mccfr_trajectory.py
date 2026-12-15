@@ -1,35 +1,10 @@
-"""GPU-vectorised trajectory MCCFR for MEGUMI (additive file; core/ untouched).
-
-Two operating modes, both using the SAME trajectory-indexed counterfactual
-regret identity (no tree enumeration at N=8):
-
-  Q(I,a) = sum_{z superset (I,a)} P_sigma(z) u_p(z) / (sigma(I,a) pi_p(prefix_I))
-
-with P_sigma(z) = pi_p(z) pi_-p(z) pi_c(z).  Regret matching only needs
-Q(I,a)-v(I); the factor 1/pi_p(prefix_I) is constant within an information
-set (perfect recall) and therefore cancels in the per-infoset normalisation.
-
-* ``ExactTrajectoryCFR`` (cross-check gate, N=3,T=3,K=3): full-support
-  enumeration of every (chance outcome x decision path) trajectory, with
-  **full-history keys** equal to the compiled tree's infoset ids.  This is the
-  zero-variance limit of the trajectory engine and must reproduce tabular
-  CFR+ (``solvers/batched_cfr.py``) to < 1e-3.
-
-* ``VectorMCCFR`` (N=8,T=8,K=4): L >= 65536 sampled trajectories per
-  evaluation, shared-random-number (CRN) counterfactual action replay,
-  bounded sufficient-statistic infoset encoding (cognitive filter Phi_it),
-  per-config regret tables so Dirichlet ensembles live in the trajectory batch
-  dimension.  Every one of the 8 players is an adaptive strategy subject;
-  same-type players share a policy table.
-
-Nothing here silently degrades: OOM, MC-SE or gate failures raise
-``TrajectoryError`` carrying ``STATUS: FAILED`` plus full diagnostics.
-"""
+"""Full-support counterfactual values and sampled CRN deviation estimates."""
+from core.trajectory_engine import InfosetCodec  # backwards-compatible import
 from typing import NamedTuple
 
 import torch
 
-# Hard ceiling from the compute contract (RTX 4070 Ti SUPER 16GB).
+# Fail rather than silently truncating a batch.
 GPU_MEMORY_CEILING_BYTES = 14 * (1 << 30)
 
 
@@ -69,65 +44,24 @@ class MCCFRResult(NamedTuple):
 # ---------------------------------------------------------------------------
 # 1. Bounded sufficient-statistic information-set encoding (Phi_it)
 # ---------------------------------------------------------------------------
-class InfosetCodec:
-    """Bounded state code: (group, t, last_obs, budget_bucket, trust_bucket,
-    shock_bucket, metadata_state).  Only *visited* codes are ever written to
-    (tracked by ``visited``), so no dense infoset table is materialised.
-
-    The encoding hides every other player's current-period action (imperfect
-    information) and keeps the key space finite: 3*8*5*4*4*3*3 = 17280.
-    """
-
-    def __init__(self, n_groups, T, K, n_budget_buckets=4, n_trust_buckets=4,
-                 n_shock_buckets=3, n_meta=3):
-        self.n_groups, self.T, self.K = n_groups, T, K
-        self.n_obs = K + 1            # extra symbol = missing / undiscovered
-        self.B, self.H, self.S, self.M = (n_budget_buckets, n_trust_buckets,
-                                          n_shock_buckets, n_meta)
-        self.size = n_groups * T * self.n_obs * self.B * self.H * self.S * self.M
-        self.visited = None           # bool [n_groups, size], lazily on device
-
-    def encode(self, group, t, obs, budget_bucket, trust_bucket, shock_bucket, meta):
-        """All arguments are equal-shaped torch int64 tensors (or python ints)."""
-        k = group * self.T + t
-        k = k * self.n_obs + obs
-        k = k * self.B + budget_bucket
-        k = k * self.H + trust_bucket
-        k = k * self.S + shock_bucket
-        k = k * self.M + meta
-        return k.long()
-
-    def mark(self, keys, group_ids, device):
-        if self.visited is None:
-            self.visited = torch.zeros((self.n_groups, self.size),
-                                      dtype=torch.bool, device=device)
-        self.visited[group_ids, keys] = True
-
-    def count(self):
-        return int(self.visited.sum().item()) if self.visited is not None else 0
-
-
-# ---------------------------------------------------------------------------
-# 2. Shared generic vectorised MCCFR driver (sampled trajectories)
-# ---------------------------------------------------------------------------
 class VectorMCCFR:
     """CRN counterfactual-replay MCCFR over a trajectory environment.
 
     ``env`` must expose:
       * ``C`` (number of ensemble configs), ``G`` (strategy groups), ``A`` (max actions),
         ``P`` (players), ``D`` (utility dims), ``I`` (infoset code space)
-      * ``legal`` [G,I,A] bool tensor on device
+      * ``legal`` [C,G,I,A] bool tensor on device
       * ``group_of_player`` [P] long tensor
-      * ``base_batch`` -> dict with cfg [L], forced_t [L], forced_p [L] long tensors
+      * set_trajectories and set_view for paired replay
       * ``simulate(policy, forced_action=None)`` -> dict with
            'keys' [L,T,P], 'actions' [L,T,P], 'scores' [L,P],
            'utilities' [L,P,D], 'cfg' [L], 'forced_t', 'forced_p',
-           'visited_keys', 'visited_groups', plus diagnostic counters
+           plus diagnostic counters
 
     The advantage estimator (CRN, common per-infoset scale cancels):
         adv(I,a) = u_p(z | do(action=a at (p,t))) - u_p(z)
-    is an unbiased estimator of Q(I,a)-v(I) up to the per-infoset factor
-    1/pi_p(prefix_I); regret matching is invariant to that factor.
+    is a sampled, visit-conditioned deviation. Compressed keys need not
+    preserve perfect recall or exact counterfactual reach probabilities.
     """
 
     def __init__(self, env, device, trajectories, seed, iterations=40,
@@ -516,13 +450,13 @@ def exact_trajectory_cfr(ex, iterations=1000, tolerance=1e-4, check_every=25):
     ssum = average.sum(-1, keepdim=True)
     avg = torch.where(ssum > 0, average / ssum.clamp_min(1e-300), uniform)
     avg = avg.masked_fill(~mask, 0)
-    # expected 4-D utilities from trajectory weights under avg
+    # Match the batch-major reduction order of the tabular evaluator.
     pp = torch.ones((L, B), dtype=torch.float64, device=dev)
     for s in range(seq.shape[1]):
         pr = avg[torch.arange(B, device=dev)[None, :].expand(L, B),
                  info_id[:, s][:, None].expand(L, B), act_id[:, s][:, None].expand(L, B)]
         pp = pp * torch.where(is_real[:, s][:, None], pr, torch.ones_like(pr))
     wgt = ex.chance_weight * pp                                   # [L,B]
-    util = (wgt[:, :, None, None] * ex.util).sum(0)              # [B,P,D]
+    util = (wgt.T.contiguous()[:, :, None, None] * ex.util.transpose(0, 1).contiguous()).sum(1)              # [B,P,D]
     return {"policy": avg, "utilities": util, "iterations": step,
             "trajectory_count": L, "infosets": I}

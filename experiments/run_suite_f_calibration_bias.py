@@ -26,7 +26,7 @@ from scenarios import megumi_n8_t8 as S
 from solvers.mccfr_trajectory import VectorMCCFR
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "results" / "megumi_n8_t8"
+OUT = ROOT / "reruns" / "megumi_n8_t8"
 FACTORS = ("F1", "F2", "F3", "F4")
 DVS = S.DVS
 F_ITER = 60

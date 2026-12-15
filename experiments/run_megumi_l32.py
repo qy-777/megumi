@@ -5,7 +5,7 @@
     .venv/Scripts/python.exe -m experiments.run_megumi_l32 --device cuda --ensemble 50
 
 严格顺序：Step 1 锚点诊断不通过 -> 抛错退出，不进入 Step 2。
-输出目录：results/megumi_n4_t4/
+输出目录：reruns/megumi_n4_t4/
 """
 
 import argparse
@@ -25,7 +25,7 @@ from solvers.batched_cfr import (evaluate, prepare, solve, terminal_distribution
                                  default_device)
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "results" / "megumi_n4_t4"
+OUT = ROOT / "reruns" / "megumi_n4_t4"
 DVS = ("u_win", "u_res", "u_stab", "u_distract")
 BANDS = {"exploitability": (0.0, 1e-4),
          "lock_rate": (0.25, 0.75),

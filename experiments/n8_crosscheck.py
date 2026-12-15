@@ -2,7 +2,7 @@
 
 完整历史键值（compile_tree 默认 get_infoset_id = H_t），零方差全支撑枚举，
 保证新引擎与 tabular 的行为策略、4 维效用可直接逐元素比较。
-达标 (<1e-3) 后写入 results/megumi_n8_t8/audit_manifest.json 才放行 N=8。
+达标 (<1e-3) 后写入 reruns/megumi_n8_t8/audit_manifest.json 才放行 N=8。
 """
 import json
 from pathlib import Path
@@ -15,7 +15,7 @@ from solvers.batched_cfr import prepare, solve, evaluate
 from solvers.mccfr_trajectory import build_exact_trajectories, exact_trajectory_cfr
 from experiments import _academic_gates as G
 
-OUT = Path(__file__).resolve().parents[1] / "results" / "megumi_n8_t8"
+OUT = Path(__file__).resolve().parents[1] / "reruns" / "megumi_n8_t8"
 NP, TP, KP, DP = 3, 3, 3, 4
 WEIGHTS = torch.tensor([[1.0, 0.3, 0.2, -0.1]] * NP, dtype=torch.float64)
 
@@ -65,11 +65,17 @@ def utility(history, cfg):
     return u.tolist()
 
 
-def run_crosscheck(device="cuda", iterations=600, check_every=25, verbose=True):
-    OUT.mkdir(parents=True, exist_ok=True)
+def exact_fixture():
     tree = compile_tree(NP, expand)
     cfgs = [Setting(0.65), Setting(0.80, tight=True)]
     batch = pack_batch(tree, cfgs, chance, legal, utility)
+    return tree, batch, WEIGHTS
+
+
+def run_crosscheck(device="cuda", iterations=600, check_every=25, verbose=True, output=None):
+    destination = Path(output) if output is not None else OUT
+    destination.mkdir(parents=True, exist_ok=True)
+    tree, batch, _ = exact_fixture()
     g = prepare(tree, batch, device)
     # tolerance=0 -> full fixed iteration count for BOTH solvers (no early stop),
     # so the comparison is iteration-for-iteration, not tuned to a certificate.
@@ -94,7 +100,7 @@ def run_crosscheck(device="cuda", iterations=600, check_every=25, verbose=True):
         "n_trajectories": traj["trajectory_count"],
         "n_terminal_nodes": len(tree.terminal_nodes),
         "n_infosets": traj["infosets"], "perfect_recall": tree.perfect_recall,
-        "tree_nodes": len(tree.histories), "batch_configs": len(cfgs),
+        "tree_nodes": len(tree.histories), "batch_configs": len(batch.chance_probs),
         "iterations": iterations, "check_every": check_every,
         "tabular_exploitability_max": float(tab.certificate.exploitability.max().item()),
         "tabular_epsilon_max": float(tab.certificate.epsilon.max().item()),
@@ -104,7 +110,7 @@ def run_crosscheck(device="cuda", iterations=600, check_every=25, verbose=True):
         "verdict": verdict,
         "sha256": {},
     }
-    (OUT / "crosscheck_details.json").write_text(
+    (destination / "crosscheck_details.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     if verbose:
         print(json.dumps({k: payload[k] for k in

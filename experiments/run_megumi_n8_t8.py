@@ -5,7 +5,7 @@
   1. 锚点 MCCFR 均衡 + 全部非退化闸门
   2. Suite A：Resolution IV 去混杂 L32(64 行) × 系综 + 双档样本外泛化
   3. Suite B / C / D
-所有输出写入 results/megumi_n8_t8/；legacy N=4 结果完全保留。
+所有输出写入 reruns/megumi_n8_t8/；legacy N=4 结果完全保留。
 任何闸门失败 -> STATUS: FAILED + 完整诊断，禁止静默降维。
 """
 import argparse
@@ -26,7 +26,7 @@ from scenarios import megumi_n4_t4 as N4
 from solvers.mccfr_trajectory import VectorMCCFR
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "results" / "megumi_n8_t8"
+OUT = ROOT / "reruns" / "megumi_n8_t8"
 MASTER_SEED = G.MASTER_SEED
 
 TRAJECTORIES = G.MIN_TRAJECTORIES        # 65536 per evaluation batch
@@ -506,7 +506,7 @@ def main(device, fast=False):
     FAST_MODE = bool(fast)
     if fast:
         # 冒烟产物隔离，绝不污染全量审计清单
-        OUT = ROOT / "results" / "megumi_n8_t8" / "_fast_smoke"
+        OUT = ROOT / "reruns" / "megumi_n8_t8" / "_fast_smoke"
     OUT.mkdir(parents=True, exist_ok=True)
     started = time.time()
     torch.cuda.reset_peak_memory_stats() if device == "cuda" else None
@@ -549,7 +549,7 @@ def main(device, fast=False):
 
     # ---- Step 0 前置对拍 -------------------------------------------------
     print("[Step 0] (N=3,T=3,K=3) MCCFR vs Tabular CFR+ 精确对拍", flush=True)
-    cc = n8_crosscheck.run_crosscheck(device=device, iterations=200, check_every=25)
+    cc = n8_crosscheck.run_crosscheck(device=device, iterations=200, check_every=25, output=OUT)
     manifest["pre_flight_crosscheck"] = cc
 
     # ---- Step 1 锚点 -----------------------------------------------------

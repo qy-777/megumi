@@ -1,8 +1,6 @@
 """MEGUMI 全局默认基准场景：N=8, T=8, K=4（学术严谨性修正版）。
 
-本文件是**默认基准环境的配置与理论规格**，只定义参数、机制函数与学术闸门，
-不修改 core/ 与 solvers/ 任何现有文件；实际求解由后续新增的向量化轨迹
-MCCFR 引擎（须先过 (N=3,T=3,K=3) 前置对拍）承担。
+本插件定义场景参数、动作、行为、终局规则与健康闸门。
 
 四项学术硬约束（与 experiments/_academic_gates.py 单点定义严格一致）
 ------------------------------------------------------------------
@@ -25,6 +23,12 @@ M5 三态旁观元数据观测                         M6 非线性效用熔断
 from dataclasses import dataclass, field
 
 import numpy as np
+
+import torch
+from core.scenario_spec import AgentGroup, DirectedEdge, ResourceSpec
+from core.trajectory_engine import (
+    VisibilityCopula, hysteresis, interference, shock_transition, fuse_penalty,
+)
 
 from experiments import _academic_gates as G
 
@@ -343,6 +347,273 @@ def self_check():
     out["fuse_triggered"] = m6_nonlinear_fuse([0.5, 0.5, 0.2, 0.3])["fuse_triggered"]
     out["theory_Q"] = fidelity(theory_matrices(Q=0.65))[0]
     return out
+
+
+
+GROUPS = ("suitors", "M", "bystanders")
+GROUP_OF_PLAYER = torch.tensor([0, 1, 0, 0, 2, 2, 2, 2], dtype=torch.long)
+N_ACTIONS_GROUP = (5, 3, 2)
+GROUP_COST = torch.tensor(
+    [COST2.tolist(),
+     [[1., 1.], [1., 1.], [1., 1.], [0., 0.], [0., 0.]],
+     [[1., .5], [1., .5], [0., 0.], [0., 0.], [0., 0.]]], dtype=torch.float64)
+# objective signal V_{j->i}(a) in 0..K-1, per ordered pair, padded to 5 actions
+OUT = torch.zeros((N, N, 5), dtype=torch.long)
+for j in range(N):
+    for i in range(N):
+        if i == j:
+            continue
+        if j in SUITORS:
+            v = (SUITOR_OUTPUT_TO_M if i == M else
+                 SUITOR_OUTPUT_TO_R if i in SUITORS else
+                 SUITOR_OUTPUT_TO_D if i in D else
+                 SUITOR_OUTPUT_TO_M)
+        elif j == M:
+            v = (0., 1., 2.) if i in SUITORS else (0., 0.5, 1.)
+        else:
+            v = (1., 2.) if i in SUITORS else ((0., 1.5) if i == M else (0., 1.))
+        for a, x in enumerate(v):
+            OUT[j, i, a] = min(K - 1, int(round(x)))
+# visibility channel type per (sender,receiver): 0=p1 core / 1=p2 confound / 2=p3 rival / 3=default
+PTYPE = torch.zeros((N, N), dtype=torch.long)
+for j in range(N):
+    for i in range(N):
+        if (j == M and i in SUITORS) or (j in SUITORS and i == M):
+            PTYPE[j, i] = 0
+        elif (j in D and i in SUITORS) or (j in SUITORS and i in D):
+            PTYPE[j, i] = 1
+        elif (j in R and i == A) or (j == A and i in R) or \
+             (j in R and i in R):
+            PTYPE[j, i] = 2
+        else:
+            PTYPE[j, i] = 3
+
+# per-player scalarisation weights: suitors use the paper weights; M seeks a
+# true high investor + stability; D seeks interaction share (M6 fuse applied to all)
+WPLAYER = torch.zeros((N, 4), dtype=torch.float64)
+for _p in SUITORS:
+    WPLAYER[_p] = torch.as_tensor(WEIGHTS, dtype=torch.float64)
+WPLAYER[M] = torch.tensor([0.3, 0.1, 1.0, -0.1], dtype=torch.float64)
+for _p in D:
+    WPLAYER[_p] = torch.tensor([0.0, 0.1, 0.2, 1.0], dtype=torch.float64)
+
+# 稳定性保底叠加系数（审计修复 1）：D_RESPONSE_FLOOR 的短期保底已经通过
+# D_RESPONSE_RECOVERY 进入 u_res 通道、通过 bonus 进入标量化效用；此处只保留
+# 一个远小于原始 0.35 的叠加系数，防止 u_stab 顶死在 0.99+。
+STAB_FLOOR_COEF = 0.08
+# 有效稳定互动的边际折扣（M 每期都在行动 != 稳定度 1.0）
+STAB_SLOPE = 0.72
+# 遗忘率（审计修复 / Suite B5）：显式标记非完美回忆的近似前向仿真
+FORGET_DELTA = 0.20
+
+
+class CompetitionScenario:
+    groups = tuple(AgentGroup(name, count, "d_motive" if i == 2 else None)
+                   for i, (name, count) in enumerate(zip(GROUPS, N_ACTIONS_GROUP)))
+    sharing = GROUP_OF_PLAYER
+    edges = tuple(DirectedEdge(*pair) for pair in PAIRS)
+    resources = ResourceSpec(torch.as_tensor(BUDGET0_2D), GROUP_COST)
+    output = OUT
+    horizon, alphabet, dimensions = T, K, 4
+
+    def health(self, metrics):
+        metrics = dict(metrics, disabled_mask=metrics["mask_rate"])
+        verdict = validate_anchor(metrics, raise_on_fail=False)
+        if not G.U_STAB_BAND[0] <= metrics["u_stab"] <= G.U_STAB_BAND[1]:
+            verdict.update(STATUS="FAILED", reason="stability outside calibrated range")
+        return verdict
+
+    def configure(self, env, get):
+        env.skew = get("skew", .4)
+        env.content_vis = get("content_vis", .60)
+        env.p1, env.p2, env.p3 = get("p1", .55), get("p2", .625), get("p3", .475)
+        env.hysteresis = get("hysteresis", .175)
+        env.shock_amp = get("shock_amp", .35)
+        env.shock_persist = get("shock_persist", 1.0)
+        env.premium, env.fatigue = get("premium", 0.), get("fatigue", 0.)
+        env.crowd_coef = get("crowd_coef", .35)
+        env.d_incentive = get("d_incentive", 1.0)
+        env.d_recovery = get("d_recovery", 1.0)
+        env.ignore_penalty = get("ignore_penalty", 0.20)
+        env.phi_a = get("phi_a", 1.0)          # B1: A 记忆窗口 0=最近1期 1=全历史
+        env.phi_m = get("phi_m", 1.0)          # B2: M 记忆窗口
+        env.kernel_a = get("kernel_a", 1.0)    # B3: A 策略核 0=Salience-Chaser 1=MCCFR
+        env.d_motive = get("d_motive", 1.0)
+        env.a4_on = get("a4_on", 1.0)          # C1: 原生复合行动 a4 开关
+        env.rho_vis = get("rho_vis", 0.0)      # D1: -1 Fréchet 下界 +1 上界 0 独立
+        env.r_coupling = get("r_coupling", 0.0)     # D4: 0 独立 1 Fréchet 上界
+        env.ptype = PTYPE.to(env.device)
+        env.wplayer = WPLAYER.to(dtype=env.dtype, device=env.device)
+
+    def legal_mask(self, env, group, ok):
+        ok[:, :, A_IDX_COMPOSITE] &= (env.a4_on.cpu()[:, None] > 0.5)
+
+    def memory(self, env, g):
+        return torch.where(g == 0, env.phi_a[env.cfg],
+                          torch.where(g == 1, env.phi_m[env.cfg],
+                                      torch.ones_like(env.phi_a[env.cfg])))
+
+    def initialize(self, env):
+        return {name: torch.zeros(shape, dtype=env.dtype, device=env.device)
+                for name, shape in [("incl", (env.L, len(SUITORS)))] +
+                [(key, env.L) for key in ("stab","distract","respond","floor_acc","lock_ev")]}
+
+    def shock(self, env, shock, u):
+        cfg = env.cfg
+        stationary = torch.tensor([.70, .20, .10], dtype=env.dtype, device=env.device)
+        trans = torch.tensor([[.80, .15, .05], [.60, .25, .15], [.30, .25, .45]],
+                             dtype=env.dtype, device=env.device)
+        persist = (env.shock_persist[cfg] > 0.5)
+        shock = shock_transition(shock, u, stationary, trans, persist, .45)
+        mag = torch.tensor([0., .15, .40], dtype=env.dtype, device=env.device)[shock] \
+            * env.shock_amp[cfg]
+        return shock, mag
+
+    def override(self, env, p, g, last_obs, legal, a):
+        lin, cfg = env.lin, env.cfg
+        if g == 0:
+            chase = last_obs[:, p].clamp(0, K - 1) >= 2
+            heur = torch.where(chase, torch.full_like(a, 2),
+                               torch.full_like(a, 1))
+            heur = torch.where(legal[lin, heur], heur, torch.zeros_like(heur))
+            a = torch.where(env.kernel_a[cfg] < 0.5, heur, a)
+        return a
+
+    def pressure(self, env, a_t):
+        return (a_t[:, list(SUITORS)] == 2).to(env.dtype).mean(-1)
+
+    def visibility(self, env, i, send, a_t, crowd, mag, trust, t):
+        cfg = env.cfg
+        ty = env.ptype[send, i][None, :]
+        p1c, p2c, p3c = env.p1[cfg][:, None], env.p2[cfg][:, None], env.p3[cfg][:, None]
+        pj = torch.where(ty == 0, p1c, torch.where(ty == 1, p2c,
+                  torch.where(ty == 2, p3c, 0.20))).clone()
+        # X3 rival旁观 scales with the sender's action
+        rival = env.ptype[send, i] == 2
+        scale = torch.where((a_t[:, send] == 0), 0.10,
+                    torch.where((a_t[:, send] == 1), .5 * p3c, p3c))
+        pj = torch.where(rival[None, :], scale, pj)
+        # M2/X2: D choosing d1 pulls visibility to the top
+        if i in SUITORS:
+            dsel = (send[None, :] >= D[0]) & (a_t[:, send] == 1)
+            pj = torch.where(dsel, p2c.expand_as(pj), pj)
+        # M4 hysteresis gain + M1/M3 instantaneous interference
+        pj = pj + .25 * trust[:, i][:, None] * env.hysteresis[cfg][:, None] * 4.0
+        pj = interference(pj, env.crowd_coef[cfg], crowd, mag)
+        pj = pj.clamp(0.01, 0.995)
+        if i == M:
+            pj = pj * (1.0 - env.crowd_coef[cfg][:, None] * crowd[:, None])
+        e1, e2, er = VisibilityCopula.sample(
+            env.p1[cfg], env.p2[cfg], env.p3[cfg], env.rho_vis[cfg],
+            env.r_coupling[cfg], env.u_joint[:, t], env.u_extra[:, t])
+        core, conf, riv = (ty[0] == 0), (ty[0] == 1), (ty[0] == 2)
+        gate = torch.ones_like(pj)
+        gate = torch.where(core[None, :], e1[:, None].to(env.dtype), gate)
+        gate = torch.where(conf[None, :], e2[:, None].to(env.dtype), gate)
+        gate = torch.where(riv[None, :], er[:, None].to(env.dtype), gate)
+        pj = (pj * gate).clamp_min(0.01)
+        return pj, e1, e2
+
+    def observe(self, env, state, i, send, vs, w, o, observed):
+        # Compatibility: latent draws also enter the terminal attribution rule.
+        if i == M:
+            # M inclination: attribute strong observed signal to suitors
+            su = torch.tensor(list(SUITORS), dtype=torch.long, device=env.device)
+            pos = (send[None, :] == su[:, None]).to(env.dtype)  # [3,7]
+            contrib = ((o >= 2).to(env.dtype)[:, None] * w * (vs + 1).to(env.dtype) / 4.0) \
+                @ pos.T
+            state["incl"] += contrib
+
+    def settlement(self, env, p, g, t, acts, forgot_all, cost):
+        cfg, a_t = env.cfg, acts[:, t]
+        if g == 0:
+            cost = cost * torch.where((a_t[:, p] == A_IDX_COMPOSITE)[:, None],
+                                      1.0 + env.premium[cfg][:, None], 1.0)
+        if g == 0 and t > 0:
+            # B5: with imperfect recall the previous-period own action
+            # is dropped with calibrated probability delta_forget=0.20.
+            prev_hi = (acts[:, t - 1, p] >= 2) & ~forgot_all[:, t, p]
+            cost = cost + env.fatigue[cfg][:, None] * prev_hi[:, None]
+        gain = torch.zeros_like(cost)
+        if g == 0:
+            resp = (a_t[:, p] == A_IDX_RESPOND_D) | (a_t[:, p] == A_IDX_COMPOSITE)
+            gain += resp[:, None].to(env.dtype) * \
+                (torch.as_tensor(D_RESPONSE_RECOVERY, dtype=env.dtype,
+                                 device=env.device)[None, :] *
+                 env.d_recovery[cfg][:, None])
+            gain += (a_t[:, p] == 0)[:, None].to(env.dtype) * \
+                torch.tensor([0., .4], dtype=env.dtype, device=env.device)[None, :]
+        return cost, gain
+
+    def update(self, env, state, t, a_t, obs_t, trust):
+        last_obs = obs_t
+        aA, aM = a_t[:, A], a_t[:, M]
+        is_resp = (aA == A_IDX_RESPOND_D) | (aA == A_IDX_COMPOSITE)
+        state["stab"] += (aM != 0).to(env.dtype)
+        state["distract"] += is_resp.to(env.dtype) + (aA == 2).to(env.dtype) * .25
+        state["respond"] += is_resp.to(env.dtype)
+        state["floor_acc"] += (is_resp.to(env.dtype) * D_RESPONSE_FLOOR)
+        if t > 0:
+            state["lock_ev"] += ((last_obs[:, A] == 0) | (last_obs[:, A] == K)).to(env.dtype)
+        # M4 asymmetric hysteresis: trust builds slowly, collapses fast
+        ev = torch.where(obs_t[:, M] >= 2, 1.0,
+                         torch.where(obs_t[:, M] == 0, -1.0, 0.0))
+        trust[:, M] = hysteresis(trust[:, M], ev, .04, .20)
+
+    def terminal(self, env, state, budget):
+        cfg, L = env.cfg, env.L
+        incl, stab, distract = state["incl"], state["stab"], state["distract"]
+        respond, floor_acc, lock_ev = state["respond"], state["floor_acc"], state["lock_ev"]
+        inc = incl / (incl.sum(-1, keepdim=True).clamp_min(1e-9) + 1e-3)
+        w = torch.softmax(3.0 * inc, -1)                      # strictly symmetric win share
+        stab = stab / T
+        resp_share = respond / T
+        u = torch.zeros((L, N, env.D), dtype=env.dtype, device=env.device)
+        for k, p in enumerate(SUITORS):
+            u[:, p, 0] = w[:, k]
+            u[:, p, 3] = (distract / T + .25 * resp_share).clamp(0, 1)
+        attention = resp_share.clamp(0, 1)
+        u[:, M, 0] = w.amax(-1)
+        u[:, M, 3] = 0.
+        for p in D:
+            u[:, p, 0] = attention * .5
+            u[:, p, 3] = attention
+        # 修正 2：完全无视 D 触发群体情绪惩罚（额外精力扣减）
+        ignore = (respond == 0).to(env.dtype)
+        budget[:, list(SUITORS), 1] -= (ignore[:, None] *
+            torch.as_tensor(IGNORE_D_PENALTY, dtype=env.dtype,
+                            device=env.device)[1])
+        budget = budget.clamp_min(0.)
+        res = (budget / env.b0[cfg][:, None, :]).mean(-1).clamp(0, 1)
+        # 审计修复 1：D_RESPONSE_FLOOR 的短期保底激励已通过 u_res 的
+        # D_RESPONSE_RECOVERY 回血通道与标量化 bonus 生效；u_stab 只保留一个
+        # 下调后的叠加系数 STAB_FLOOR_COEF，避免软天花板顶死在 0.99+。
+        u[:, :, 1] = (res + 0.02 * floor_acc[:, None]).clamp(0, 1)
+        st = (STAB_SLOPE * stab[:, None] +
+              STAB_FLOOR_COEF * floor_acc[:, None]).clamp(0, 1)
+        u[:, :, 2] = st.expand(L, N).clone()
+        # M6 non-linear fuse
+        fuse = fuse_penalty(st, FUSE_STABILITY_THRESHOLD, FUSE_PENALTY)
+        scores = (u * env.wplayer[None]).sum(-1) - fuse.expand(L, N)
+        # 修正 2：确定性短期保底收益 + 无视 D 的情绪惩罚，使响应 D 与深耕 M
+        # 构成真实帕累托权衡（不再有严格劣策略）
+        # 保底收益饱和化：D_RESPONSE_FLOOR 是「确定性保底」而非无限线性补贴，
+        # 边际收益递减才能让均衡出现响应 D 与深耕 M 的真实混合。
+        sat = 1.0 - torch.exp(-floor_acc / 0.7)
+        bonus = env.d_incentive[cfg] * D_RESPONSE_FLOOR * sat - \
+            env.ignore_penalty[cfg] * ignore
+        for _p in SUITORS:
+            scores[:, _p] = scores[:, _p] + bonus
+        return u, scores, {
+            "lock_rate": float((lock_ev / (T - 1)).mean()),
+            "u_distract": float(u[:, A, 3].mean()),
+            "u_win": float(u[:, A, 0].mean()),
+            "u_stab": float(u[:, A, 2].mean()),
+            "u_res": float(u[:, A, 1].mean()),
+        }
+
+
+SCENARIO = CompetitionScenario()
 
 
 if __name__ == "__main__":

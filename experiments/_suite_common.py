@@ -16,9 +16,9 @@ from experiments import _academic_gates as G
 
 MASTER_SEED = G.MASTER_SEED
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "results" / "megumi_n4_t4"
+OUT = ROOT / "reruns" / "megumi_n4_t4"
 
-ENGINE_FILES = ["core/channel.py", "core/efg_compiler.py", "solvers/batched_cfr.py",
+ENGINE_FILES = ["core/scenario_spec.py", "core/trajectory_engine.py", "core/channel.py", "core/efg_compiler.py", "solvers/batched_cfr.py",
                 "experiments/orthogonal.py", "scenarios/megumi_n4_t4.py",
                 "experiments/run_megumi_l32.py"]
 

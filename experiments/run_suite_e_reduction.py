@@ -27,7 +27,7 @@ from scenarios import megumi_n8_t8 as S
 from solvers.mccfr_trajectory import InfosetCodec, VectorMCCFR
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "results" / "megumi_n8_t8"
+OUT = ROOT / "reruns" / "megumi_n8_t8"
 GRID_N, GRID_T = (8, 16, 24), (8, 16, 24)
 REDUCTIONS = ("none", "drop_D", "merge_stats", "compress_Z", "all")
 REDUCTION_SEMANTICS = {
