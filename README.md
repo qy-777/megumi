@@ -15,15 +15,23 @@ A full bilingual rewrite organised around the research question rather than the 
 
 [研究价值分析与定位](paper/reframe/REFRAME.md) · [结构重构、图示方案与研究问题清单](paper/reframe/STRUCTURE_AND_FIGURES.md) · [共享正文](paper/reframe/reframe_body.tex) · [图示源码](paper/reframe/reframe_figures.tex)
 
+编译两版只需 Tectonic（完整说明见 [REPRODUCE.md](REPRODUCE.md)）：
+
+```sh
+cd paper/reframe
+tectonic MEGUMI_reframed_zh.tex
+tectonic MEGUMI_reframed_en.tex
+```
+
 ## Citation and Attribution
 
 MEGUMI was developed by Sun Wu as an independent research project. Researchers are welcome to use, reproduce, extend, and build upon MEGUMI. If this framework, its methodology, implementation, or experimental findings contribute to your research, please cite:
 
 > Wu, S. (2026). *MEGUMI: Modeling Encounters as Games Under Multilayer Interference*. Zenodo. https://doi.org/10.5281/zenodo.25272701
 
-The source code is released under the MIT License, and the preprint is licensed under CC BY 4.0. GitHub provides a structured citation entry through [`CITATION.cff`](CITATION.cff).
+The source code is released under the [MIT License](LICENSE), and the preprint is licensed under CC BY 4.0. GitHub provides a structured citation entry through [`CITATION.cff`](CITATION.cff).
 
-The fixed archive for this release is the Git tag `v2026.12.16`, which covers the source code, paper sources and PDFs, experiment configurations, and audited result records. The historical drafts, Git history, and original audit records remain in the repository.
+The fixed archive for this release is the Git tag `v2026.12.16`, which covers the source code, paper sources and PDFs, experiment configurations, and audited result records. Earlier drafts, the previous bilingual editions and the original audit records remain available in that tag and in the Git history; the repository itself now carries only the final bilingual paper.
 
 ## 复现 · Reproduce
 
@@ -37,45 +45,6 @@ python3 -m venv .venv
 .venv/bin/python -m experiments.run_megumi_n8_t8 --device cuda --fast  # 快速烟雾测试
 .venv/bin/python -m experiments.run_megumi_n8_t8 --device cuda          # 全量复现
 ```
-
-## 新版论文 · December 2026
-
-**[中文 PDF](https://github.com/qy-777/megumi/blob/main/paper/MEGUMI_zh.pdf) · [English PDF](https://github.com/qy-777/megumi/blob/main/paper/MEGUMI_en.pdf)**
-
-两版共用六章结构、三幅矢量图、实验数值表与参考文献。原始记录见[审计汇总](results/MORNING_AUDIT_SUMMARY.md)、[平级竞争](results/megumi_n8_t8_ext/)与[科层组织](results/bureaucracy_n8_t16/)。封存清单记录实验当时的源码哈希。
-
-Both editions share six sections, three diagrams, numerical tables and references. [中文 LaTeX](paper/MEGUMI_zh.tex) · [English LaTeX](paper/MEGUMI_en.tex) · [Layout](paper/preprint.tex) · [TikZ](paper/figures.tex) · [References](paper/references.md)
-
-### 编译 · Build
-
-在仓库根目录运行以下命令。直接编译现有 LaTeX 文件只需 Tectonic。
-
-Run from the repository root with Tectonic installed.
-
-```sh
-cd paper
-tectonic MEGUMI_zh.tex
-tectonic MEGUMI_en.tex
-cd ..
-```
-
-从[中文引言](paper/intro_zh_review.md)等分章稿、[英文稿](paper/edition_en.md)和原版第 2 节重新生成两版源文件与 PDF，可用[构建脚本](paper/build_edition.py)。
-
-To regenerate both LaTeX sources and PDFs from the manuscripts and the original model definitions, run
-
-```sh
-python -m pip install pypandoc_binary==1.17
-python paper/build_edition.py
-```
-
-## 原版论文 · Previous edition
-
-| Manuscript | PDF | LaTeX |
-|---|---|---|
-| 中文论文 | [阅读](https://github.com/qy-777/megumi/blob/main/paper/main_zh.pdf) | [源文件](paper/main_zh.tex) |
-| English paper | [Read](https://github.com/qy-777/megumi/blob/main/paper/main.pdf) | [Source](paper/main.tex) |
-
-[论文历史版本](paper/history/README.md) · [旧版代码与实验](https://github.com/qy-777/megumi/tree/36328f5) · [MIT](LICENSE)
 
 ## Python 引擎
 

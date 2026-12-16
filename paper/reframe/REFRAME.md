@@ -17,9 +17,9 @@
 | 7 修改说明 | `STRUCTURE_AND_FIGURES.md` §4 |
 | 最终评价标准（独立研究者检查） | 本文件 §5 |
 
-原始材料清单：完整版 `MEGUMI_zh.tex` / `MEGUMI_en.tex` / `edition_en.md`；
-逐表解读 `intro_zh_review.md`、`section3/4/5_zh_review.md`、`conclusion_zh.md`；
-形式化原文 `main.tex`、`main_zh.tex`；改写参考为此前的会议投稿版（已归档于 git 历史）；
+原始材料清单：完整版、逐表解读、形式化原文与此前的会议投稿版现统一保存在 Git 标签 `v2026.12.16`
+与提交历史中（对应 `MEGUMI_zh/en.tex`、`edition_en.md`、`intro_zh_review.md`、
+`section3/4/5_zh_review.md`、`conclusion_zh.md`、`main.tex`、`main_zh.tex` 等）；
 计算机制 `ENGINE.md` 及 `core/`、`scenarios/`、`experiments/`、`results/`。
 
 ---

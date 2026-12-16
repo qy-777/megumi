@@ -1,6 +1,6 @@
 # 复现指南 · REPRODUCE.md
 
-对应 `paper/reframe/MEGUMI_reframed_zh/en.tex` 与 `paper/MEGUMI_zh/en.tex` 的全部数值与结论。命令均在仓库根目录执行；Windows 用 `.venv\Scripts\python.exe`，Linux / macOS 用 `.venv/bin/python`（下文统一写 `$PY`）。
+对应 `paper/reframe/MEGUMI_reframed_zh/en.tex` 的全部数值与结论。命令均在仓库根目录执行；Windows 用 `.venv\Scripts\python.exe`，Linux / macOS 用 `.venv/bin/python`（下文统一写 `$PY`）。
 
 ## 1. 环境安装
 
