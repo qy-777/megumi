@@ -2,6 +2,10 @@
 
 对应 `paper/reframe/MEGUMI_reframed_zh/en.tex` 的全部数值与结论。命令均在仓库根目录执行；Windows 用 `.venv\Scripts\python.exe`，Linux / macOS 用 `.venv/bin/python`（下文统一写 `$PY`）。
 
+### 观测核核验
+
+保留场景参数 `content_vis`。`core.channel.with_contact` 将指定层的行扩为 $[qP,1-q]$，其中 $q$ 为该参数，最后一列为吸收符号 $\bot$。未发现为 `None`。向量轨用 `K+1` 表示未发现、`K` 表示仅知接触，读取后的零值索引为 `0`。CUDA 沿用 `(meta,value)` 的紧凑编码 `(0,4)`、`(1,4)`、`(2,0)`。虚警、确认与沉默判断属于过滤后的记录。快速路径用原随机数槽位分解抽样，保持配对对照。安装后运行 `python -m pytest -q tests/test_contact_kernel.py tests/test_pure_engine_equivalence.py`。
+
 ## 1. 环境安装
 
 需要 Python 3.11+、CUDA 可用的 NVIDIA GPU（全量实验在 RTX 4070 Ti SUPER 16 GB 上完成，显存峰值 2.99 GB）与 `fp64` 支持的 PyTorch。

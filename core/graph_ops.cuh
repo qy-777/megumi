@@ -27,10 +27,9 @@ FN float copula(float p,float q,float rho,bool first,float u){
     return u<cond;
 }
 FN Message channel(const float *cdf,int edge,int source,int other,int input,bool hit,
-                   float full,float meta_fp,float M_src_attr,float skew_dir,Draw d,int k){
+                   float q,float meta_fp,float M_src_attr,float skew_dir,Draw d,int k){
     if(!hit) return {-1,int(d(k)<meta_fp),4};
     int label=attribution(source,other,M_src_attr,d(k+1));
-    if(d(k+2)>=full) return {label,1,4};
     int y=input;
     #pragma unroll
     for(int l=0;l<3;l++){
@@ -39,7 +38,10 @@ FN Message channel(const float *cdf,int edge,int source,int other,int input,bool
         y=(u>=r[0])+(u>=r[1])+(u>=r[2]);
     }
     if(d(k+6)<fabsf(skew_dir)) y=skew_dir<0?max(0,y-1):min(3,y+1);
-    return {label,2,y};
+    // Factorized decoder row [q * P(y|u), 1-q]. Preserve CRN slots.
+    const int bot=4;
+    int symbol=d(k+2)>=q ? bot : y;
+    return {label,symbol==bot?1:2,symbol};
 }
 FN float mediated(bool pure_channel_mediation,Message m,float direct,float prior){
     return pure_channel_mediation?(m.meta==2?m.value/3.f:prior):direct;

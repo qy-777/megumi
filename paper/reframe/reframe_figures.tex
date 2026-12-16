@@ -4,18 +4,18 @@
 \begin{tikzpicture}
 \node[rbox](a) at (0,0) {\bi{行动 $a_{it}$}{Action $a_{it}$}};
 \node[rbox](d) at (3.0,0) {\bi{联合发现 $D_{ij,t}$}{Joint detection $D_{ij,t}$}};
-\node[rbox](v) at (6.4,0) {\bi{内容授权位}{Content access?}};
-\node[rbox](o) at (9.4,0) {\bi{表达 $M_{\mathrm{out}}$}{Expression $M_{\mathrm{out}}$}};
-\node[rbox](b) at (12.4,0) {\bi{传播 $M_{\mathrm{base}}$}{Transmission $M_{\mathrm{base}}$}};
-\node[rbox](c) at (15.4,0) {\bi{解码 $M_{\mathrm{in}}$}{Decoding $M_{\mathrm{in}}$}};
-\node[rbox](s) at (18.3,0) {\bi{来源归属}{Attribution}};
-\draw[rflow](a)--(d);\draw[rflow](d)--(v);\draw[rflow](v)--(o);
+
+\node[rbox](o) at (6.4,0) {\bi{表达 $M_{\mathrm{out}}$}{Expression $M_{\mathrm{out}}$}};
+\node[rbox](b) at (9.4,0) {\bi{传播 $M_{\mathrm{base}}$}{Transmission $M_{\mathrm{base}}$}};
+\node[rbox](c) at (12.4,0) {\bi{解码 $M_{\mathrm{in}}$}{Decoding $M_{\mathrm{in}}$}};
+\node[rbox](s) at (15.4,0) {\bi{来源归属}{Attribution}};
+\draw[rflow](a)--(d);\draw[rflow](d)--(o);
 \draw[rflow](o)--(b);\draw[rflow](b)--(c);\draw[rflow](c)--(s);
 \node[rmiss](n) at (3.0,-1.35) {\bi{空观测 $\varnothing$}{No observation $\varnothing$}};
-\node[rmiss](m) at (6.4,-1.35) {\bi{仅知接触}{Contact only}};
+\node[rmiss](m) at (12.4,-1.35) {\bi{仅知接触}{Contact only} $\bot$};
 \draw[rtrace](d)--node[rtag,right]{\bi{否}{no}}(n);
-\draw[rtrace](v)--node[rtag,right]{\bi{否}{no}}(m);
-\draw[rflow](v)--node[rtag,above]{\bi{是}{yes}}(o);
+\draw[rtrace](c)--(m);
+
 \node[rsmall] at (0,.72) {\bi{(a) 客观事件链}{(a) The event chain}};
 % private records
 \node[rsmall,anchor=east] (la) at (1.6,-2.6) {\bi{发起方 A 的记录}{Initiator A's record}};
@@ -24,25 +24,25 @@
 \foreach \y/\lab in {-2.6/a,-3.35/m,-4.1/w}{}
 % row A: action known, own detection unknown, contact-only, no content, no attribution, cost paid
 \node[rrec,minimum width=1.5cm] at (3.0,-2.6) {\bi{已做}{acted}};
-\node[rmiss,minimum width=1.5cm] at (6.4,-2.6) {\bi{未见回音}{no reply}};
+
+\node[rmiss,minimum width=1.5cm] at (6.4,-2.6) {$\varnothing$};
 \node[rmiss,minimum width=1.5cm] at (9.4,-2.6) {$\varnothing$};
 \node[rmiss,minimum width=1.5cm] at (12.4,-2.6) {$\varnothing$};
-\node[rmiss,minimum width=1.5cm] at (15.4,-2.6) {$\varnothing$};
-\node[rrec,minimum width=1.5cm] at (18.3,-2.6) {\bi{耗时}{cost}};
+\node[rrec,minimum width=1.5cm] at (15.4,-2.6) {\bi{耗时}{cost}};
 % row M: detected, content read, understood, attributed
 \node[rrec,minimum width=1.5cm] at (3.0,-3.35) {\bi{发现}{detected}};
-\node[rrec,minimum width=1.5cm] at (6.4,-3.35) {\bi{可读}{content}};
-\node[rrec,minimum width=1.5cm] at (9.4,-3.35) {$x$};
-\node[rrec,minimum width=1.5cm] at (12.4,-3.35) {$u$};
-\node[rrec,minimum width=1.5cm] at (15.4,-3.35) {$y$};
-\node[rrec,minimum width=1.5cm] at (18.3,-3.35) {\bi{记给 A}{credited A}};
+
+\node[rrec,minimum width=1.5cm] at (6.4,-3.35) {$x$};
+\node[rrec,minimum width=1.5cm] at (9.4,-3.35) {$u$};
+\node[rrec,minimum width=1.5cm] at (12.4,-3.35) {$y$};
+\node[rrec,minimum width=1.5cm] at (15.4,-3.35) {\bi{记给 A}{credited A}};
 % row W: contact metadata only
-\node[rmiss,minimum width=1.5cm] at (3.0,-4.1) {$\varnothing$};
-\node[rrec,minimum width=1.5cm] at (6.4,-4.1) {\bi{仅知接触}{contact only}};
-\node[rmiss,minimum width=1.5cm] at (9.4,-4.1) {$\varnothing$};
-\node[rmiss,minimum width=1.5cm] at (12.4,-4.1) {$\varnothing$};
-\node[rmiss,minimum width=1.5cm] at (15.4,-4.1) {$\varnothing$};
-\node[rrec,minimum width=1.5cm] at (18.3,-4.1) {\bi{推测}{inference}};
+\node[rrec,minimum width=1.5cm] at (3.0,-4.1) {\bi{发现}{detected}};
+
+\node[rrec,minimum width=1.5cm] at (6.4,-4.1) {$\bot$};
+\node[rrec,minimum width=1.5cm] at (9.4,-4.1) {$\bot$};
+\node[rrec,minimum width=1.5cm] at (12.4,-4.1) {$\bot$};
+\node[rrec,minimum width=1.5cm] at (15.4,-4.1) {\bi{推测}{inference}};
 \draw[rtrace](la)--(3.0,-2.6);\draw[rtrace](lm)--(3.0,-3.35);\draw[rtrace](lw)--(3.0,-4.1);
 \node[rsmall] at (0,-4.85) {\bi{(b) 同一次行动留下的三份私人记录；灰底表示实际获得的记录，白底表示空缺或推测}%
 {(b) Three private records from one action. Shaded cells are records actually obtained; white cells are absences or inferences.}};
@@ -62,7 +62,7 @@
 \draw[rflow](i)--(a);\draw[rflow](a)--(o);\draw[rflow](o)--(r);
 \draw[rflow](r)--(n);\draw[rflow](n)--(h);\draw[rflow](h)--(i);
 \node[rbox,draw=accent](k) at (5.0,1.6) {\bi{核实：获得信息，同时消耗能力}{Verification: information gained, capacity spent}};
-\draw[rback](a)|-node[rtag,above]{\bi{可用于核实}{can verify}}(k);
+\draw[rback](a.north)--node[rtag,right]{\bi{可用于核实}{can verify}}(k.south);
 \draw[rback](k)-|node[rtag,above]{\bi{减少下期可用资源}{reduces next-period capacity}}(r);
 \end{tikzpicture}}%
 {\bi{记录驱动的反馈闭环。核实一次消息既是信息获取，也是资源支出；关系状态与可行域一起进入下一期的私人记录。}%

@@ -137,11 +137,8 @@ def m4_hysteresis(trust, event, *, repair=False):
 BYSTANDER_STATES = ("UNDISCOVERED", "CONTACT_ONLY", "FULL_CONTENT")  # M5 三态
 
 
-def m5_bystander_metadata(detected, content_visible):
-    """M5：三态旁观元数据；CONTACT_ONLY 只知接触发生、无内容元数据。"""
-    if not detected:
-        return BYSTANDER_STATES[0]
-    return BYSTANDER_STATES[2] if content_visible else BYSTANDER_STATES[1]
+def m5_bystander_metadata(symbol, k=4):
+    return BYSTANDER_STATES[0 if symbol == k + 1 else 1 if symbol == k else 2]
 
 
 def m6_nonlinear_fuse(u4, weights=WEIGHTS):
@@ -341,9 +338,9 @@ def self_check():
     out["stress_pass"] = G.gate_oos_band(
         "stress", np.array([0.031, 0.078]), G.OOS_STRESS_BAND,
         raise_on_fail=False)["STATUS"]
-    out["bystander_states"] = [m5_bystander_metadata(False, False),
-                               m5_bystander_metadata(True, False),
-                               m5_bystander_metadata(True, True)]
+    out["bystander_states"] = [m5_bystander_metadata(5),
+                               m5_bystander_metadata(4),
+                               m5_bystander_metadata(0)]
     out["fuse_triggered"] = m6_nonlinear_fuse([0.5, 0.5, 0.2, 0.3])["fuse_triggered"]
     out["theory_Q"] = fidelity(theory_matrices(Q=0.65))[0]
     return out

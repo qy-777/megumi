@@ -18,6 +18,19 @@ class Observation(NamedTuple):
     interpreted: Optional[int]
 
 
+def with_contact(kernels, content_vis, layer="decode"):
+    """Append absorbing contact symbol K to each layer. None stays off-channel."""
+    if layer not in Kernels._fields or not 0 <= content_vis <= 1:
+        raise ValueError("Expected a channel layer and visibility in [0, 1]")
+
+    def extend(matrix, q):
+        rows = tuple(tuple(q * p for p in row) + (1 - q,) for row in matrix)
+        return rows + ((0.,) * len(matrix) + (1.,),)
+
+    return Kernels(*(extend(matrix, content_vis if name == layer else 1.)
+                     for name, matrix in zip(Kernels._fields, kernels)))
+
+
 def noise_kernels(H_t, a_t, xi_t, sender_i=None, receiver_j=None, config=None):
     """Resolve three K-by-K matrices for one ordered pair.
 

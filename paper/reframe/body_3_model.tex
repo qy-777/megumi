@@ -109,12 +109,12 @@ $M_{\mathrm{in},t}^{ij}$ & \bi{解码转移概率矩阵（收到的价值 $\to$ 
 \bi{发现向量 $(D_{ij,t})_{j\ne i}$ 服从联合分布。即使知道每个人发现行动的概率，通常仍无法确定他们同时发现行动的概率；给定两条边的边缘 $p,q$，联合成功率可在 $\max(0,p+q-1)$、$pq$ 与 $\min(p,q)$ 之间选择，而边缘保持不变。}%
 {The vector $(D_{ij,t})_{j\ne i}$ follows a joint law. Knowing each marginal does not fix the probability of simultaneous detection: given two edge marginals $p,q$, the joint success rate can be set to $\max(0,p+q-1)$, $pq$ or $\min(p,q)$ while the marginals stay fixed.}
 
-\bi{以 $1,\ldots,K$ 标记可区分的价值向量。给定完整历史 $H_t$、联合行动 $a_t$ 和当期不可控扰动 $\xi_t$，表达、传播与解码分别由行随机矩阵刻画。对每一有序对 $(i,j)$、每层 $k\in\{\mathrm{out},\mathrm{base},\mathrm{in}\}$ 和每个输入 $u$，有}%
-{Label the distinguishable value vectors $1,\ldots,K$. Conditional on the full history $H_t$, joint action $a_t$ and shock $\xi_t$, expression, transmission and decoding are row-stochastic matrices: for each ordered pair $(i,j)$, layer $k\in\{\mathrm{out},\mathrm{base},\mathrm{in}\}$ and input $u$,}
+\bi{以 $1,\ldots,K$ 标记可区分的价值向量。三层共用扩展字母表 $\mathcal{Y}=\{1,\ldots,K\}\cup\{\bot\}$。给定完整历史 $H_t$、联合行动 $a_t$ 和当期不可控扰动 $\xi_t$，表达、传播与解码分别由行随机矩阵刻画。对每一有序对 $(i,j)$、每层 $k\in\{\mathrm{out},\mathrm{base},\mathrm{in}\}$ 和每个输入 $u$，有}%
+{Label the distinguishable value vectors $1,\ldots,K$. All three layers use $\mathcal{Y}=\{1,\ldots,K\}\cup\{\bot\}$. Conditional on the full history $H_t$, joint action $a_t$ and shock $\xi_t$, expression, transmission and decoding are row-stochastic matrices: for each ordered pair $(i,j)$, layer $k\in\{\mathrm{out},\mathrm{base},\mathrm{in}\}$ and input $u$,}
 
 \[
  M_{k,t}^{ij}(u,v\mid H_t,a_t,\xi_t)\ge 0,\qquad
- \sum_{v=1}^K M_{k,t}^{ij}(u,v\mid H_t,a_t,\xi_t)=1.
+ \sum_{v\in\mathcal{Y}} M_{k,t}^{ij}(u,v\mid H_t,a_t,\xi_t)=1.
 \]
 
 \bi{矩阵的行对应输入，列对应输出。任一组合法的逐行概率分布都能直接写成上述矩阵。行动的穿透差异、对特定价值的定向偏移以及对局部差异的迟钝或敏感，均可由各行的变化表示。具体案例可按需约束矩阵结构以减少参数。}%
@@ -135,8 +135,13 @@ $M_{\mathrm{in},t}^{ij}$ & \bi{解码转移概率矩阵（收到的价值 $\to$ 
 \bi{未发现时记 $y_j=\varnothing$。公开广播中，对同一价值输入使用相同表达矩阵的受众共享一次表达抽样 $x$；若表达因对象而异，按联合分布生成各 $x_j$，其边缘分布分别等于各自表达矩阵中对应输入的行。即使矩阵相同，输入不同也可能对应不同的行。}%
 {When undetected, $y_j=\varnothing$. In a public broadcast, receivers sharing an expression matrix for the same input share one expression draw $x$; if expression varies by target, the $x_j$ follow a joint law whose marginals are the corresponding rows. Even with identical matrices, different inputs may select different rows.}
 
-\bi{内容授权位把接收者的观测划分为\textbf{缺失、仅元数据、可读内容}三类。仅当发现且授权时保留内容抽样；确认位与解释偏差作用于过滤后的记录，不能改变底层发现事件。若 $v$ 是一种具体理解，则其出现概率等于发现概率乘以发现后形成该理解的条件概率。信息没有到达与到达后被误解，对应两个不同的过程。若主体能确认观察时段已结束，未获回应也可进入个人记录；无法观察这一时段时，不能把记录缺失直接解释为对方沉默。}%
-{A content-access bit partitions receiver observations into \textbf{absent, metadata-only, readable content}. Content is sampled only when the action is detected and access is granted; confirmation bits and interpretation bias act on filtered records and cannot alter the underlying detection event. The probability of a particular understanding $v$ equals the detection probability times the conditional probability of forming that understanding after detection. Non-arrival and misunderstanding after arrival are two different processes. If an actor can confirm the observation window has closed, a missing reply may enter the personal record; without such confirmation, a missing record cannot be read as silence.}
+\bi{$\varnothing$ 表示未察觉行动，不进入信道。$\bot$ 表示已知接触但内容缺失。$\mathbf{0}$ 是读到的零价值，其他具体价值记为 $v\ne\mathbf{0}$。若内容可见的条件概率为 $q$，可将任一层的原核 $P$ 扩为}%
+{$\varnothing$ lies outside the channel and denotes no detection. The symbol $\bot$ records contact without content. A readable value can be zero ($\mathbf{0}$) or nonzero ($v\ne\mathbf{0}$). For conditional visibility $q$, extend the original kernel $P$ at one layer as follows.}
+\[
+ \widetilde P=\begin{pmatrix}qP&(1-q)\mathbf{1}\\\mathbf{0}^{\mathsf T}&1\end{pmatrix}.
+\]
+\bi{其余层取 $q=1$，使 $\bot$ 保持不变。场景也可另定该行。历史、行动和接收者可改变条件转移，多人相关性由联合抽样律给出。确认与解释偏差只影响私人记录。若主体能确认观察时段已结束，未获回应也可进入个人记录；无法观察这一时段时，不能把记录缺失直接解释为对方沉默。}%
+{Set $q=1$ elsewhere to preserve $\bot$, unless the scenario specifies another transition from that row. Rows may depend on history, actions and receiver identity. A joint law captures dependence across observers. Confirmation and interpretation affect only private records. If an actor can confirm the observation window has closed, a missing reply may enter the personal record; without such confirmation, a missing record cannot be read as silence.}
 
 \subsection{\bi{资源结算与历史更新}{Resource settlement and history updates}}
 

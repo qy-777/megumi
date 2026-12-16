@@ -53,14 +53,24 @@ def fuse_penalty(value, threshold, scale):
     return torch.where(value < threshold, scale * (threshold-value)**2, torch.zeros_like(value))
 
 
-def partition(detected, full, o, missing, confirm, bias):
-    no_content = ~(detected & full)
-    meta_i = torch.where(detected, torch.where(full, 2, 1), 0).long()
-    meta_i = torch.where(no_content & (confirm | bias),
-                         torch.ones_like(meta_i), meta_i)
-    obs_code = torch.where(no_content & bias, torch.zeros_like(o),
-                           torch.full_like(o, missing))
-    return meta_i, torch.where(detected & full, o, obs_code), no_content & bias
+def decode_row(row, visibility, u_value, u_column, detected):
+    """Sample [q * row, 1-q] by conditional inversion, preserving paired draws.
+    K is contact only, K+1 denotes no record outside the kernel.
+    Return the coupled latent value separately for historical payoff rules.
+    """
+    k = row.size(-1)
+    latent = (row.cumsum(-1) < u_value[:, None]).sum(-1).clamp(0, k - 1)
+    symbol = torch.where(u_column >= visibility, k, latent)
+    return torch.where(detected, symbol, k + 1), latent
+
+
+def partition(symbol, missing, confirm, bias):
+    # Private interpretation may pool records. Never change the raw symbol.
+    no_content = symbol >= missing
+    meta_i = torch.where(symbol == missing + 1, 0, torch.where(no_content, 1, 2)).long()
+    meta_i = torch.where(no_content & (confirm | bias), 1, meta_i)
+    obs_code = torch.where(no_content & bias, 0, missing)
+    return meta_i, torch.where(no_content, obs_code, symbol), no_content & bias
 
 
 class InfosetCodec:
@@ -310,10 +320,10 @@ class TrajectoryEngine:
                 q = (w[:, :, None] * kern).sum(1)
                 q = q / q.sum(-1, keepdim=True).clamp_min(1e-9)
                 detected = self.u_disc[:, t, i] < pj.mean(-1).clamp(0.02, 0.98)
-                o = (q.cumsum(-1) < self.u_obs[:, t, i][:, None]).sum(-1).clamp(0, K - 1)
-                full = self.u_by[:, t, i] < self.content_vis[cfg]
+                symbol, o = decode_row(q, self.content_vis[cfg], self.u_obs[:, t, i],
+                                       self.u_by[:, t, i], detected)
                 meta_i, obs_t[:, i], biased = partition(
-                    detected, full, o, K, self.obs_confirm[cfg] > .5, self.silence_bias[cfg] > .5)
+                    symbol, K, self.obs_confirm[cfg] > .5, self.silence_bias[cfg] > .5)
                 silence_dec += biased.to(self.dtype)
                 meta[:, i] = meta_i
                 last_obs[:, i] = obs_t[:, i]

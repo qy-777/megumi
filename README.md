@@ -5,6 +5,10 @@
 三层噪声下的有限群体人类交互博弈<br>
 Modeling Encounters as Games Under Multilayer Interference
 
+未发现 $\varnothing$ 不进入信道。发现后，三层核输出仅知接触 $\bot$ 或可读内容（包括零向量 $\mathbf{0}$）。详见[复现指南](REPRODUCE.md)。
+
+After detection, `content_vis` sets the readable mass of the channel row. Contact alone is distinct from both an undetected action and a readable zero.
+
 ## 研究价值重构版 · December 2026
 
 **[中文 PDF](https://github.com/qy-777/megumi/blob/main/paper/reframe/MEGUMI_reframed_zh.pdf) · [English PDF](https://github.com/qy-777/megumi/blob/main/paper/reframe/MEGUMI_reframed_en.pdf)**
