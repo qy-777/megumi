@@ -95,6 +95,7 @@ class Branch(SessionRef):
 
 class LintRequest(Request):
     paths: int = Field(default=256, ge=32, le=1024)
+    contract_check: bool = False
 
 
 class ExportRequest(Request):
@@ -180,7 +181,24 @@ def solve_equilibrium(req: EquilibriumRequest):
 @app.post('/api/lint')
 def world_lint(req: LintRequest):
     s, u = effective(req)
-    return lint(s, u, req.seed, req.paths)
+    result = lint(s, u, req.seed, req.paths)
+    if req.contract_check:
+        # Engine-level contract audit: validate every injectable protocol slot,
+        # including any custom implementation declared by a Mod manifest.
+        try:
+            from engine.adapter import build_bindings
+            from engine.guards import audit_bindings
+            entry = worlds.read(req.template) if not (req.scenario and req.ui) else None
+            manifest = (entry or {}).get('manifest', {})
+            audit = audit_bindings(build_bindings(s, manifest))
+            result['contract'] = audit
+            if audit['status'] == 'error':
+                result['status'] = 'error'
+        except (ValueError, ImportError, TypeError, AttributeError) as exc:
+            result['contract'] = dict(status='error', checks=[],
+                                      violations=[dict(code='resolution_error', message=str(exc))])
+            result['status'] = 'error'
+    return result
 
 
 @app.get('/api/endings')
@@ -222,7 +240,14 @@ def worlds_info():
 
 @app.post('/api/worlds/reload')
 def worlds_reload():
-    return worlds.scan()
+    result = worlds.scan()
+    # Re-resolve and re-audit any custom engine declarations after a hot reload.
+    try:
+        from engine.adapter import scan_contracts
+        result['engine'] = scan_contracts(worlds)
+    except (ValueError, ImportError, TypeError, AttributeError) as exc:
+        result['engine'] = dict(worlds=[], errors=[dict(error=str(exc))])
+    return result
 
 
 @app.post('/api/worlds/clone')
