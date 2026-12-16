@@ -19,7 +19,7 @@
 
 原始材料清单：完整版 `MEGUMI_zh.tex` / `MEGUMI_en.tex` / `edition_en.md`；
 逐表解读 `intro_zh_review.md`、`section3/4/5_zh_review.md`、`conclusion_zh.md`；
-形式化原文 `main.tex`、`main_zh.tex`；改写参考 `neurips_body.tex`；
+形式化原文 `main.tex`、`main_zh.tex`；改写参考为此前的会议投稿版（已归档于 git 历史）；
 计算机制 `ENGINE.md` 及 `core/`、`scenarios/`、`experiments/`、`results/`。
 
 ---

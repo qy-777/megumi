@@ -1,6 +1,6 @@
 # 复现指南 · REPRODUCE.md
 
-对应 `MEGUMI_neurips_en.tex` / `MEGUMI_neurips_zh.tex` 的全部数值与结论。命令均在仓库根目录执行；Windows 用 `.venv\Scripts\python.exe`，Linux / macOS 用 `.venv/bin/python`（下文统一写 `$PY`）。
+对应 `paper/reframe/MEGUMI_reframed_zh/en.tex` 与 `paper/MEGUMI_zh/en.tex` 的全部数值与结论。命令均在仓库根目录执行；Windows 用 `.venv\Scripts\python.exe`，Linux / macOS 用 `.venv/bin/python`（下文统一写 `$PY`）。
 
 ## 1. 环境安装
 
@@ -48,15 +48,15 @@ $PY -m experiments.overnight --through CP-3
 
 ## 4. 论文编译
 
-需要 Tectonic（或等效 XeLaTeX 工具链）；`paper/neurips_2026.sty` 随仓库提供。
+需要 Tectonic（或等效 XeLaTeX 工具链），以及 Times New Roman 与 Fandol 字族。
 
 ```sh
-cd paper
-tectonic MEGUMI_neurips_en.tex
-tectonic MEGUMI_neurips_zh.tex
+cd paper/reframe
+tectonic MEGUMI_reframed_zh.tex
+tectonic MEGUMI_reframed_en.tex
 ```
 
-两版共用 `neurips_body.tex`（双语正文与附录）、`neurips_common.tex`（宏与 Figure 1）、`neurips_checklist_filled.tex`（官方 Checklist 填答，由 `build_checklist.py` 生成）。英文正文到第 6 章结束为 7 页，References、NeurIPS Checklist 与附录 A–D 不计入 9 页限制。
+两版共用 `reframe_common.tex`（双语宏）、`reframe_body.tex`（章节编排）、`body_1..6*.tex`（共享双语正文）、`reframe_figures.tex`（5 张 TikZ 图）与 `reframe_refs.tex`（参考文献）。结构与图示方案见 `paper/reframe/STRUCTURE_AND_FIGURES.md`，研究价值分析与定位见 `paper/reframe/REFRAME.md`。
 
 ## 5. 数值与审计口径
 

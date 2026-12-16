@@ -19,3 +19,6 @@ __pycache__
 /paper/*.log
 /paper/*.xdv
 /paper/*.synctex.gz
+
+# Local preview copy of the removed submission edition (locked by the PDF viewer).
+/paper/MEGUMI_neurips_en.pdf

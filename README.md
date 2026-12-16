@@ -3,21 +3,17 @@
 三层噪声下的有限群体人类交互博弈<br>
 Modeling Encounters as Games Under Multilayer Interference
 
-## NeurIPS Datasets & Benchmarks 投稿版 · December 2026
+## 研究价值重构版 · December 2026
 
-**[English PDF](paper/MEGUMI_neurips_en.pdf) · [中文 PDF](paper/MEGUMI_neurips_zh.pdf) · [English LaTeX](paper/MEGUMI_neurips_en.tex) · [中文 LaTeX](paper/MEGUMI_neurips_zh.tex)**
+**[中文 PDF](paper/reframe/MEGUMI_reframed_zh.pdf) · [English PDF](paper/reframe/MEGUMI_reframed_en.pdf)**
 
-两版使用标准 NeurIPS 10pt 单栏模板，章节结构完全一致：6 章正文、4 张核心表、1 张图、附录 A–D 与 NeurIPS Paper Checklist。英文正文到第 6 章结束为 7 页（限 9 页）。[共享正文](paper/neurips_body.tex)、[双语宏与图](paper/neurips_common.tex)、[Checklist 填答生成脚本](paper/build_checklist.py)。
+以「事件层与私人记录层可分离、且记录驱动反馈闭合」为研究主线重写的完整双语论文，按科学问题而非执行顺序组织：现象、核心概念、统一形式化模型、识别与约简边界、机制驱动的实验、局限与结论。两版共用一份双语 LaTeX 主体与 5 张矢量图。
 
-Both editions use the standard NeurIPS single-column template and share the same six-section structure, four core tables, one figure, Appendices A–D and the NeurIPS Paper Checklist. The English main text ends on page 7 (limit 9).
+A full bilingual rewrite organised around the research question rather than the execution order: phenomenon, event/private-record concepts, unified model, identification and reduction bounds, mechanism-driven experiments, and limits. Both editions share one bilingual LaTeX body and five vector figures.
 
-```sh
-cd paper
-tectonic MEGUMI_neurips_en.tex
-tectonic MEGUMI_neurips_zh.tex
-```
+[研究价值分析与定位](paper/reframe/REFRAME.md) · [结构重构、图示方案与研究问题清单](paper/reframe/STRUCTURE_AND_FIGURES.md) · [共享正文](paper/reframe/reframe_body.tex) · [图示源码](paper/reframe/reframe_figures.tex)
 
-### 复现 · Reproduce
+## 复现 · Reproduce
 
 在仓库根目录执行（Windows 用 `.venv\Scripts\python.exe`，Linux/macOS 用 `.venv/bin/python`）。完整说明见 [REPRODUCE.md](REPRODUCE.md)。
 
