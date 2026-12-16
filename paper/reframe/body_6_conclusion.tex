@@ -75,16 +75,19 @@
 
 \subsection{\bi{数据、代码与复现事实}{Data, code and reproduction facts}}
 
+\bi{原始实验与扩展实验的清单分别随提交 \texttt{eea9941} 和 \texttt{7da2b5a} 入库。源码哈希记录运行时文件。自 \texttt{037f328} 起，内容可见度编入含 $\bot$ 的转移核。以种子 20261215 复跑，表 1、2 的 40 个指标值均与原表一致。}%
+{Commits \texttt{eea9941} and \texttt{7da2b5a} archived the original and extended studies, respectively. Source hashes refer to files at run time. Commit \texttt{037f328} encoded content visibility in the kernel with symbol $\bot$. Rerunning with seed 20261215 reproduced all 40 reported metric values in Tables 1 and 2.}
+
 \bi{以下链接指向仓库内的一级证据与实现，供核查本文引用的每个数值与机制说明：}%
 {The following links point to primary evidence and implementations in the repository for checking every value and mechanism claim:}
 
 \begin{itemize}\small
-\item \bi{全支撑核验与接线检查：}{Exact cross-check and wiring: } \url{../results/megumi_n8_t8/crosscheck_details.json}\bi{、}{, }\url{../results/megumi_n8_t8/factor_wiring_check.json}
-\item \bi{设计与方差分析：}{Design and ANOVA: }\url{../results/megumi_n8_t8/suite_a_anova.md}\bi{、}{, }\url{../results/MORNING_AUDIT_SUMMARY.md}
-\item \bi{平级与科层数据逐表索引：}{Table-by-table notes: }\url{../paper/section4_zh_review.md}\bi{、}{, }\url{../paper/section5_zh_review.md}
-\item \bi{审计清单：}{Audit manifests: }\url{../results/megumi_n8_t8/audit_manifest.json}\bi{、}{, }\url{../results/megumi_n8_t8_ext/audit_manifest.json}\bi{、}{, }\url{../results/bureaucracy_n8_t16/audit_manifest.json}
-\item \bi{引擎与场景协议：}{Engine and scenario protocol: }\url{../ENGINE.md}\bi{、}{, }\url{../core/scenario_spec.py}\bi{、}{, }\url{../scenarios/bureaucracy.cuh}
-\item \bi{复现命令与工件清单：}{Reproduction commands and artifacts: }\url{../REPRODUCE.md}
+\item \bi{全支撑核验与接线检查：}{Exact cross-check and wiring: } \url{../../results/megumi_n8_t8/crosscheck_details.json}\bi{、}{, }\url{../../results/megumi_n8_t8/factor_wiring_check.json}
+\item \bi{设计与方差分析：}{Design and ANOVA: }\url{../../results/megumi_n8_t8/suite_a_anova.md}\bi{、}{, }\url{../../results/MORNING_AUDIT_SUMMARY.md}
+\item \bi{表 1 与表 2 原始数据：}{Source data for Tables 1 and 2: }\url{../../results/bureaucracy_n8_t16/h_i/results.csv}\bi{、}{, }\url{../../results/megumi_n8_t8_ext/suite_g/results.csv}
+\item \bi{审计清单：}{Audit manifests: }\url{../../results/megumi_n8_t8/audit_manifest.json}\bi{、}{, }\url{../../results/megumi_n8_t8_ext/audit_manifest.json}\bi{、}{, }\url{../../results/bureaucracy_n8_t16/audit_manifest.json}
+\item \bi{引擎与场景协议：}{Engine and scenario protocol: }\url{../../ENGINE.md}\bi{、}{, }\url{../../core/scenario_spec.py}\bi{、}{, }\url{../../scenarios/bureaucracy.cuh}
+\item \bi{复现命令与工件清单：}{Reproduction commands and artifacts: }\url{../../REPRODUCE.md}
 \end{itemize}
 
 \bi{规模与实现事实（仅作可复现信息）：平级竞争为 $N=8,T=8$，科层主设计为 $N=8,T=16$，折叠约简的扩展对照覆盖 $N\in\{8,16,32\}$ 与 $T\in\{16,24\}$；全树核验的可枚举夹具为 $N=T=K=3$。策略投影约简的编码空间为 $17{,}280$ 与 $960$ 个键，单次前向模拟耗时量级为几十毫秒；这些数字不构成论文的贡献陈述。}%

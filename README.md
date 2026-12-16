@@ -39,15 +39,15 @@ The fixed archive for this release is the Git tag `v2026.12.16`, which covers th
 
 ## 复现 · Reproduce
 
-在仓库根目录执行（Windows 用 `.venv\Scripts\python.exe`，Linux/macOS 用 `.venv/bin/python`）。完整说明见 [REPRODUCE.md](REPRODUCE.md)。
+在仓库根目录执行（Windows 用 `.venv\Scripts\python.exe`，Linux/macOS 用 `.venv/bin/python`）。新输出写入 `reruns/`，封存数据保留在 `results/`。两套扩展场景的命令见 [复现指南](REPRODUCE.md)，抽检结果见 [复现一致性检查报告](REPRODUCTION_AUDIT.md)。
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python -m pytest -q
 .venv/bin/python -m experiments.n8_crosscheck                        # 小规模全树精确核验
 .venv/bin/python -m experiments.run_megumi_n8_t8 --device cuda --fast  # 快速烟雾测试
-.venv/bin/python -m experiments.run_megumi_n8_t8 --device cuda          # 全量复现
+.venv/bin/python -m experiments.run_megumi_n8_t8 --device cuda          # A–F 全量复现
 ```
 
 ## Python 引擎
@@ -59,7 +59,7 @@ The Python engine compiles full histories, evaluates fixed policies and solves b
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python -m pytest -q
 .venv/bin/python -m scenarios.minimal_toy
 ```
 

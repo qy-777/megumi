@@ -6,7 +6,10 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-RESULTS = ROOT/"results"
+# Published checkpoints contain machine-local timestamps and completed nodes.
+# A fresh checkout must never resume them or overwrite their evidence.
+ARCHIVE = ROOT/"results"
+RESULTS = ROOT/"reruns"/"overnight"
 CP = RESULTS/"overnight_checkpoint.json"
 EXT = RESULTS/"megumi_n8_t8_ext"
 ORG = RESULTS/"bureaucracy_n8_t16"
@@ -46,7 +49,7 @@ def read(p):
 def history():
     return {p.relative_to(ROOT).as_posix(): [sha(p),p.stat().st_mtime_ns]
             for d in ("megumi_n4_t4","megumi_n8_t8")
-            for p in (RESULTS/d).rglob("*") if p.is_file()}
+            for p in (ARCHIVE/d).rglob("*") if p.is_file()}
 
 
 def pending():

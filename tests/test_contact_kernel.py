@@ -40,9 +40,32 @@ extern "C" __global__ void simulate(float *out){
         Message m=channel(cdf,0,1,2,j==3?2:0,j!=0,j==1?0.f:1.f,0,0,0,d,0);
         out[2*j]=m.meta;
         out[2*j+1]=m.value;
+        out[8+j]=key(0,0,m.value,m.meta,.5f,false,false);
+        out[12+j]=mediated(true,m,1.f,.25f);
     }
 }
 """
-    out = torch.empty(8, device="cuda")
+    out = torch.empty(16, device="cuda")
     compile_graph(code)(1, out)
-    assert out.tolist() == [0, 4, 1, 4, 2, 0, 2, 2]
+    assert out[:8].tolist() == [0, 4, 1, 4, 2, 0, 2, 2]
+    assert len(out[8:12].unique()) == 4
+    torch.testing.assert_close(out[12:].cpu(), torch.tensor([.25, .25, 0., 2/3]))
+
+
+def test_keys_and_fixed_action_cost():
+    from types import SimpleNamespace
+    from core.trajectory_engine import InfosetCodec
+    from scenarios.megumi_n8_t8 import CompetitionScenario
+
+    symbols = torch.tensor([5, 4, 0, 2])
+    meta, value, _ = partition(symbols, 4, False, False)
+    keys = InfosetCodec(1, 1, 4).encode(0, 0, value, 0, 0, 0, meta)
+    assert keys.unique().numel() == 4
+    env = SimpleNamespace(cfg=torch.zeros_like(keys), premium=torch.ones(1),
+                          d_recovery=torch.ones(1), dtype=torch.float32, device="cpu",
+                          observed=value, meta=meta)
+    acts = torch.zeros((4, 1, 1), dtype=torch.long)
+    cost, gain = CompetitionScenario().settlement(
+        env, 0, 0, 0, acts, None, torch.ones(4, 2))
+    assert torch.equal(cost, torch.ones(4, 2))
+    torch.testing.assert_close(gain, torch.tensor([[0., .4]]).expand(4, -1))
