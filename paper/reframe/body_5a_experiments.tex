@@ -1,0 +1,158 @@
+% Chapter 5, part A: setup and the first three scientific questions.
+\section{\bi{实验：按科学问题组织}{Experiments Organized by Scientific Question}}
+\label{sec:experiments}
+
+\leadquestion{\bi{哪些结果能区分机制，哪些只是数值上的大变化？}{Which results distinguish mechanisms, and which are merely large numbers?}}
+
+\subsection{\bi{两个场景与共同口径}{Two scenarios and common reading conventions}}
+
+\bi{第 2.4 节已交代两套场景的角色与拓扑。这里只补上比较所需的口径：平级竞争为八人八期，四项结果是获选份额、资源余量、稳定度与分心程度；纵向科层为八人十六期，六项结果是晋升指标、资源余量、信任、越级率、粉饰率与熔断触发率。科层校准后的基准中，晋升约 $0.577$，两名一线人员平均剩余资源约 $41.1\%$，信任约 $0.682$，越级与粉饰分别占一线行动的约 $23.7\%$ 与 $41.3\%$；平级对称基准中 A 的平均份额约为三分之一。}%
+{Section 2.4 described roles and topologies. Here we add only the conventions needed for comparison. Peer competition uses eight players and eight periods with four outcomes: selection share, remaining resources, stability and distraction. The hierarchy uses eight players and sixteen periods with six outcomes: promotion index, remaining resources, trust, bypass and concealment rates, and penalty incidence. At the calibrated hierarchy anchor, promotion is about $0.577$, average frontline resources about $41.1\%$, trust about $0.682$, and bypass and concealment about $23.7\%$ and $41.3\%$ of frontline actions; in the symmetric peer baseline A's mean share is about one third.}
+
+\guide{\bi{比例与差值：表内比例从 0 到 1；除另作说明，差值取高水平减低水平；0.01 的比例差等于 1 个百分点。\par
+下尾 CVaR-10\%：每组环境内取最低一成结果的平均值，再跨环境平均；份额低尾表示不利处境，分心低尾则意味着分心较少。\par
+一级证据（Tier 1）：效应超过实际影响门槛并通过多项统计检验；未通过并不等于没有影响，判据见附录 A。\par
+大跨度对照：从完全关闭到高度开放的差异反映两种制度的距离，不能直接折算成微调一步的回报。}%
+{Proportions run from 0 to 1; unless specified, effects are high minus low; a difference of 0.01 in a proportion is one percentage point.\par
+Lower-tail CVaR-10\% averages the bottom tenth within each environment, then across environments; low share is adverse, whereas low distraction is favourable.\par
+Tier 1 requires practical relevance and multiple statistical checks. Failure to qualify does not establish a zero effect; see Appendix A.\par
+Wide contrasts compare regimes. Moving from closed to nearly open access does not identify the return to a small change.}}
+
+\bi{对称基准与允许来源错归的扩展模型采用不同的份额结算规则，以下在各自设计内比较。扩展模型的 17 项干预均通过接线检查；基准策略的归一化遗憾下降约 $98\%$，说明训练中的局部改选收益收窄，按第 4.1 节的区别，这不是均衡证书。科层有五初值对照（五项结果中最大的组间标准差约 $0.00090$），平级没有，因此不能判断均衡是否唯一。}%
+{The symmetric baseline and the extension allowing source misattribution use different share settlement rules, so comparisons stay within each design. All 17 activation checks passed in the extension; normalized regret fell by about $98\%$ at the anchor, indicating that local gains from re-choosing narrowed during training --- by the distinction in Section 4.1, not an equilibrium certificate. The hierarchy has a five-initialization comparison (largest between-run standard deviation about $0.00090$); the peer archive does not, so uniqueness cannot be assessed.}
+
+\figfindings
+
+\subsection{\bi{问题一：谁的记录变成了现实？}{Question 1: whose record became reality?}}
+
+\bi{如果记录与行为是同一件事，主管看到更多越级线索就意味着下属更常越级，来源标签也只是记账细节。下面三组对照说明两者可以系统地背离。}%
+{If records and behaviour were the same thing, a supervisor seeing more bypass cues would imply more bypass, and source labels would be mere bookkeeping. Three contrasts show they can diverge systematically.}
+
+\subsubsection{\bi{线索增加，行为反而减少}{More cues, less behaviour}}
+
+\mtable{1}{\bi{越级接触可见度与内容可见度的交叉对照（每格 40 条矩阵记录）}{Contact and content visibility (40 matrix records per cell)}}{lrrrrrr}{
+\bi{内容}{Content} & \bi{接触可见度}{Cue vis.} & \bi{仅知接触}{Contact-only} & \bi{越级率}{Bypass} & \bi{粉饰率}{Conceal} & \bi{晋升均值}{Promotion} & \bi{晋升下尾}{Lower tail}\\
+$0$ & $0.20$ & $0.108310$ & $0.235722$ & $0.507588$ & $0.500000$ & $0.500000$\\
+$0$ & $0.85$ & $0.258682$ & $0.231929$ & $0.508018$ & $0.500000$ & $0.500000$\\
+$0.90$ & $0.20$ & $0.069781$ & $0.201913$ & $0.375528$ & $0.564966$ & $0.442052$\\
+$0.90$ & $0.85$ & $0.088415$ & $0.192773$ & $0.374076$ & $0.560203$ & $0.441189$\\
+}{\bi{原完整版表 5-1。内容关闭时，两条上报线的初始功绩相同，缺失报告一律按中性值记账，因此均值与下尾都被规则直接固定在 $0.5$；这不是策略效应。}{From Table 5-1 of the full edition. With content closed, equal prior credit and neutral treatment of missing reports fix both mean and lower-tail promotion at $0.5$ by the bookkeeping rule itself; this is not a strategic effect.}}
+
+\bi{表 1 前两行关闭内容通道，只把主管察觉越级的概率从 $0.20$ 提到 $0.85$：仅知接触的记录频率从约 $10.8\%$ 升至 $25.9\%$，实际越级率却从约 $23.6\%$ 降至 $23.2\%$。在全部设计行上平均，接触线索增加约 $8.45$ 个百分点，越级率下降约 $0.65$ 个百分点；单独加重中层惩戒时，越级率下降约 $1.04$ 个百分点。三项均达到一级证据标准，而提高接触可见度对粉饰率的影响只有约 $-0.05$ 个百分点，未达到同一标准。}%
+{The first two rows of Table 1 close content and raise the supervisor's detection of bypass from $0.20$ to $0.85$: contact-only records rise from about $10.8\%$ to $25.9\%$, while actual bypass falls from $23.6\%$ to $23.2\%$. Averaged over the design, contact cues rise by $0.084502$ and bypass falls by $0.006466$; stronger supervisory sanctions reduce bypass by $0.010411$. All three meet Tier 1, whereas the concealment change of $-0.000512$ under greater visibility does not.}
+
+\bi{主管的记录里还可能有虚警。主管即使误判下属越级，也可能采取惩戒行动，增加下一期成本，严重时还会排除双线行动；一条错误的记录因此改变了当事人\textbf{能做什么}。在 17 项因素的主设计中，虚警概率由 $0$ 提高到 $0.25$，仅知接触的记录频率增加约 $20.2$ 个百分点，受惩戒或缺少反馈的频率增加约 $1.01$ 个百分点，两项达到一级证据标准；越级率（$+0.000997$）与粉饰率（$-0.000862$）的变化都未达到该标准。复合的“锁定”指标还包含反馈缺失，不能把所有受限记录都算作实际处罚。}%
+{A supervisor's record can also contain false alarms. Even a mistaken bypass cue can trigger sanctions, raising next-period costs and, at high intensity, excluding dual action: one erroneous record changes what the officer \textbf{can do}. In the 17-factor design, raising false-alarm probability from zero to $0.25$ increased contact-only records by $0.201567$ and sanctions-or-missing-feedback frequency by $0.010075$, both Tier 1; changes in bypass ($+0.000997$) and concealment ($-0.000862$) did not qualify. The composite lock measure includes missing feedback, so not every restricted record is a punishment.}
+
+\bi{作为对照，把审计可见度从 $0.20$ 提高到 $0.80$ 是另一种机制：它让隐瞒更容易被独立见证，也让越级成为可行选择。粉饰率下降约 $18.6$ 个百分点，如实报告率上升约 $15.6$ 个百分点，越级率上升约 $1.86$ 个百分点，信任下降约 $0.015$，触发问责的岗位比例却上升约 $13.2$ 个百分点。\textbf{虚警主要增加受限记录，独立核查才在本组对照中明显减少粉饰}；两者作用于行为的不同途径。}%
+{By contrast, raising audit visibility from $0.20$ to $0.80$ works differently: independent witnesses make concealment visible and bypass feasible. Concealment falls by $0.185843$, truthful reporting rises by $0.155970$, bypass rises by $0.018624$, trust falls by $0.014952$, and penalty incidence rises by $0.131534$. \textbf{False alarms mainly add restricted records; independent checks visibly reduce concealment in this comparison.} The two act through different routes.}
+
+\subsubsection{\bi{来源归属路径的不对称性}{Asymmetry in attribution routes}}
+
+\mtable{2}{\bi{内容可见度与来源错归的分组结果（每格 160 条矩阵记录）}{Content access and attribution (160 matrix records per cell)}}{lrrrrrr}{
+\bi{内容}{Content} & \bi{错归概率}{Error} & \bi{仅知接触}{Contact-only} & \bi{获知内容}{Full} & \bi{内容错归}{Wrong source} & \bi{份额}{Share} & \bi{份额下尾}{Lower tail}\\
+$0$ & $0$ & $0.845500$ & $0$ & $0$ & $0.335908$ & $0.258140$\\
+$0$ & $0.30$ & $0.845018$ & $0$ & $0$ & $0.464714$ & $0.241577$\\
+$0.90$ & $0$ & $0.103441$ & $0.722089$ & $0$ & $0.328393$ & $0.158986$\\
+$0.90$ & $0.30$ & $0.105505$ & $0.726061$ & $0.217730$ & $0.477893$ & $0.171671$\\
+}{\bi{原完整版表 4-2。“内容错归频率”只统计读到内容且认错来源的事件，分母为全部候选接触机会；前两行该列为零，仍可把一条接触记录记在别人名下。}{From Table 4-2 of the full edition. The wrong-source statistic counts misattributed full messages per candidate contact opportunity; its numerator is necessarily zero in the first two rows, yet a contact record can still be credited elsewhere.}}
+
+\bi{内容关闭时，把来源错归概率从 $0$ 提高到 $30\%$，A 的平均份额由约 $33.6\%$ 升至 $46.5\%$，下尾却从约 $25.8\%$ 降至 $24.2\%$。均值大幅改善与最不利处境没有改善同时出现，原因在于归属规则：A 的记录被错记时，两个对手中有一人得到这笔贡献；两个对手的记录一旦被错记，都归给 A。三方认错来源的概率相同，A 却有两条流入路径，没有有效来源的虚警则无从记功。}%
+{With content closed, raising source-error probability from $0$ to $0.30$ moves A's mean share from about $33.6\%$ to $46.5\%$, while the lower tail falls from $25.8\%$ to $24.2\%$. The large mean gain and the absent tail improvement coexist because of routing: when A loses credit, either rival may receive it; when either rival loses credit, the recipient is A. Equal error probabilities thus leave two inflow paths to A, while a false alarm with no valid source earns no credit.}
+
+\bi{把内容可见度从 $0$ 调至 $90\%$ 时，仅知接触的频率下降约 $74.1$ 个百分点，获知内容的频率上升约 $72.4$ 个百分点，A 的平均份额只增加约 $0.28$ 个百分点且未达到一级证据标准（Lenth $p=0.15609$），低尾却下降约 $8.45$ 个百分点并达到该标准。前两行“内容错归频率”为零仍能改变份额，说明\textbf{接触标签本身就带记功价值}。}%
+{Opening content from $0$ to $0.90$ reduces contact-only records by $0.740786$ and increases full observations by $0.724075$. A's mean share changes by only $+0.002832$ (below Tier 1; Lenth $p=0.15609$), while the lower tail falls by $0.084530$ and qualifies. The first two rows change share with a zero wrong-source statistic, showing that \textbf{contact labels alone carry credit}.}
+
+\bi{这条结果也说明为什么不能把科层里“一份报告对三个角色是三件不同的事”埋在章节末尾：同一份报告可以同时是给高层的记功证据、给主管的越级线索、给审计人员的核查对象。这些后果需要不同的信息；接触 alone 可能限制一线岗位下一步的行动，而高层仍按中性值记功。把接触、内容与归属分成独立记录，才能定位“谁获得了信息”“谁的可行域被改变”“谁承担了损失”。}%
+{This is why the observation that one report is three different things to three roles should not be buried at the end of a chapter: the same report is evidence for an executive, a bypass cue for a supervisor and a checkable object for an auditor. These consequences require different information. Contact alone may restrict an officer's next action while the executive still awards neutral credit. Separate records of contact, content and attribution locate the party who obtained information, the party whose feasibility changed and the party who bore the loss.}
+
+\subsection{\bi{问题二：更多信息和更严问责，改善的是谁？}{Question 2: more information and stricter accountability, improvement for whom?}}
+
+\subsubsection{\bi{中性记账规则本身限制了什么}{What the neutral bookkeeping rule itself constrains}}
+
+\bi{表 1 中内容关闭时的 $0.5$ 均值和 $0.5$ 下尾是\textbf{模型规则直接产生的结果}，而不是主体策略调整的结果：等初始功绩加上缺失报告一律中性评价，把分布钉在中点。将内容可见度调到 $0.90$ 后，高层开始区分实际收到的符号，平均晋升指标上升约 $0.063$，下尾下降约 $0.058$，两项均达到一级证据标准；失真、转述改写与来源错归都可能使某些路径低于中性基准。}%
+{The $0.5$ mean and $0.5$ lower tail with content closed in Table 1 are \textbf{produced directly by the model rule}, not by strategic adjustment: equal prior credit and neutral treatment of missing reports pin the distribution at the midpoint. Opening content to $0.90$ lets the executive distinguish received symbols; mean promotion rises by $0.062585$ and the bottom-decile CVaR falls by $0.058380$, both Tier 1. Distortion, rewriting and attribution allow some histories to fall below neutral credit.}
+
+\bi{同期粉饰率下降约 $13.3$ 个百分点，如实报告率上升约 $9.76$ 个百分点，越级率下降约 $3.65$ 个百分点。这里比较的是从关闭到高度开放的全跨度对照，不能按比例折算成“日常多公开一点信息”的收益；下尾由各组分别排序得出，也无法据此认定同一批人的个人排名下降。}%
+{Concealment falls by $0.133001$, truthful reporting rises by $0.097591$ and bypass falls by $0.036483$. This is a wide regime contrast, not the return to disclosing slightly more information day to day; the lower tail is ranked within each group, so it does not track the same people across ranks.}
+
+\subsubsection{\bi{共同改善与单独改善不是一回事}{Common improvement is not relative advantage}}
+
+\mtable{3}{\bi{相对竞争条件改变时的获选份额差}{Relative position and changes in selection share}}{lrrr}{
+\bi{因素}{Factor} & \bi{低水平至高水平}{Low to high} & \bi{均值差}{Mean} & \bi{下尾差}{Lower tail}\\
+\bi{$A$ 的初始偏好参数}{Prior favouring A} & $0.20\to0.50$ & $+0.150019$ & $+0.138099$\\
+\bi{$A$ 的可见度增量}{Visibility shift for A} & $-0.20\to+0.20$ & $+0.102171$ & $+0.107664$\\
+\bi{目标方来源错归概率}{Source error probability} & $0\to0.30$ & $+0.139153$ & $-0.001939$\\
+\bi{内容可见度}{Content visibility} & $0\to0.90$ & $+0.002832$ & $-0.084530$\\
+}{\bi{原完整版表 4-1。表中幅度取决于具体的高低水平，不能据此排列每增加一单位投入的回报。}{From Table 4-1 of the full edition. Magnitudes depend on the chosen levels and do not rank the return per unit of investment.}}
+
+\bi{交换三方身份不改变结果分布时，三方的期望份额各为三分之一。对称基准中 A 的平均份额约为 $0.333216$；全体信道正确率从 $0.50$ 提高到 $0.80$，A 的份额只下降约 $0.042$ 个百分点（$95\%$ 区间为下降 $0.015$ 至 $0.069$ 个百分点）；共同放宽预算时，份额仅增加约 $0.013$ 个百分点，资源余量却增加约 $34.9$ 个百分点。\textbf{共同改善主要改变竞争成本，单独改善一方的处境才直接改变相对机会。}}%
+{Exchangeable shares summing to one have equal expectations of one third. In the symmetric design A's mean share was $0.333216$; raising end-to-end accuracy from $0.50$ to $0.80$ changed A's share by $-0.00042$ (95\% interval $[-0.00069,-0.00015]$), and relaxing the common budget raised share by $0.00013$ while remaining resources rose by $0.34925$. \textbf{A common intervention mainly changes the cost of competing; improving one party's position changes relative opportunity directly.}}
+
+\bi{表 3 中，提高初始偏好或单独提高可见度，平均份额分别增加约 $15.0$ 和 $10.2$ 个百分点，低尾也提高，两维均达一级证据标准；来源错归带来的均值增幅与初始偏好接近，低尾效应却未通过同一检验——这与前面路径不对称的解释一致。}%
+{In Table 3, prior advantage and differential visibility yield mean gains of about $15.0$ and $10.2$ points with corresponding tail gains, both qualifying on both dimensions. Source error yields a similar mean gain to prior advantage, but its tail effect fails the same test, consistent with the routing asymmetry above.}
+
+\subsubsection{\bi{核查与处罚通过不同途径起作用}{Inspection and punishment act through different routes}}
+
+\bi{终局信任低于规定值时岗位触发处罚。设一线岗位的信任为 $b_j$、阈值为 $c$、问责系数为 $\lambda$，终局损失为}%
+{A post incurs a penalty when terminal trust falls below a threshold. For frontline trust $b_j$, threshold $c$ and coefficient $\lambda$, the terminal loss is}
+
+\[
+L_j=\lambda\,[\max\{0,c-b_j\}]^2 .
+\]
+
+\bi{阈值在本组实验中保持在约 $0.667$。给定信任，提高系数不改变是否触发的指示变量，任何触发率的变化都必须通过行为与信任的演化传递。把系数从 $0.15$ 提高到 $1.20$，粉饰率下降约 $2.22$ 个百分点，如实报告率上升约 $1.65$ 个百分点，熔断触发率下降约 $7.18$ 个百分点，三项均达一级证据标准。}%
+{The threshold stays near $0.667$ here. At fixed trust, increasing the coefficient leaves the trigger indicator unchanged, so any change in incidence must pass through behaviour and trust. Raising the coefficient from $0.15$ to $1.20$ reduces concealment by $0.022177$, raises truthful reporting by $0.016488$ and reduces penalty incidence by $0.071809$, all Tier 1.}
+
+\bi{于是出现一个需要用机制而非数值来解释的对照：\textbf{增加核查和加重处罚都减少了粉饰，但前者让更多岗位触发问责，后者让更少岗位触发问责。} 核查改变哪些行为能被发现，处罚强度改变越过同一标准的代价；受罚记录因此不必与隐瞒行为同向。高层另按自己收到的报告形成信任，一线受罚并不意味着高层已察觉同一风险。}%
+{This yields a contrast best explained by mechanism rather than magnitude: \textbf{more inspection and heavier penalties both reduce concealment, yet the former raises and the latter lowers recorded penalties.} Inspection changes which behaviours are discovered; severity changes the cost of crossing the same threshold. Punishment records therefore need not move with concealment. The executive forms trust from the reports received, so a frontline penalty does not imply the executive has seen the same risk.}
+
+\mtable{4}{\bi{问责系数与越级接触可见度下的报告频率差 $D$}{Reporting frequency gap $D(\lambda,v)$}}{lrrrrr}{
+\bi{$\lambda\backslash v$}{$\lambda\backslash v$} & $0.1500$ & $0.3375$ & $0.5250$ & $0.7125$ & $0.9000$\\
+$0.1500$ & $-0.07919$ & $-0.07624$ & $-0.07734$ & $-0.06941$ & $-0.07618$\\
+$0.4125$ & $-0.06187$ & $-0.07121$ & $-0.07142$ & $-0.07085$ & $-0.06370$\\
+$0.6750$ & $-0.06325$ & $-0.06454$ & $-0.06028$ & $-0.06130$ & $-0.06752$\\
+$0.9375$ & $-0.05705$ & $-0.06281$ & $-0.06160$ & $-0.05602$ & $-0.05062$\\
+$1.2000$ & $-0.05527$ & $-0.05508$ & $-0.05737$ & $-0.05775$ & $-0.10181$\\
+}{\bi{原完整版表 5-2，$D=r_{\mathrm{honest}}-r_{\mathrm{conceal}}$。负值表示粉饰更常见。}{From Table 5-2 of the full edition, $D=r_{\mathrm{honest}}-r_{\mathrm{conceal}}$; negative values mean concealment is more frequent.}}
+
+\bi{在本次扫描范围内，表 4 的 $25$ 个格点上粉饰率始终高于如实报告率，最小差为 $0.050623$（$\lambda=0.9375$、$v=0.90$）。沿最右列把系数提到 $1.20$，差距反而扩大到 $0.101812$，同期触发处罚的比例却从 $0.444016$ 降至 $0.378102$。整个网格的触发率介于 $0.378102$ 与 $0.465089$ 之间，报告频率差没有过零，触发率也未跨过一半，\textbf{无法在相邻格点之间插出临界线}。第 5.3 节移动的是处罚起点，这里改变的是起点以后的损失强度，两个实验检验的条件不同。}%
+{Concealment is more frequent at all 25 points of Table 4; the smallest gap is $0.050623$ at $\lambda=0.9375$, $v=0.90$. Raising the coefficient to $1.20$ along the last column widens the gap to $0.101812$ while incidence falls from $0.444016$ to $0.378102$. Incidence ranges from $0.378102$ to $0.465089$; neither the gap nor incidence changes sign across adjacent points, so \textbf{no transition line can be interpolated}. Section 5.3 moves the penalty threshold; here we change the curvature of losses beyond it --- different conditions.}
+
+\bi{这是一个有解释价值的负结果：加重处罚在本次扫描范围内并没有让如实报告超过粉饰，却减少了受罚岗位。把“更严问责会让行为反转”当作预期并删去未反转的格点，会丢掉这条边界信息。}%
+{This negative result has explanatory value: heavier penalties did not make truthful reporting overtake concealment within the scanned range, yet fewer posts were penalized. Treating “stricter accountability reverses behaviour” as the expected finding and dropping the non-reversing cells would discard exactly this boundary.}
+
+\subsection{\bi{问题三：资源与关系如何把一次误读带入下一轮？}{Question 3: how do resources and relationships carry one misunderstanding forward?}}
+
+\subsubsection{\bi{核实、时序与执行能力}{Verification, timing and the capacity to deliver}}
+
+\bi{预算从最大成本基准的 $0.55$ 倍提高到 $1.05$ 倍，资源余量增加约 $34.9$ 个百分点，分心程度下降约 $8.44$ 个百分点，预算解释了余量变异的约 $96.7\%$；获选份额几乎不动。把合并预算改成时间与精力两项独立约束后，只要一项资源不足，某些行动就无法执行，稳定度提高约 $1.77$ 个百分点（区间 $[+1.46,+2.09]$），份额变化的区间跨零，\textbf{因而无法从稳定度改善推出竞争优势}。}%
+{Raising the budget from $0.55$ to $1.05$ times the maximum-cost benchmark increases remaining resources by $0.34903$ and reduces distraction by $0.08435$, with the budget explaining $0.96660$ of the variance in remaining resources; share barely moves. Replacing the pooled budget with separate time and energy constraints makes some actions infeasible when either is short: stability rises by $0.01774$ (interval $[0.01462,0.02085]$) while the share interval spans zero, \textbf{so stability improvement does not imply competitive advantage}.}
+
+\bi{错开行动是同一类权衡。相对同时决策，同级分批行动使协调失配率从 $0.337399$ 降到 $0.327831$，碰撞率从 $0.035435$ 降到 $0.007482$，代价是资源余量 $-0.011357$、分心程度 $+0.007894$；只让目标方后行动时，碰撞率降到 $0.033065$ 而失配率反而略升至 $0.340292$。碰撞率的全部降幅也不能都算作错开行动的收益：前两组要求至少两名核心参与人高投入，分批组还要求指定两人同时选择第 2 号行动，计数规则本身更窄。}%
+{Staggering poses the same trade-off. Relative to simultaneous play, staggered peers reduce mismatch from $0.337399$ to $0.327831$ and collision from $0.035435$ to $0.007482$, at the cost of resources $-0.011357$ and distraction $+0.007894$. Letting the recipient move last lowers collision to $0.033065$ but slightly raises mismatch to $0.340292$. The full collision drop is not a pure gain from staggering: the first two regimes count two or more active core players investing heavily, while the staggered regime additionally requires two designated initiators to take action 2 --- a narrower definition.}
+
+\subsubsection{\bi{记忆、沉默与信念黏性：三组不同的机制}{Memory, silence and belief persistence: three different mechanisms}}
+
+\bi{\textbf{记忆的后果取决于谁在使用记录。} 目标方从只记最近一期改为保留累计历史统计量，稳定度下降约 $4.78$ 个百分点（区间 $[-5.02,-4.54]$，方差份额 $0.49527$）；发起方作同样改变，稳定度上升约 $0.41$ 个百分点而分心程度增加约 $2.24$ 个百分点；双方交互效应接近零且区间跨零。}%
+{\textbf{The effect of memory depends on who uses the record.} Replacing one-period memory with cumulative statistics for the recipient reduces stability by $0.04780$ (interval $[-0.05024,-0.04535]$, variance share $0.49527$). The same change for the initiator raises stability by $0.00409$ and distraction by $0.02237$; the interaction is near zero with an interval spanning zero.}
+
+\bi{\textbf{记得久与相信旧判断也有区别。} 先验黏性从 $0.10$ 提高到 $0.75$，份额、资源余量与稳定度分别增加约 $5.65$、$16.3$ 和 $2.32$ 个百分点，而“最近反馈缺失或落在最低档”的频率只下降约 $0.34$ 个百分点且未达 $5\%$ 水平（$p=0.08448$）。因此不能把保留旧判断直接解释为反复陷入低反馈状态。}%
+{\textbf{Memory is distinct from belief persistence.} Raising prior stickiness from $0.10$ to $0.75$ increases share, resources and stability by $0.056544$, $0.162728$ and $0.023233$, while the frequency of missing or lowest-level feedback changes by only $-0.003392$ ($p=0.08448$). Persistence in beliefs cannot be read as repeated exposure to weak feedback.}
+
+\bi{\textbf{沉默如何进入记忆，是解释方式而非事实本身。} 把没有内容的记录从中性缺失改记为负向信号，平级稳定度反而提高约 $1.71$ 个百分点（区间 $[+1.41,+2.02]$），解释约 $42.4\%$ 的稳定度变异，份额变化却低于实际影响门槛。局部评价变差后参与人会调整下一步行动，终局稳定度还包含这些反馈。在科层里同一类负向解释使晋升指标下降约 $0.134$、信任下降约 $0.067$、熔断触发率上升约 $32.7$ 个百分点，粉饰率下降约 $3.41$ 个百分点，如实报告率上升约 $2.06$ 个百分点，五项均达一级证据标准；该处理既改变可确认窗口中的缺失编码，也改变高层对未送达内容的评价，\textbf{会把部分传递失败计入问责}。}%
+{\textbf{How silence enters memory is a matter of interpretation, not of the fact itself.} Coding missing content as an adverse signal instead of neutral absence raises peer stability by $0.01713$ (interval $[0.01408,0.02019]$), explaining $42.428\%$ of its variance, while share changes by only $+0.00001$. A worse local evaluation changes subsequent choices, and terminal stability includes those responses. In the hierarchy, adverse silence coding reduces promotion by $0.133524$ and trust by $0.066650$, raises penalty incidence by $0.326926$, reduces concealment by $0.034114$ and raises truthful reporting by $0.020554$, all Tier 1. It changes both missing-content coding in confirmable windows and executive treatment of failed delivery, so \textbf{some transmission failures are counted as accountability events}.}
+
+\bi{\textbf{一个明确的负结果必须保留。} 把两人的发现概率分别固定在 $0.55$ 与 $0.625$，只将共同发现的机会从 Fréchet 下界移到上界，16 行的最大边缘误差为零，份额变化 $-0.00020$（区间 $[-0.00072,0.00031]$），稳定度变化 $+0.00008$；负向编码与能否确认观察窗口结束的交互为 $-0.00156$（区间跨零）。\textbf{联合发现概率的变化在现有实验中没有表现出明显的稳定度效应}；实验又覆盖了所有未获内容的记录，无法把结果单独归于对方有意沉默。}%
+{\textbf{A clear negative result must be retained.} Holding detection probabilities at $0.55$ and $0.625$ and moving joint detection between the Fréchet bounds gives zero maximum marginal error across 16 rows, a share change of $-0.00020$ (interval $[-0.00072,0.00031]$) and a stability change of $+0.00008$; the interaction between adverse coding and a confirmable observation window is $-0.00156$ with an interval spanning zero. \textbf{Joint detection shows no discernible stability effect in these experiments}, and because the treatment covers all missing content, the result cannot be attributed to deliberate silence alone.}
+
+\bi{关系何时进入处罚区间，还涉及一个局部边界。对终局稳定度 $s$、阈值 $c$ 与负向相对正向更新倍数 $a$，五乘五网格测量 $B(c,a)=\Pr(s<c\mid c,a)-1/2$。在 $a=1$ 时把 $c$ 从 $0.705$ 提到 $0.740$，触发率从 $0.364888$ 升至 $0.525511$，线性插值的半数触发点约为 $0.734$；在 $c=0.740$ 时把 $a$ 从 $1$ 提到 $2$，触发率降至 $0.470313$，交点约为 $1.46$ 倍；而 $a$ 从 $3$ 增至 $4$ 时触发率又从 $0.453508$ 升至 $0.465533$。调整阈值同时改变处罚范围与行动激励，这两个交点只能定位局部边界，不能推出全域单调关系。}%
+{A local boundary also appears in when a relationship enters the penalty region. For terminal stability $s$, threshold $c$ and adverse-to-favourable updating gain ratio $a$, a five-by-five grid measures $B(c,a)=\Pr(s<c\mid c,a)-1/2$. At $a=1$, raising $c$ from $0.705$ to $0.740$ raises trigger frequency from $0.364888$ to $0.525511$ (interpolated half-trigger at $0.73444$). At $c=0.740$, increasing $a$ from 1 to 2 reduces frequency to $0.470313$ (crossing at $1.46217$), while increasing $a$ from 3 to 4 raises it from $0.453508$ to $0.465533$. Moving the threshold changes both the penalty region and incentives to avoid it; these crossings locate a local boundary without establishing global monotonicity.}
+
+\subsubsection{\bi{退出截短了什么}{What exit truncates}}
+
+\bi{开放退出时，平级“仅期末收益、持续绑定”与“仅期末收益、可退出”两行相比，接触率从 $0.832565$ 降至 $0.589833$，资源余量从 $0.222314$ 升至 $0.425359$，稳定度提高约 $1.44$ 个百分点；计入折扣过程收益（折扣 $0.85$、过程权重 $0.40$）时，资源余量仍上升，两种条件下的稳定度已很接近。低信任路径提前停止也能让总体稳定度上升；这里的持续绑定仅指八期内关闭退出通道，\textbf{不能把组间差异当作原有关系修复的证据}。}%
+{With exit enabled in the peer setting, comparing “terminal rewards, bound” with “terminal rewards, exit” reduces contact from $0.832565$ to $0.589833$, raises remaining resources from $0.222314$ to $0.425359$, and raises stability by $0.014413$. Under discounted flow rewards (discount $0.85$, flow weight $0.40$), resources still rise while the two stability values are close. Ending low-trust paths can raise average stability; binding applies only within the eight-period window, so \textbf{the gap is not evidence that earlier relationships were repaired}.}
+
+\bi{科层给出另一面：自第三期末起，开放退出时信任低于 $0.42$ 的岗位从下一期起只能维持不行动状态。约四成岗位触发期末问责，但已退出状态只占全部岗位期数的不到 $0.5\%$（四行中退出占比分别为 $0$、$0.003657$、$0$、$0.004357$），熔断触发率约为 $0.413$ 至 $0.426$。退出占比按岗位和期数计算，问责比例按终局岗位计算，两者量纲不同，\textbf{不能相减来推算有多少人受罚后离开}；一名员工可以一直留在岗位上，期末仍因信任过低而受罚。}%
+{The hierarchy shows the other side: from the end of period three, a post with trust below $0.42$ can be restricted to inactivity. About four in ten posts incur a terminal penalty, yet exit occupancy stays below $0.5\%$ of post-periods (four rows: $0$, $0.003657$, $0$, $0.004357$) while terminal incidence is about $0.413$--$0.426$. Exit occupancy uses post-periods and incidence uses terminal posts; \textbf{they cannot be subtracted to infer how many left after being penalized}. Someone may remain active throughout and still incur a terminal loss.}

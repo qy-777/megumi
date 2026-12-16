@@ -1,0 +1,103 @@
+% Chapter 5, part B: reduction, cross-institution contrasts, and provenance of results.
+\subsection{\bi{问题四：哪些简化改变了研究目标？}{Question 4: which simplifications change the research target?}}
+
+\bi{约简的代价不取决于 KL 数值有多大，而取决于研究目标是什么。若只估计平均份额，合并同类记录很自然；若还要知道资源匮乏时究竟谁胜出，答案会改变。}%
+{The cost of a reduction depends less on the size of a KL value than on the research target. Pooling similar records is natural if only a mean share is wanted; it changes the answer if we also ask who wins under resource scarcity.}
+
+\mtable{5}{\bi{策略投影后的终局均值、联合分布偏差与计算成本（八人八期）}{Terminal means, joint discrepancy and compute after policy projection ($N=T=8$)}}{lrrrrrrr}{
+\bi{记录与网络结构}{Representation} & \bi{份额}{Share} & \bi{余量}{Bal.} & \bi{稳定度}{Stab.} & \bi{分心}{Distr.} & \bi{联合 KL}{KL} & \bi{编码空间}{Keys} & \bi{毫秒}{ms}\\
+\bi{完整模型}{Full} & $0.330996$ & $0.330315$ & $0.726016$ & $0.612882$ & $0$ & $17{,}280$ & $26.52$\\
+\bi{删外围路径}{Remove peripheral} & $0.331907$ & $0.320256$ & $0.721295$ & $0.599264$ & $0.026213$ & $17{,}280$ & $29.58$\\
+\bi{合并同类统计量}{Pool peer stats} & $0.333333$ & $0.329565$ & $0.728040$ & $0.613963$ & $14.769460$ & $17{,}280$ & $34.79$\\
+\bi{压缩历史编码}{Compress history} & $0.333354$ & $0.271672$ & $0.674415$ & $0.502602$ & $0.364545$ & $960$ & $29.33$\\
+\bi{三项同时}{All reductions} & $0.333333$ & $0.266140$ & $0.665518$ & $0.498772$ & $14.891439$ & $960$ & $27.87$\\
+}{\bi{原完整版表 4-5。合并会造成更多并列，程序把第一名记给最先达到最大份额的索引；相对熵对支撑变化与 $10^{-9}$ 平滑计数敏感。时间为三次模拟的中位数。}{From Table 4-5 of the full edition. Pooling creates more ties and the first maximizing index receives the winner label; relative entropy is sensitive to this change of support and to the $10^{-9}$ smoothing count. Runtime is the median of three simulations.}}
+
+\bi{表 5 中合并同类记录后，份额均值从约 $33.1\%$ 变为 $33.3\%$，四项均值都很接近，联合 KL 却达 $14.769460$。原因不是某个机制被夸大，而是\textbf{研究目标换了}：合并使原本可区分的个体集中到同一分箱，程序把并列第一名记给最先达到最大份额的索引。若关心个体身份，就应保留区分个体的记录或单列并列结果；若只关心均值，这项约简几乎无损。}%
+{In Table 5, pooling leaves all four means close but yields joint KL $14.769460$. The reason is not an exaggerated mechanism but a \textbf{change of research target}: pooling concentrates previously distinct identities in the same cell, and the first maximal index is recorded as winner. An identity-sensitive application should retain distinguishing records or represent ties explicitly; for means alone the reduction is nearly harmless.}
+
+\bi{只压缩历史时，记录数缩小为原来的十八分之一，单次模拟却从约 $26.5$ 毫秒增至 $29.3$ 毫秒。若同时追求记录少、分布偏差小，完整模型与仅压缩历史的模型各有优势；若目标换成耗时短、偏差小，完整模型在本组两项都领先。这里比较的是固定策略投影后的前向模拟，结果随分箱、并列规则及硬件而变；按第 4.3 节，\textbf{固定策略下保分布不等于重新求解后仍保持均衡}。}%
+{Compression alone reduces the key space from 17,280 to 960 while increasing median runtime from 26.52 to 29.33 ms. For key space and joint KL, the full and compressed models form the empirical frontier; for time and KL, the full model minimizes both in this comparison. This is forward simulation after fixed-policy projection and varies with binning, tie rules and hardware. By Section 4.3, \textbf{preservation under a fixed strategy does not imply equilibrium preservation after re-solving}.}
+
+\mtable{6}{\bi{八人十六期组织中的三种结构约简}{Structural reductions for eight players and sixteen periods}}{lrrrrrrr}{
+\bi{约简方式}{Reduction} & \bi{晋升差}{$\Delta$ promo} & \bi{余量差}{$\Delta$ bal.} & \bi{信任差}{$\Delta$ trust} & \bi{越级差}{$\Delta$ bypass} & KL & \bi{总变差}{TVD} & \bi{加速}{Speedup}\\
+\bi{删除审计渠道}{Remove audit} & $-0.000297$ & $+0.014890$ & $+0.041933$ & $-0.030367$ & $0.181987$ & $0.208697$ & $1.420$\\
+\bi{折叠中层}{Fold supervisors} & $+0.002573$ & $-0.000483$ & $+0.002516$ & $-0.002756$ & $0.012145$ & $0.055414$ & $1.172$\\
+\bi{压缩历史编码}{Compress history} & $-0.019012$ & $-0.019779$ & $+0.001648$ & $-0.037695$ & $0.126072$ & $0.206759$ & $1.018$\\
+}{\bi{原完整版表 5-5，取约简模型减完整模型。总变差表示在指定分箱组成的事件中，两种经验分布最大的概率差；四维联合分箱未包含粉饰率。}{From Table 5-5 of the full edition; differences are reduced minus full. TVD is the maximum probability difference over events formed from the smoothed bins; the four-dimensional joint binning excludes concealment.}}
+
+\bi{表 6 更直接地说明目标依赖性：删除审计渠道时，晋升均值甚至比折叠中层更接近原值，总变差却约为 $0.209$；折叠中层让四项均值变化都小于 $0.003$，某些终局事件的概率仍相差约 $5.54$ 个百分点。\textbf{只按晋升均值挑选简化方案，和按联合风险挑选，会得到相反的排序。}}%
+{Table 6 makes target dependence explicit: removing audit preserves mean promotion better than folding, yet gives TVD about $0.209$; folding changes every mean by less than $0.003$ while some terminal event probabilities differ by $0.055414$. \textbf{Choosing a simplification by mean promotion and choosing by joint risk give opposite rankings.}}
+
+\bi{折叠中层的内容核写作}%
+{Folding the middle tier composes the two content kernels as}
+
+\[
+C_{A_jE}^{\mathrm{fold}}=C_{A_jM_j}C_{M_jE}.
+\]
+
+\bi{在两段均送达且主管原样转发的条件下，这个乘积成立；但主管若能根据私人记录决定是否转发、何时转发和如何改写，同一份输入便可能引出不同的后续行动。实验用复合核传递当期内容，同时移除主管独立选择和原有时滞。\textbf{矩阵乘积的相等不能自动满足命题 1 对后续记录的条件}，而观测到的偏差同时包含筛选权与转递时滞的变化，\textbf{不能全部归因于主管的策略选择}。}%
+{The product holds given successful delivery and unchanged forwarding, but a manager who decides whether, when and how to forward using private records can produce different continuations from the same input. The experiment transmits current content with the composite kernel while removing independent managerial choice and the original delay. \textbf{Equality of matrix products cannot establish Proposition 1's condition on later records}, and the observed discrepancy combines the removal of choice with the change in delay, so \textbf{it cannot be attributed to strategic screening alone}.}
+
+\bi{把人数扩展到 $8$、$16$、$32$ 人并分别考察 $16$ 与 $24$ 期，折叠中层的总变差介于 $0.029070$ 与 $0.055414$，联合 KL 介于 $0.004413$ 与 $0.012145$。扩展采用独立八人单元共享策略表，第 16 期后沿用末期策略；这里比较的仍是合并代价，而非某个单一机制的效应。}%
+{Across populations of 8, 16 and 32 and horizons of 16 and 24, folding yields TVD between $0.029070$ and $0.055414$ and KL between $0.004413$ and $0.012145$. Scaling replicates independent eight-person units sharing strategy tables, with the period-16 policy reused at later dates; this is still a combined cost, not the effect of one mechanism.}
+
+\bi{与“固定转述规则”相对的是\textbf{具有独立偏好的战略性中间人}。保持转递岗位而把主管从按符号执行固定规则改为根据自身收益调整策略，晋升指标下降约 $0.038$，越级率上升约 $5.96$ 个百分点，信任提高约 $0.0093$，熔断触发率下降约 $5.72$ 个百分点，四项均达一级证据标准：其他人的路由选择会随中间人的决策方式改变。分层顺序决策是另一回事：按一线→主管→高层依次行动使主管可以转递当期内容，基准中失配率由约 $44.2\%$ 降至 $42.8\%$，在拥挤、强惩戒与紧预算同时出现时从约 $34.1\%$ 降至 $32.9\%$；两组晋升指标均提高约 $0.0066$，资源余量与信任均下降。\textbf{时序差异本身无法单独识别策略反应}，平均传递准确度也看不到这种适应。}%
+{Contrast a \textbf{strategic intermediary with independent preferences} against a fixed relay rule. Keeping the relay post but switching the supervisor from a fixed symbol-based rule to adaptive choice reduces promotion by $0.037648$, increases bypass by $0.059557$, raises trust by $0.009276$ and lowers penalty incidence by $0.057237$, all Tier 1: other players change their routing when the intermediary changes how it responds. Hierarchical sequencing is a different matter: letting frontline, supervisor and executive move in order allows same-period relaying, reducing mismatch from $0.441704$ to $0.427711$ at baseline and from $0.340516$ to $0.329006$ under joint crowding, sanctions and a tight budget; promotion rises by about $0.0066$ in both while resources and trust decline. \textbf{Sequencing alone cannot identify the strategic response}, and average transmission accuracy misses this adaptation.}
+
+\bi{校准误设给出了同一问题的另一面：\textbf{只按最终功绩校准，能发现模型的错误吗？} 在真实环境中评估两套策略，训练时把一线向主管报告的发现概率高估 $35\%$，资源余量的参照差减少约 $1.80$ 个百分点并达一级证据标准，晋升指标的参照差仅增加约 $0.000721$ 而未达该标准。功绩看似接近，资源消耗仍可能估错；要恢复进入主管观测的比例，需要“尝试上报”的记录，即第 4.2 节说的分母。另一项同时把三层失真分配改为 $(0.70,0.15,0.15)$ 并引入 $0.25$ 定向偏斜的处理，使晋升差增加约 $0.011$、资源差减少约 $1.66$ 个百分点、粉饰差增加约 $1.73$ 个百分点，均达一级证据标准；但它同时改变了失真位置与偏斜方向，\textbf{只能识别两项误设的共同作用}。}%
+{Calibration misspecification gives the other side of the same issue: \textbf{can calibrating on credited merit reveal a wrong model?} Evaluating both policies in the true environment, overestimating frontline detection by $35\%$ shifts the resource difference by $-0.018018$ (Tier 1) but changes the promotion difference by only $+0.000721$ (below Tier 1). Merit can look right while resource expenditure is misestimated; recovering the fraction entering the supervisor's observations needs records of attempted reports --- the denominator of Section 4.2. A treatment changing layer allocation to $(0.70,0.15,0.15)$ and adding $0.25$ directional skew increases the promotion difference by $0.010703$, reduces the resource difference by $0.016557$ and increases the concealment difference by $0.017337$, all Tier 1; but it changes both the location of distortion and the direction of skew, so \textbf{only their joint effect is identified}.}
+
+\subsection{\bi{问题五：同一机制在两种制度下走向不同方向}{Question 5: one mechanism, opposite directions in two institutions}}
+
+\mtable{7}{\bi{固定策略对全局信道偏移的响应（平级）}{Response of a fixed policy to global channel drift (peer)}}{lrrrrr}{
+\bi{维度}{Outcome} & \bi{局部斜率}{Local slope} & \bi{压力斜率}{Stress slope} & \bi{压力 $r$}{Stress $r$} & \bi{平均绝对响应}{Mean abs.\ response} & \bi{两倍配对 SE}{$2\times$ paired SE}\\
+\bi{获选份额}{Share} & $0.026780$ & $0.019025$ & $+0.392318$ & $0.00103528$ & $0.00004075$\\
+\bi{资源余量}{Balance} & $0.025739$ & $0.025444$ & $+0.994525$ & $0.00138455$ & $0.00002864$\\
+\bi{稳定度}{Stability} & $0.009298$ & $0.008437$ & $-0.764385$ & $0.00045911$ & $0.00001742$\\
+\bi{分心程度}{Distraction} & $0.033613$ & $0.033351$ & $-0.997315$ & $0.00181484$ & $0.00003109$\\
+}{\bi{原完整版表 4-6。响应幅度为平均绝对变化；配对误差衡量给定环境内的路径抽样波动。}{From Table 4-6 of the full edition. Response magnitudes are mean absolute changes; the paired error measures path-sampling variation within environments.}}
+
+\bi{零扰动下，独立重训与锚点策略在两套场景的四维均值上都完全一致，这是所有漂移比较的前置条件。全局实验固定策略、配对评估路径，同时扰动所有信道；分心程度的平均绝对响应明显超过两倍配对标准误，资源余量与分心程度的压力档相关系数分别约为 $+0.995$ 与 $-0.997$，获选份额仅为 $+0.392$，压力档份额保持率约 $0.999789$。平级重新训练后相对固定策略，平均资源余量提高约 $0.36$ 个百分点、稳定度约 $0.16$ 个百分点、分心程度约 $0.18$ 个百分点，份额下降约 $0.0053$ 个百分点。}%
+{At zero shift, independent retraining matches the anchor exactly in all four dimensions in both scenarios --- the prerequisite for every drift comparison. The global experiment fixes the policy, pairs evaluation paths and shifts all channels. Distraction's mean absolute response clearly exceeds twice the paired standard error; stress correlations for resources and distraction are about $+0.995$ and $-0.997$ while share is only $+0.392$, and stress retention of share averages $0.999789$. After retraining relative to the fixed policy, peer resources rise by $0.003627$, stability by $0.001619$ and distraction by $0.001811$, while share falls by $0.000053$.}
+
+\bi{科层全局漂移中，晋升指标的局部与压力绝对斜率约为 $0.263$ 与 $0.260$，两档相关系数均约 $0.997$；压力档平均绝对响应约 $0.0142$，明显高于两倍配对标准误 $0.0000533$。两条报告线可以同时获得较高评价，也可以同时失去有效内容，平级那种固定总和的约束在此不存在。}%
+{In hierarchical global drift, local and stress absolute slopes for promotion are $0.262885$ and $0.260238$ with correlations about $0.997$ in both bands; the stress mean absolute response is $0.014161$ against twice the paired standard error of $0.0000533$. Both report lines can earn high evaluations together or lose valid content together; the fixed-sum constraint of peer competition is absent.}
+
+\bi{单向探针把范围缩小到一条或几条边。平级中只改变 $A\to M$ 的对称信道，十个退化环境中 A 的获选份额全部略有上升，增幅介于约 $0.36$ 至 $0.79$ 个百分点，平均约 $0.61$ 个百分点，平均绝对弹性约 $0.110$。科层中只降低一号岗位常规与越级上报共四条边的正确率，十个环境里晋升指标全部下降，降幅介于约 $0.0080$ 至 $0.017$，平均绝对弹性约 $0.239$。}%
+{Unilateral probes narrow the scope to one or a few edges. In the peer setting, changing only the $A\to M$ symmetric channel raises A's share in all ten environments, by $0.003589$ to $0.007935$ (mean $0.006053$), with mean absolute elasticity $0.109738$. In the hierarchy, degrading the four edges of one post's regular and bypass routes lowers promotion in all ten environments, by $0.008019$ to $0.017084$, with mean absolute elasticity $0.239112$.}
+
+\bi{平级的正号有一个具体但不完全的机制解释：目标方把收到的四档内容由低到高记分，归一化后均匀抽取一档的平均分是 $0.5$；对称失真可看作以一定概率保留原信号，其余时候从四档中均匀抽取。若原信号平均分低于 $0.5$，减少保留原信号的概率就会把平均记账分向上拉。\textbf{听得准和给分高是两件事}。但封存探针只记录最终份额，未单独统计各档输入对增量的贡献，\textbf{这条机制解释了正号如何可能出现，尚不能给出它在观测增幅中的占比}；最终份额还取决于来源标签、累计记分与对手的得分。更不能由此推断“故意说得含混会普遍增加获选机会”——这只在本次信道与记账规则下观察到。}%
+{The peer positive sign has a concrete but incomplete explanation: the recipient scores four content grades from low to high, and the mean of a uniform draw over normalized grades is $0.5$; symmetric distortion retains the original with some probability and otherwise draws uniformly from the four grades. If the input mean lies below $0.5$, retaining less often pulls the average recorded grade upward. \textbf{Being heard accurately and being scored highly are different things.} The sealed probe recorded only final share, not the contribution of each input grade, so \textbf{this mechanism explains how a positive sign is possible, not its share of the observed increase}; source labels, cumulative credit and rivals' scores also matter. It certainly does not license the claim that speaking vaguely generally improves one's chances --- the observation holds only under these channels and scoring rules.}
+
+\mtable{8}{\bi{两种制度的三组对照}{Three contrasts between institutional settings}}{p{.19\linewidth}p{.37\linewidth}p{.37\linewidth}}{
+\bi{比较维度}{Dimension} & \bi{平级竞争}{Peer competition} & \bi{纵向科层}{Hierarchy}\\
+\bi{信息透明}{Content access} & \bi{内容开放后份额均值 $+0.002832$，未达一级；下尾 $-0.084530$}{Mean share $+0.002832$, below Tier 1; lower tail $-0.084530$} & \bi{晋升均值 $+0.062585$、下尾 $-0.058380$，两项均达一级}{Mean promotion $+0.062585$ and lower tail $-0.058380$, both Tier 1}\\
+\bi{约简成本}{Reduction} & \bi{合并同类后份额由 $0.330996$ 变为 $0.333333$，联合 KL $14.769460$}{Pooling: share $0.330996\to0.333333$, joint KL $14.769460$} & \bi{折叠中层后晋升差 $+0.002573$，联合 KL $0.012145$、总变差 $0.055414$}{Folding: promotion $+0.002573$, KL $0.012145$, TVD $0.055414$}\\
+\bi{单边信道退化}{Unilateral degradation} & \bi{十组份额均上升，平均 $+0.006053$，绝对弹性 $0.109738$}{Share up in 10/10, mean $+0.006053$, abs.\ elasticity $0.109738$} & \bi{十组晋升均下降，绝对弹性 $0.239112$}{Promotion down in 10/10, abs.\ elasticity $0.239112$}\\
+}{\bi{原完整版表 6-1。透明度对照都从 0 提高到 90\%；两场景的分箱与结算方式不同，不能用 KL 的比值比较哪一种组织更难简化。}{From Table 6-1 of the full edition. Both content contrasts run from zero to 90\%. Different bins and settlement rules preclude comparing reduction difficulty by the ratio of KL values.}}
+
+\bi{表 8 的三组对照最容易被误读为“层级数量”或“透明度”的效应。实际上两套场景在拓扑、有效路径、行动权限、评价规则与角色上同时不同：平级份额必须在三方之间分配，科层功绩按合规报告逐期积累；平级单边探针只动一条边，科层动四条边；全局 Dirichlet 漂移与沿对称矩阵族的单边移动在方向与范围上都不同。\textbf{解释方向需要同时查明信号如何被理解、贡献如何记账、其他人如何应对}，而不能把差异单独归因于其中一个因素。两场景的分箱与结算方式不同，也不能用 KL 的比值比较哪一种组织更难简化。}%
+{Table 8 is easily misread as an effect of “number of tiers” or “transparency”. In fact the two scenarios differ simultaneously in topology, active routes, action rights, evaluation rules and roles: peer shares must be split among three contenders, hierarchical merit accumulates from compliant reports period by period; the peer probe changes one edge, the hierarchy probe four; global Dirichlet drift and unilateral movement along a symmetric matrix family differ in both direction and scope. \textbf{Interpreting the direction requires tracing interpretation, attribution and others' responses together}, not assigning the difference to one factor. Different bins and settlement rules also preclude comparing reduction difficulty by the ratio of KL values.}
+
+\subsection{\bi{每一项结果来自哪里}{Where each result comes from}}
+
+\bi{把上面的重要结果按来源分类，是防止过度归因的最后一环。“模型规则直接产生”指结算或记账规则本身就能推出；“策略调整”指参与人在给定信息下改选行动；“多机制交互”指几条路径共同作用且现有设计无法分离；“参数与计分方式”指结果依赖具体水平、分箱或记分规则；“可能具有普遍性”一列只标记有跨条件证据支持、且尚未被反例限定的判断。}%
+{Classifying the results above by provenance is the last safeguard against over-attribution. “Rule-produced” means derivable from a settlement or bookkeeping rule itself; “strategic adjustment” means actors re-choosing under given information; “multi-mechanism” means several paths acting together with no separating design; “parameters and scoring” means dependence on chosen levels, bins or scoring rules; “possibly general” marks only judgements supported across conditions and not already limited by a counterexample.}
+
+\mtable{9}{\bi{重要结果的来源分类}{Provenance of the main results}}{p{.24\linewidth}p{.20\linewidth}p{.20\linewidth}p{.20\linewidth}p{.10\linewidth}}{
+\bi{结果}{Result} & \bi{规则直接产生}{Rule-produced} & \bi{策略调整}{Strategic} & \bi{机制交互／参数依赖}{Interaction / parameters} & \bi{可能普遍}{Possibly general}\\
+\bi{内容关闭时晋升均值与下尾 $=0.5$}{Neutral $0.5$ promotion mean and tail} & \bi{是（等初始功绩＋中性记账）}{Yes (equal priors, neutral credit)} & \bi{否}{No} & \bi{否}{No} & \bi{规则内}{Within rule}\\
+\bi{核查与处罚都减粉饰、熔断一升一降}{Inspection and severity both reduce concealment, opposite incidence} & \bi{部分（阈值固定）}{Partly (fixed threshold)} & \bi{是}{Yes} & \bi{否（两项分开拨动）}{No (moved separately)} & \bi{待重复}{To replicate}\\
+\bi{接触线索增而实际越级减}{More cues, less bypass} & \bi{部分（记录口径）}{Partly (recording)} & \bi{是}{Yes} & \bi{虚警与见证共同进入记录}{False alarms and witnesses both enter records} & \bi{待重复}{To replicate}\\
+\bi{来源错归使均值升、低尾不改善}{Source error raises mean, not tail} & \bi{是（归属路径不对称）}{Yes (routing asymmetry)} & \bi{次要}{Minor} & \bi{依赖错归概率与记功规则}{Depends on error rate and credit rules} & \bi{规则内}{Within rule}\\
+\bi{共同改善几乎不动相对份额}{Common improvement barely moves share} & \bi{是（交换性）}{Yes (exchangeability)} & \bi{否}{No} & \bi{否}{No} & \bi{交换性成立时}{When exchangeable}\\
+\bi{负向沉默编码改变稳定度}{Adverse silence coding changes stability} & \bi{否}{No} & \bi{是}{Yes} & \bi{无法分离有意沉默}{Cannot isolate deliberate silence} & \bi{否}{No}\\
+\bi{联合发现无明显稳定度效应}{No discernible stability effect of joint detection} & \bi{否}{No} & \bi{未检出}{Not detected} & \bi{依赖结果指标与设计区间}{Depends on outcome and range} & \bi{负结果}{Negative}\\
+\bi{合并同类保均值、变联合分布}{Pooling preserves means, changes joint law} & \bi{是（并列索引规则）}{Yes (tie-index rule)} & \bi{否（固定策略投影）}{No (fixed policy)} & \bi{依赖分箱与平滑}{Depends on bins and smoothing} & \bi{目标依赖}{Target-dependent}\\
+\bi{折叠中层均值近、TVD $0.055414$}{Folding: near means, TVD $0.055414$} & \bi{否}{No} & \bi{是}{Yes} & \bi{筛选权与时滞不可分}{Choice and delay inseparable} & \bi{否}{No}\\
+\bi{单边退化在两场景方向相反}{Unilateral degradation reverses direction} & \bi{否}{No} & \bi{是}{Yes} & \bi{拓扑、路径、评价规则同时不同}{Topology, routes, evaluation differ} & \bi{否}{No}\\
+}{\bi{本表是编辑层面的归类，依据逐表解读、`ENGINE.md` 与结果索引；“机制交互／参数依赖”列中的归因均沿用原文限定语，未作新的因果识别。}{This is an editorial classification based on the table-by-table notes, `ENGINE.md` and result indices; attributions in the interaction column follow the original qualifications and introduce no new causal identification.}}
+
+\bi{这张表也给出第 5 章的取舍依据：数值变化最大的实验（例如来源错归带来的约 $13$ 个百分点均值增幅）未必最有解释价值，因为归属路径不对称是规则直接产生的；而联合发现的负结果、25 格点无反转边界、以及折叠中层无法分离筛选权与时滞，虽然“没有发现”，却各自钉住了一条结论的适用条件。}%
+{The table also explains this chapter's selection: the experiment with the largest numerical change (for example, the roughly 13-point mean gain from source error) is not necessarily the most explanatory, since routing asymmetry is produced directly by the rule. The negative joint-detection result, the absence of a reversal boundary on 25 grid points, and the inseparability of screening and delay in folding may be “no findings”, yet each pins down a condition under which a conclusion holds.}

@@ -1,0 +1,23 @@
+\documentclass[11pt,a4paper]{article}
+\newif\ifChinese
+\Chinesetrue
+\input{reframe_common.tex}
+\input{reframe_figures.tex}
+\begin{document}
+\frontmatterpage
+\begin{abstract}
+在多方相遇中，一条消息发出后没有回音，旁观者却因看见双方有过接触而提前介入；发起方花时间核实，又挤占了履约所需的精力。把这类摩擦统称为“信息不足”或“沟通噪声”，会掩盖真正起作用的一连串不同层次：行动是否发生、是否被发现、接触痕迹是否可见、内容是否到达、如何失真、贡献记在谁名下，以及还有多少时间与精力可用于下一步。
+
+MEGUMI 研究的问题是：当一次相遇在各个层次上都被分别干扰时，我们能否、以及在什么条件下，把“发生了什么”“谁据此认为发生了什么”和“最终得到了什么”区分开来。本文把这些层次写成可以分别拨动的机制，让每个主体只依据自己那份私人记录行动，并让资源与关系逐期反馈，从而把“同一事件、多个私人现实、不同后续行为”变成可计算、可对照、可复核的研究对象；同时给出仅凭终局结果能反推哪些层次、哪些简化会改变研究目标的条件。
+
+在平级多方竞争与纵向多级科层两套共享计算内核的场景中，一些区分确实改变了结论：公开更多信息时平均结果可以与最不利一成局面背道而驰；主管看到的越级线索增加时实际越级反而减少；合并同类记录几乎不动均值却明显改变终局联合分布；同一类局部信道退化在两种结算规则下给出相反方向。也有明确的负结果：联合发现概率的变化没有表现出明显的稳定度效应，问责与可见度的 25 个格点里没有出现报告频率的反转边界。本文目前是合成参数下的形式模型与计算实验，不是关于现实组织的经验定律。
+\end{abstract}
+\vspace{4mm}
+\figlayers
+\vspace{2mm}
+\tableofcontents
+\clearpage
+\input{reframe_body.tex}
+\clearpage\phantomsection\addcontentsline{toc}{section}{\refname}
+\input{reframe_refs.tex}
+\end{document}

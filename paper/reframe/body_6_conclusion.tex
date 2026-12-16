@@ -1,0 +1,91 @@
+% Chapter 6 and appendices.
+\section{\bi{边界、可检验方向与结论}{Boundaries, Testable Directions and Conclusion}}
+\label{sec:conclusion}
+
+\leadquestion{\bi{如果这篇论文永远不投稿，它留下了什么？}{If this paper is never submitted anywhere, what does it leave behind?}}
+
+\subsection{\bi{结论成立的条件与反例}{Conditions under which the conclusions hold}}
+
+\bi{MEGUMI 从一次不易察觉的回应出发，把多方接触表示为有方向的联系。谁发现了行动、谁只察觉联络、谁听到内容、谁有权改变下一步行动，分别进入每个参与人的私人记录。把时间和精力逐期结算后，同一次核实既能带来信息，也会缩小下一期的选择范围。}%
+{MEGUMI starts from the possibility of overlooking a quiet response. Directed links separate who notices an action, who sees contact alone, who learns content and who can restrict subsequent choices. Periodic settlement lets verification produce information and narrow the next set of feasible actions at the same time.}
+
+\bi{本文三个子问题各自有明确的条件与反例。\textbf{生成}方面，事件层与记录层的分离依赖三态观测、联合发现与三层矩阵可以分别拨动；若把保密写成删边，或把三层压缩成一个端到端精度，事件与记录重新同构，本文的多数区分就无法表达。\textbf{识别}方面，最终理解相同的消息可以经历不同的失真过程，区分失真发生在哪一层需要中间记录或有针对性的干预；$(C,I,I)$、$(I,C,I)$、$(I,I,C)$ 是最小的反例，$(X,X)$ 与 $(X,1-X)$ 则说明边缘相同仍可有不同的联合损失。\textbf{比较}方面，命题 1 只在固定策略下给出保分布的充分条件，重新求解策略还须检查可实施策略与可行偏离；全树核验与零扰动重训分别检查路径计算与策略可比性，独立矩阵重复与双口径样本外干预追踪各维结果及其低尾。}%
+{Each sub-question has explicit conditions and counterexamples. For \textbf{generation}, the separation of events and records relies on three-state observations, joint detection and three matrices being independently movable; writing confidentiality as edge deletion or compressing the layers into one end-to-end accuracy restores isomorphism and most distinctions disappear. For \textbf{identification}, messages with the same final understanding may have undergone different distortions, and distinguishing the layer requires intermediate records or targeted interventions; $(C,I,I)$, $(I,C,I)$, $(I,I,C)$ are the minimal counterexample, and $(X,X)$ versus $(X,1-X)$ shows that identical marginals can hide different joint losses. For \textbf{comparison}, Proposition 1 gives sufficient conditions under a fixed strategy only; re-solving additionally requires checks on admissible strategies and feasible deviations. Full-tree checks and zero-shift retraining test path computation and policy comparability; replicated environments and two out-of-sample protocols track means and lower tails.}
+
+\bi{在同一内核上更换有向路径、行动权限和收益规则后，平级竞争的机会总量固定，科层中两条上报线却能同时获得功绩。这正是第 5.5 节三组对照的意义：它们说明\textbf{同一机制在不同结算规则下可以给出不同方向}，而不是说明某一种组织“更透明”或“更有效”。}%
+{Changing routes, decision rights and settlement rules within one computational core generates contrasting outcomes. Peer shares must sum to one; both reporting lines can earn credit at once. That is the point of the three contrasts in Section 5.5: \textbf{one mechanism can point in different directions under different settlement rules}, not that one institution is “more transparent” or “more effective”.}
+
+\subsection{\bi{研究局限}{Limitations}}
+
+\bi{\textbf{行为参数来自合成场景。} 目前没有以真实人际沟通或组织上报的逐阶段记录分别标定表达、传播与解码矩阵。实验数值描述指定规则下的模拟结果，不能直接作为某个组织内隐瞒或越级的发生率。\par\smallskip
+\textbf{大规模策略是近似解。} 有限的离散记录会合并不同经历，同类参与人共享策略表；有限轮训练和局部偏离收益不能给出闭式完美贝叶斯均衡，也不能保证所有信息集上的序贯最优性。小规模全支撑一致性只核验相应计算实现，平级场景还缺五初值对照。\par\smallskip
+\textbf{大跨度对照不能替代边际估计。} 有些开关只有启用和关闭两档，内容可见度也跨越了几乎整个区间。两端之差衡量规则改变的整体效果，局部斜率和反转位置还需要更密集的设计与独立检验。\par\smallskip
+\textbf{关系期限和网络边界预先给定。} 行动者可以停止互动，但不能在模拟中自主建立新联系、重组部门或选择新的长期伙伴。观察窗口结束时仍然存续的关系，尚未经历此后可能发生的声誉恢复和关系替换。}%
+{\textbf{Synthetic calibration.} The three channels have yet to be estimated from linked records of real interactions or reports. Simulated frequencies cannot be read as workplace prevalence.\par\smallskip
+\textbf{Approximate strategies.} Discrete records merge histories and players in the same role share policy tables. Local deviation estimates and finite training do not yield a closed-form perfect Bayesian equilibrium or guarantee sequential optimality. The full-support check covers the enumerated fixture, and the peer archive lacks a five-initialization comparison.\par\smallskip
+\textbf{Wide contrasts.} Binary ablations and nearly full-range changes in content access measure regime differences. Local elasticities and turning points require denser designs and independent tests.\par\smallskip
+\textbf{Fixed networks and horizons.} Players can cease activity but cannot form new ties, reorganize departments or choose new long-term partners. Reputational recovery and relationship replacement beyond the horizon remain unobserved.}
+
+\subsection{\bi{可检验的下一步（研究假设）}{Testable next steps (research hypotheses)}}
+
+\bi{以下四项来自完整版的后续方向，\textbf{均为待检验的研究假设，不是已完成的结果}。\texttt{STRUCTURE\_AND\_FIGURES.md} 另按科学重要性给出十四项待解决问题的排序与所需条件。}%
+{The following four come from the future-work section of the full edition and are \textbf{research hypotheses to be tested, not completed results}. \texttt{STRUCTURE\_AND\_FIGURES.md} ranks fourteen open questions by scientific importance and states what each would require.}
+
+\bi{\textbf{把一条消息的不同版本对齐。} 在知情同意和数据最小化条件下，采集发起意图、实际表述、送达文本与收件人复述，另记未送达和未回应的尝试；用随机分配的转述或复述任务分开估计各层误差，再用留出的群体检验能否预测共同误读。\par\smallskip
+\textbf{让自然语言进入同一组对照。} 由人类参与人和大语言模型轮流承担发起、转述与接收任务，给定相同的信息权限和时间预算，分别改变省略语、礼貌表达与上下文；让独立评阅者标注意图、理解和来源，比较自然语言中的误读能否由离散模型预测。\par\smallskip
+\textbf{让交互重塑网络。} 在危机沟通中允许公众改换消息来源，记录澄清能否追上原始传言；在长期关系或退出成本很高的组织中，允许信任受损后另建联系、暂时断联与恢复联络，由此研究短期沉默怎样累积为长期隔离。\par\smallskip
+\textbf{建立可重复的社会交互模拟基准。} 共享一批可枚举的小型博弈、标准扰动和联合结果指标；先检验零扰动时基准策略与重训参照是否一致，再分别扰动整个网络和指定发送链路，同步报告均值、尾部、联合分布与计算成本。}%
+{\textbf{Align successive versions of a message.} With informed consent and data minimization, record intent, expression, delivery, paraphrase and missed attempts. Randomize relay and restatement tasks to estimate layer errors, then test prediction of joint mistakes in held-out groups.\par\smallskip
+\textbf{Bring natural language into the same comparisons.} Let humans and large language models alternate as sender, intermediary and recipient under matched information and time budgets. Vary omissions, politeness and context; have independent raters label intent, interpretation and attribution, and test whether discrete models predict misreadings in natural language.\par\smallskip
+\textbf{Let interactions reshape the network.} In crisis communication, allow audiences to switch sources and examine whether corrections catch up with rumours. In long-lived relationships or organizations with high exit costs, permit alternative contacts, temporary disconnection and renewed ties, then study how short-term silence accumulates into long-term isolation.\par\smallskip
+\textbf{Build a reproducible benchmark.} Share enumerable games, standardized shifts and joint outcome measures. Match anchor and retrained policies at zero shift, then change the entire network or a specific route, reporting means, tails, distributional distances and compute under common information and budgets.}
+
+\subsection{\bi{收尾}{Closing}}
+
+\bi{如果这篇论文永远不投稿，它仍然提供了一件可用的东西：一套把“发生了什么”与“谁据此认为发生了什么”分开书写、并且能检验这种分开是否重要的语言。}%
+{If this paper is never submitted anywhere, it still offers something usable: a language for writing “what happened” separately from “what each party came to believe happened”, together with a way to test whether that separation matters.}
+
+\bi{读者读完应当能记住的不是规模、速度或审计项数，而是几条彼此相连、且各自可以被推翻的区分：看见接触不等于知道内容；核实信息要花掉执行的能力；平均改善不等于最不利处境改善；观察记录增加不等于实际行为增加；保留边缘均值不等于保留联合结果分布；两种机制在观测上等价，不等于对同一种干预会有相同反应。}%
+{What a reader should take away is not scale, speed or the number of audit checks, but a few connected distinctions, each of which can be overturned: seeing contact is not knowing content; verifying information spends the capacity to execute; a better mean is not a better adverse case; more records are not more behaviour; preserving marginal means is not preserving the joint law; observational equivalence is not equivalence under intervention.}
+
+\bi{研究方向可以大胆，已经完成的研究结论必须克制。本文目前完成的是：一个把分层干扰、私人记录与资源反馈放在同一条时间线上的形式模型；一组界定“能反推什么、能简化什么”的条件；以及两类场景里若干可以被复核、也确实存在负结果的机制对照。它还不是关于现实组织的经验定律，也不宣称八个学科视角已被一个统一理论整合。}%
+{Research directions may be bold; completed conclusions must be restrained. What has been completed here is a formal model placing layered interference, private records and resource feedback on one timeline; a set of conditions delimiting what can be recovered and simplified; and several reproducible mechanism contrasts in two scenarios, including genuine negative results. It is not yet an empirical law about real organizations, nor a claim that eight disciplinary perspectives have been unified by one theory.}
+
+\clearpage
+\appendix
+\section*{\bi{附录　怎样复核实验}{Appendix\quad How to Reproduce the Experiments}}
+\addcontentsline{toc}{section}{\bi{附录　怎样复核实验}{Appendix\quad How to Reproduce the Experiments}}
+\renewcommand{\thesubsection}{\Alph{subsection}}\setcounter{subsection}{0}
+
+\subsection{\bi{设计与判定}{Designs and evidence}}
+
+\bi{主种子为 $20261215$。每个设计行用 $10$ 个独立矩阵估计环境变异，路径估计每个矩阵内的条件结果。平级归因与科层主设计各用 $64$ 个角点与 $4$ 个中心行，中心行评估曲率；平级认知设计为 $16$ 行分辨率 V；科层接触设计为四因素全交叉。对 $m$ 个平衡角点行，高低对照为 $\widehat\Delta_j=(2/m)\sum_r x_{rj}\bar y_r$，其中 $x_{rj}$ 取有符号单位水平。分辨率 IV 把主效应与两因子交互分开，分辨率 V 进一步区分不同两因子交互。}%
+{The master seed is 20261215. Ten independent matrices per design row estimate environmental variation; paths estimate conditional outcomes within each matrix. The peer attribution and main hierarchy designs each use 64 corner and four centre rows, with centre rows assessing curvature; the peer cognition design has 16 resolution V rows; the hierarchy contact design is fully crossed. For $m$ balanced corner rows, the high-minus-low contrast is $\widehat\Delta_j=(2/m)\sum_r x_{rj}\bar y_r$ with signed unit levels. Resolution IV separates main effects from two-factor interactions; resolution V also separates distinct two-factor interactions.}
+
+\bi{总平方和低于 $10^{-6}$ 视为退化，绝对效应低于 $10^{-4}$ 视为可忽略。扩展设计使用行内矩阵变异、对均值与下尾两个族分别作 Benjamini--Hochberg 调整 \cite{bh}，并以 Lenth 伪标准误处理稀疏效应 \cite{lenth}。Tier 1 要求实际影响门槛以及常规、调整后与 Lenth 三个概率均低于 $0.01$；未通过并不等于没有影响。平级联合发现检验在固定边缘 $0.55$ 与 $0.625$ 下于 Fréchet 界之间移动，16 行最大边缘误差为零。终局处罚按岗位计，退出占比按岗位期数计。}%
+{Total sums of squares below $10^{-6}$ indicate degeneracy and absolute effects below $10^{-4}$ are negligible. Extended designs use within-row matrix variation, Benjamini--Hochberg adjustment separately for mean and lower-tail families \cite{bh}, and Lenth's pseudo-standard error for sparse effects \cite{lenth}. Tier 1 requires practical relevance and conventional, adjusted and Lenth probabilities all below $0.01$; failure to qualify does not establish a zero effect. The peer joint-detection test moves between Fréchet bounds at fixed margins $0.55$ and $0.625$, with zero maximum marginal error across 16 rows. Terminal penalties use posts and exit occupancy uses post-periods.}
+
+\subsection{\bi{约简与迁移口径}{Reduction and transfer conventions}}
+
+\bi{改写版表 5 分箱包含最高份额身份与其余三维各四档，每箱加 $10^{-9}$ 平滑计数；表 6 对四项结果各用四档、每格加 $0.5$ 伪计数。KL 均由完整分布指向约简分布，总变差为各格绝对差之和的一半。原完整版表号与改写版表号的对应关系为：4-2$\to$2、5-1$\to$1、4-1$\to$3、5-2$\to$4、4-5$\to$5、5-5$\to$6、4-6$\to$7、6-1$\to$8；表 9 为本次改写新增的来源分类。原完整版表 4-3、4-4、5-3、5-4 的关键数值已写入正文对应段落。}%
+{Table 5 bins winner identity and four levels per remaining dimension, adding $10^{-9}$ per bin; Table 6 uses four bins per outcome and adds 0.5 per cell. KL runs from full to reduced; total variation is half the sum of absolute cell differences. Table numbering maps from the full edition as follows: 4-2$\to$2, 5-1$\to$1, 4-1$\to$3, 5-2$\to$4, 4-5$\to$5, 5-5$\to$6, 4-6$\to$7, 6-1$\to$8; Table 9 is new to this reframing. Key values from the full edition's Tables 4-3, 4-4, 5-3 and 5-4 are reported in the corresponding prose.}
+
+\bi{两套校准设计各交叉四个二元因子；平级比较取估计模型策略减参照策略，科层比较取参照策略减估计模型策略，两者都在真实模拟环境中评估。选择与评估分离以控制模型选择后的评估偏差 \cite{cawley}。全局偏移每档使用 $50$ 个环境，绝对正确率变化为 $0.005$--$0.02$ 与 $0.03$--$0.08$；绝对斜率为绝对结果变化之和除以绝对正确率变化之和。单边探针用 $10$ 个环境、下降 $3$ 至 $8$ 个百分点并取平均绝对比值，有符号变化用于确定方向。零扰动重训匹配训练预算、聚合规则与随机流。}%
+{Both calibration designs cross four binary factors. Peer comparisons subtract the reference outcome from the estimated-policy outcome; hierarchy comparisons reverse that order. Both evaluate in the true simulated environment. Selection and evaluation are separated to control post-selection bias \cite{cawley}. Global shifts use 50 environments per band with absolute accuracy changes 0.005--0.02 and 0.03--0.08; the absolute slope divides summed absolute outcome changes by summed absolute accuracy shifts. Unilateral probes use ten environments with drops of 3--8 percentage points and average absolute ratios; signed changes establish direction. Zero-shift retraining matches budgets, aggregation and random streams.}
+
+\subsection{\bi{数据、代码与复现事实}{Data, code and reproduction facts}}
+
+\bi{以下链接指向仓库内的一级证据与实现，供核查本文引用的每个数值与机制说明：}%
+{The following links point to primary evidence and implementations in the repository for checking every value and mechanism claim:}
+
+\begin{itemize}\small
+\item \bi{全支撑核验与接线检查：}{Exact cross-check and wiring: } \url{../results/megumi_n8_t8/crosscheck_details.json}\bi{、}{, }\url{../results/megumi_n8_t8/factor_wiring_check.json}
+\item \bi{设计与方差分析：}{Design and ANOVA: }\url{../results/megumi_n8_t8/suite_a_anova.md}\bi{、}{, }\url{../results/MORNING_AUDIT_SUMMARY.md}
+\item \bi{平级与科层数据逐表索引：}{Table-by-table notes: }\url{../paper/section4_zh_review.md}\bi{、}{, }\url{../paper/section5_zh_review.md}
+\item \bi{审计清单：}{Audit manifests: }\url{../results/megumi_n8_t8/audit_manifest.json}\bi{、}{, }\url{../results/megumi_n8_t8_ext/audit_manifest.json}\bi{、}{, }\url{../results/bureaucracy_n8_t16/audit_manifest.json}
+\item \bi{引擎与场景协议：}{Engine and scenario protocol: }\url{../ENGINE.md}\bi{、}{, }\url{../core/scenario_spec.py}\bi{、}{, }\url{../scenarios/bureaucracy.cuh}
+\item \bi{复现命令与工件清单：}{Reproduction commands and artifacts: }\url{../REPRODUCE.md}
+\end{itemize}
+
+\bi{规模与实现事实（仅作可复现信息）：平级竞争为 $N=8,T=8$，科层主设计为 $N=8,T=16$，折叠约简的扩展对照覆盖 $N\in\{8,16,32\}$ 与 $T\in\{16,24\}$；全树核验的可枚举夹具为 $N=T=K=3$。策略投影约简的编码空间为 $17{,}280$ 与 $960$ 个键，单次前向模拟耗时量级为几十毫秒；这些数字不构成论文的贡献陈述。}%
+{Reproduction facts only: peer competition uses $N=8,T=8$; the main hierarchy design $N=8,T=16$; the folding extension covers $N\in\{8,16,32\}$ and $T\in\{16,24\}$; the enumerable full-tree fixture has $N=T=K=3$. Policy-projection reductions use 17,280 and 960 keys, and forward simulation takes tens of milliseconds. These figures are not contribution claims.}

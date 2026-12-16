@@ -1,0 +1,164 @@
+% Chapter 3: full formalism.
+\section{\bi{统一形式化模型}{A Unified Formal Model}}
+\label{sec:model}
+
+\leadquestion{\bi{把上一章的直觉写成可以计算的形式，需要哪些最少的对象？}{What is the minimum set of objects needed to compute the intuition above?}}
+
+\bi{每期开始时，主体依据可用信息选择可行行动。随后生成行动的发现记录和内容观测。期末结算资源并更新完整记录，新的记录用于下一期决策。}%
+{Each period begins with actors choosing feasible actions from their available information. Detection records and content observations are then generated. Resources are settled at period end, the full history is updated, and the new record drives the next decision.}
+
+\begin{axiom}[\bi{有限资源与行动选择}{Limited resources and action choice}]
+\bi{有限群体中的每个主体依据可用信息选择行动。可支配资源有限，实际消耗不得透支。}%
+{Each actor in a finite population chooses an action from available information. Disposable resources are limited and actual expenditure cannot overdraw.}
+\end{axiom}
+
+\bi{同一份资源可用于不同的行动。将时间用于核实消息，就会减少可用于准备方案的时间。}%
+{The same resource can serve different actions. Time spent verifying a message is time no longer available for preparing a proposal.}
+
+\begin{axiom}[\bi{交互与广播}{Interaction and broadcast}]
+\bi{一次行动可以影响多名主体。不同主体对同一行动的可见性及所获信息可以不同。}%
+{One action can affect several actors. Visibility of, and information obtained from, the same action may differ across actors.}
+\end{axiom}
+
+\bi{行动的对象和发现行动的人未必相同。同一行动可能被多人同时发现，也可能被所有人错过。}%
+{The target of an action and the people who detect it need not coincide. One action can be detected by many at once, or missed by all.}
+
+\begin{axiom}[\bi{人类交流的三层噪声}{Three layers of noise in human communication}]
+\bi{交流在发送者表达、环境传播和接收者解码三个环节受到噪声影响。}%
+{Communication is subject to noise at three stages: expression by the sender, transmission through the environment, and decoding by the receiver.}
+\end{axiom}
+
+\bi{表达决定行动如何呈现，传播决定哪些内容到达接收者，解码决定接收者如何理解这些内容。区分三个环节使不同来源的失真可以分别建模。}%
+{Expression determines how the action is presented, transmission what reaches the receiver, and decoding how the receiver understands it. Separating the stages lets different sources of distortion be modelled separately.}
+
+\par\medskip\noindent\begin{minipage}{\linewidth}\centering\small
+\captionof{table}{\bi{基本符号及其含义}{Basic notation}}
+\renewcommand{\arraystretch}{1.12}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{@{}p{.27\linewidth}p{.70\linewidth}@{}}\toprule
+\bi{符号}{Symbol} & \bi{含义}{Meaning}\\ \midrule
+$\mathcal N,\ t$ & \bi{参与人集合与当前决策期}{Player set and current decision period.}\\
+$\mathcal A_i,\ a_{it}$ & \bi{主体 $i$ 的行动空间与本期选定的行动}{Action space of $i$ and the action chosen this period.}\\
+$b_{it}$ & \bi{主体 $i$ 在本期开始时各项资源的余额}{Opening balances of $i$'s resources.}\\
+$c_i(a),\ \mathbf V_{ij}(a)$ & \bi{行动的资源消耗与对主体 $j$ 的多维价值信号}{Resource cost and the multidimensional value signal to $j$.}\\
+$\mathbf U_i$ & \bi{根据终局记录评估主体 $i$ 多维结果的函数}{Function evaluating $i$'s multidimensional outcome from the terminal record.}\\
+$H_t,\ I_{it}$ & \bi{本期决策前的完整记录与主体 $i$ 可用的部分}{Full record before the decision and the part available to $i$.}\\
+$\pi_{it}$ & \bi{主体 $i$ 根据可用信息选择行动的规则}{Rule by which $i$ chooses an action from available information.}\\
+$\xi_t$ & \bi{第 $t$ 期不可控的内生或外生随机扰动}{Uncontrolled endogenous or exogenous shock in period $t$.}\\
+$p_{ij,t}$ & \bi{主体 $j$ 发现主体 $i$ 本期行动的概率}{Probability that $j$ detects $i$'s action.}\\
+$M_{\mathrm{out},t}^{ij}$ & \bi{表达转移概率矩阵（行动对 $j$ 的价值 $\to$ 表达的价值）}{Expression matrix (value to $j$ $\to$ expressed value).}\\
+$M_{\mathrm{base},t}^{ij}$ & \bi{传播转移概率矩阵（表达的价值 $\to$ 收到的价值）}{Transmission matrix (expressed $\to$ received value).}\\
+$M_{\mathrm{in},t}^{ij}$ & \bi{解码转移概率矩阵（收到的价值 $\to$ 理解的价值）}{Decoding matrix (received $\to$ understood value).}\\ \bottomrule
+\end{tabular}\end{adjustbox}
+\end{minipage}\par\medskip
+
+\subsection{\bi{参与人、行动空间与效用}{Players, action spaces and utility}}
+
+\bi{设 $\mathcal N=\{1,\ldots,N\}$，决策期为 $t=0,\ldots,T-1$。主体 $i$ 的行动空间为 $\mathcal A_i$，联合行动空间为 $\mathcal A=\prod_{i\in\mathcal N}\mathcal A_i$。各主体选择 $a_{it}\in\mathcal A_i$，形成联合行动 $a_t=(a_{it})_{i\in\mathcal N}$。同一主体可以把面向多个对象的同时举动组合为一个行动。}%
+{Let $\mathcal N=\{1,\ldots,N\}$ and periods $t=0,\ldots,T-1$. Actor $i$ has action space $\mathcal A_i$, with joint space $\mathcal A=\prod_{i\in\mathcal N}\mathcal A_i$. Choices $a_{it}\in\mathcal A_i$ form the joint action $a_t=(a_{it})_{i\in\mathcal N}$. A single actor may combine simultaneous moves towards several targets into one action.}
+
+\bi{每个行动 $a\in\mathcal A_i$ 具有消耗向量 $c_i(a)\in\mathbb R_+^{d_i}$ 和对主体 $j$ 的多维价值信号 $\mathbf V_{ij}(a)\in\mathbb R^p$。给定期初余额 $b_{it}\in\mathbb R_+^{d_i}$，可行行动集为}%
+{Each action $a\in\mathcal A_i$ has a cost vector $c_i(a)\in\mathbb R_+^{d_i}$ and a multidimensional value signal $\mathbf V_{ij}(a)\in\mathbb R^p$ to actor $j$. Given opening balances $b_{it}\in\mathbb R_+^{d_i}$, the feasible set is}
+
+\[
+ \mathcal A_i(b_{it})=\{a\in\mathcal A_i:c_i(a)\le b_{it}\}.
+\]
+
+\bi{不等式逐维成立；复合行动的总消耗受期初余额约束。效用函数 $\mathbf U_i$ 将终局记录 $H_T$ 映射到 $\mathbb R^{d_i^U}$，用于评估主体 $i$ 的多维结果。比较不同机制或情景时，采用相同的评价维度与计量尺度。给定策略组合 $\pi=(\pi_i)_{i\in\mathcal N}$，期望效用为}%
+{The inequality holds componentwise; the total cost of a compound action is bounded by the opening balance. The utility function $\mathbf U_i$ maps the terminal record $H_T$ into $\mathbb R^{d_i^U}$. Comparisons across mechanisms or scenarios use the same outcome dimensions and scales. Given a strategy profile $\pi=(\pi_i)_{i\in\mathcal N}$, expected utility is}
+
+\[
+ \mathbf J_i(\pi)=\mathbb E_\pi[\mathbf U_i(H_T)].
+\]
+
+\bi{把多维结果 $\mathbf U_i$ 与“用于选择行动的偏好”分开是重要的：给定同一组多维结果，偏好不同的主体可以对同一偏离作出相反评价。}%
+{Separating the multidimensional outcome $\mathbf U_i$ from the preference used to choose actions matters: given the same outcome vector, actors with different preferences can rank the same deviation oppositely.}
+
+\subsection{\bi{信息筛选与行为策略}{Information filtering and behavioural strategies}}
+
+\bi{$H_t$ 是从全知视角记录的第 $t$ 期决策前的完整历史，包括初始条件及此前各期的联合行动、发现与观测结果、资源结算和不可控扰动。主体 $i$ 决策时只能访问其中经筛选的信息}%
+{$H_t$ is the full history before the period-$t$ decision from an omniscient viewpoint: initial conditions, past joint actions, detections and observations, resource settlements and uncontrolled shocks. Actor $i$ accesses only the filtered part}
+
+\[
+ I_{it}=\Phi_{it}(H_t)\subseteq H_t.
+\]
+
+\bi{$\Phi_{it}$ 指定哪些记录在何时可用。给定信息，行为策略 $\pi_i=(\pi_{it})_{t=0}^{T-1}$ 按下式产生行动：}%
+{$\Phi_{it}$ specifies which records are available when. Given information, a behavioural strategy $\pi_i=(\pi_{it})_{t=0}^{T-1}$ generates actions by}
+
+\[
+ \pi_{it}(\cdot\mid I_{it})\in\Delta(\mathcal A_i),\qquad
+ a_{it}\sim\pi_{it}(\cdot\mid I_{it}).
+\]
+
+\bi{$\Delta(\mathcal A_i)$ 为行动空间上的概率分布集合。可行策略仅对可行行动赋予正概率。确定性选择对应某一行动的概率为一。若两段记录对主体而言不可区分，固定策略在两处给出的行动分布相同；同时决策时，本期新产生的观测只能用于后续决策。主体选择行动，行动在各环节如何失真由相应的转移矩阵决定。}%
+{$\Delta(\mathcal A_i)$ is the set of distributions over actions. Admissible strategies put positive probability only on feasible actions; a deterministic choice assigns probability one to an action. Two records indistinguishable to an actor induce the same action distribution under a fixed strategy. Under simultaneous decisions, observations generated this period are available only later. Actors choose actions; how an action is distorted at each stage is governed by the transition matrices.}
+
+\bi{特别地，凡是决策时已知且会改变合法行动集合的资源条件，都须在信息键或可观察的合法行动掩码中体现，否则同一策略会被要求在两个不同可行域上给出同一分布。}%
+{In particular, any known resource condition that changes the legal action set must appear in the information key or in an observable legal-action mask; otherwise one strategy would be asked to produce the same distribution over two different feasible sets.}
+
+\subsection{\bi{随机可见性与三层噪声}{Stochastic visibility and three-layer noise}}
+
+\bi{对主体 $i$ 的一次行动，记 $D_{ij,t}=1$ 表示 $j$ 发现该行动，未发现时取零。发现概率为}%
+{For an action by $i$, let $D_{ij,t}=1$ mean that $j$ detects it, and zero otherwise. Detection probability is}
+
+\[
+ p_{ij,t}(H_t,a_t)=\Pr(D_{ij,t}=1\mid H_t,a_t),\qquad j\ne i.
+\]
+
+\bi{发现向量 $(D_{ij,t})_{j\ne i}$ 服从联合分布。即使知道每个人发现行动的概率，通常仍无法确定他们同时发现行动的概率；给定两条边的边缘 $p,q$，联合成功率可在 $\max(0,p+q-1)$、$pq$ 与 $\min(p,q)$ 之间选择，而边缘保持不变。}%
+{The vector $(D_{ij,t})_{j\ne i}$ follows a joint law. Knowing each marginal does not fix the probability of simultaneous detection: given two edge marginals $p,q$, the joint success rate can be set to $\max(0,p+q-1)$, $pq$ or $\min(p,q)$ while the marginals stay fixed.}
+
+\bi{以 $1,\ldots,K$ 标记可区分的价值向量。给定完整历史 $H_t$、联合行动 $a_t$ 和当期不可控扰动 $\xi_t$，表达、传播与解码分别由行随机矩阵刻画。对每一有序对 $(i,j)$、每层 $k\in\{\mathrm{out},\mathrm{base},\mathrm{in}\}$ 和每个输入 $u$，有}%
+{Label the distinguishable value vectors $1,\ldots,K$. Conditional on the full history $H_t$, joint action $a_t$ and shock $\xi_t$, expression, transmission and decoding are row-stochastic matrices: for each ordered pair $(i,j)$, layer $k\in\{\mathrm{out},\mathrm{base},\mathrm{in}\}$ and input $u$,}
+
+\[
+ M_{k,t}^{ij}(u,v\mid H_t,a_t,\xi_t)\ge 0,\qquad
+ \sum_{v=1}^K M_{k,t}^{ij}(u,v\mid H_t,a_t,\xi_t)=1.
+\]
+
+\bi{矩阵的行对应输入，列对应输出。任一组合法的逐行概率分布都能直接写成上述矩阵。行动的穿透差异、对特定价值的定向偏移以及对局部差异的迟钝或敏感，均可由各行的变化表示。具体案例可按需约束矩阵结构以减少参数。}%
+{Rows are inputs and columns outputs. Any legal collection of row distributions can be written this way. Differences in how well an action penetrates, directional skew towards particular values, and insensitivity or sensitivity to local differences are all expressible through the rows. Specific cases may constrain the matrix family to reduce parameters.}
+
+\bi{给定历史和联合行动，当期不可控扰动 $\xi_t$ 可以同时改变多条传播路径上的误读概率。例如，会议室里突然响起的噪声可能使多名听众都更容易听错。同一期内，发送者 $i$ 面对不同接收者的表达偏差，以及接收者 $j$ 面对不同发送者的解码偏差，均可分别刻画。}%
+{A single shock $\xi_t$ can change misreading probabilities on several paths at once: a sudden noise in a meeting room may make several listeners err together. Within one period, expression bias of sender $i$ towards different receivers and decoding bias of receiver $j$ towards different senders can be specified separately.}
+
+\bi{当 $D_{ij,t}=1$ 时，表达的价值 $x_j$、收到的价值 $u_j$ 和理解的价值 $y_j$ 依次按下式生成：}%
+{When $D_{ij,t}=1$, expressed value $x_j$, received value $u_j$ and understood value $y_j$ are generated in sequence:}
+
+\begin{align*}
+ x_j&\sim M_{\mathrm{out},t}^{ij}(\mathbf V_{ij}(a_{it}),\cdot\mid H_t,a_t,\xi_t),\\
+ u_j&\sim M_{\mathrm{base},t}^{ij}(x_j,\cdot\mid H_t,a_t,\xi_t),\\
+ y_j&\sim M_{\mathrm{in},t}^{ij}(u_j,\cdot\mid H_t,a_t,\xi_t).
+\end{align*}
+
+\bi{未发现时记 $y_j=\varnothing$。公开广播中，对同一价值输入使用相同表达矩阵的受众共享一次表达抽样 $x$；若表达因对象而异，按联合分布生成各 $x_j$，其边缘分布分别等于各自表达矩阵中对应输入的行。即使矩阵相同，输入不同也可能对应不同的行。}%
+{When undetected, $y_j=\varnothing$. In a public broadcast, receivers sharing an expression matrix for the same input share one expression draw $x$; if expression varies by target, the $x_j$ follow a joint law whose marginals are the corresponding rows. Even with identical matrices, different inputs may select different rows.}
+
+\bi{内容授权位把接收者的观测划分为\textbf{缺失、仅元数据、可读内容}三类。仅当发现且授权时保留内容抽样；确认位与解释偏差作用于过滤后的记录，不能改变底层发现事件。若 $v$ 是一种具体理解，则其出现概率等于发现概率乘以发现后形成该理解的条件概率。信息没有到达与到达后被误解，对应两个不同的过程。若主体能确认观察时段已结束，未获回应也可进入个人记录；无法观察这一时段时，不能把记录缺失直接解释为对方沉默。}%
+{A content-access bit partitions receiver observations into \textbf{absent, metadata-only, readable content}. Content is sampled only when the action is detected and access is granted; confirmation bits and interpretation bias act on filtered records and cannot alter the underlying detection event. The probability of a particular understanding $v$ equals the detection probability times the conditional probability of forming that understanding after detection. Non-arrival and misunderstanding after arrival are two different processes. If an actor can confirm the observation window has closed, a missing reply may enter the personal record; without such confirmation, a missing record cannot be read as silence.}
+
+\subsection{\bi{资源结算与历史更新}{Resource settlement and history updates}}
+
+\bi{期末根据联合行动 $a_t$ 与交互结果结算各主体的资源余额 $b_{i,t+1}$，采用逐分量形式 $b_{i,t+1}=[b_{it}-c_i(a_t,H_t)+g_i(H_t,a_t)]_+$。将 $a_t$、发现与观测结果、资源结算及当期扰动 $\xi_t$ 追加至 $H_t$，得到下一期完整记录 $H_{t+1}$。历史追加而不覆盖。}%
+{At period end, resource balances are settled componentwise, $b_{i,t+1}=[b_{it}-c_i(a_t,H_t)+g_i(H_t,a_t)]_+$. The joint action, detections and observations, settlement and shock are appended to $H_t$ to give $H_{t+1}$. History is appended, never overwritten.}
+
+\bi{这一步把第 2 章的闭环写成了可计算的更新：本期可行域由期初余额决定，本期消耗决定下期可行域；本期生成的记录决定下期筛选 $\Phi_{i,t+1}$ 的输入。}%
+{This step makes the loop of Chapter 2 computable: this period's feasible set is determined by opening balances, this period's expenditure determines the next feasible set, and the records generated now are the input to the next filter $\Phi_{i,t+1}$.}
+
+\subsection{\bi{假设、适用边界与模型不假定什么}{Assumptions, scope, and what the model does not assume}}
+
+\bi{\textbf{适用边界。} 允许无限透支或不消耗任何资源即可无限行动的过程，超出本文适用范围。有限群体、有限期、有限价值字母表与有向边集固定，是本文形式化的前提。}%
+{\textbf{Scope.} Processes permitting unlimited overdraft, or unlimited action at no resource cost, lie outside the model. A finite population, finite horizon, finite value alphabet and a fixed directed edge set are prerequisites of the formalism.}
+
+\bi{\textbf{不假定共同目标，也不假定最优。} $\pi_{it}$ 只要求是可行行动上的分布，不要求由某个效用最大化问题导出；$\mathbf U_i$ 的多维结果与选择行动所用的标量偏好 $s_i(H_T)$ 分开定义。有限理性、习惯与承诺驱动的行为因此可以直接放进同一框架，而无需额外假设其“正确”。}%
+{\textbf{No common objective and no optimality.} $\pi_{it}$ is only required to be a distribution over feasible actions; it need not solve any maximization problem. The multidimensional outcome $\mathbf U_i$ is defined separately from the scalar preference $s_i(H_T)$ used for choice. Bounded rationality, habit and commitment-driven behaviour therefore fit directly, with no assumption that they are “correct”.}
+
+\bi{\textbf{不假定均衡唯一，也不假定求解器给出均衡。} 第 4 章会明确区分均衡概念、近似策略与局部遗憾代理。本文的小规模全树核验只检查路径计算的一致性，不构成大规模实验的均衡证书。}%
+{\textbf{No unique equilibrium and no equilibrium guarantee from the solver.} Chapter 4 separates the equilibrium concept, approximate strategies and local regret proxies. The small full-tree check verifies consistency of path calculations; it is not an equilibrium certificate for the large experiments.}
+
+\bi{\textbf{不假定网络可变。} 主体可以停止互动（吸收式退出），但不能在观察窗口内自主建立新联系、重组部门或选择新的长期伙伴。声誉恢复与关系替换在观察期之外，属于待检验的方向。}%
+{\textbf{No endogenous network.} Actors can cease activity (absorbing exit) but cannot form new ties, reorganize units or choose new long-term partners within the window. Reputational recovery and relationship replacement lie beyond the horizon and remain open questions.}
+
+\bi{\textbf{不假定参数来自现实数据。} 三层矩阵、发现概率与结算规则是合成设定，用于检验机制之间的关系，不对应任何已估计的现实发生率。}%
+{\textbf{No empirical calibration claim.} The three matrices, detection probabilities and settlement rules are synthetic settings for examining relations between mechanisms; they do not correspond to estimated real-world frequencies.}

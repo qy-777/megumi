@@ -1,0 +1,135 @@
+% Chapter 4: what can be known --- equilibrium, identification, reduction, errors.
+\section{\bi{我们能知道什么}{What Can Be Known}}
+\label{sec:bounds}
+
+\leadquestion{\bi{一次计算实验里，哪些差异来自机制，哪些只是我们看不清或算不准？}{In a computational experiment, which differences come from the mechanism, and which from what we cannot see or compute exactly?}}
+
+\bi{一项干预改变了终局结果，可能是因为参与人在相同信息下改选了行动，也可能是因为干预改变了他们获得信息的机会。若求解时还压缩了历史，原本能够区分的两种处境就可能被赋予同一行动分布。为区分这些来源，本章先固定参与人可用的信息与偏离范围，再讨论求解精度、观测数据能够识别的对象、保留哪些记录足以推演目标分布，最后交代计算方法在什么位置上服务于研究问题。}%
+{An intervention may change terminal outcomes because actors re-choose under the same information, or because it changed their opportunities to obtain information. If histories are compressed while solving, two previously distinguishable situations may receive the same action distribution. To separate these sources, this chapter first fixes available information and the deviation set, then discusses solver accuracy, what the observations identify, which records suffice to propagate a target distribution, and finally where computation serves the research question.}
+
+\subsection{\bi{均衡概念与近似求解器不是一回事}{Equilibrium concepts are not solvers}}
+
+\bi{设想把多轮决策方案逐轮装入信封，每次随机抽取一封，所有人执行同一封里的方案。每个人在拆封前都有一次选择机会：可以接受抽签，也可以从头到尾使用自己准备的方案。若没有人能靠事先改用另一套方案获得明显好处，就接近这里所说的粗相关均衡。方案本身可以规定收到不同消息后分别如何应对。}%
+{Imagine sealing complete multi-period decision plans into envelopes, drawing one at random and having everyone execute the plan inside. Before opening it, each person may accept the draw or commit to a plan of their own from start to finish. If nobody gains much by switching in advance, we are close to a coarse correlated equilibrium. A plan may itself specify how to respond to different private observations.}
+
+\bi{以 $\Pi_i$ 记满足第 3 章信息筛选与可行性约束的策略集合。给定策略组合 $\pi$，$\mathbf J_i(\pi)$ 记录各维期望效用。要判断参与人是否愿意偏离，还需给出其对结果的偏好。令 $s_i(H_T)$ 表示给定偏好下用于选择行动的终局收益，$V_i(\pi)=\mathbb E_\pi[s_i(H_T)]$。令 $\mu$ 为策略组合上的联合分布，参与人在获知本次抽取的策略之前可以决定始终改用某项可行策略 $\tau_i$；选定后仍可按该策略对随后获得的私人观测作出反应。定义事前偏离收益上界}%
+{Let $\Pi_i$ be the set of strategies satisfying the information and feasibility constraints of Chapter 3. For a profile $\pi$, $\mathbf J_i(\pi)$ records expected outcomes by dimension. Judging a deviation requires a preference over outcomes: let $s_i(H_T)$ be the terminal payoff used for choice and $V_i(\pi)=\mathbb E_\pi[s_i(H_T)]$. Let $\mu$ be a joint distribution over profiles. Before seeing the drawn profile, a player may commit to a single feasible strategy $\tau_i$, which can still respond to later private observations. Define the ex-ante deviation gain}
+
+\[
+e_i(\mu)=\sup_{\tau_i\in\Pi_i}
+\mathbb E_{\pi\sim\mu}
+\left[V_i(\tau_i,\pi_{-i})-V_i(\pi)\right].
+\]
+
+\bi{若对所有 $i$ 均有 $e_i(\mu)\leq\varepsilon$，则称 $\mu$ 为 $\varepsilon$-粗相关均衡。事前约束作用于“是否接受抽取结果”这一选择；若允许参与人先查看分配给自己的策略再决定是否偏离，偏离集合会扩大。}%
+{If $e_i(\mu)\le\varepsilon$ for every player, $\mu$ is an $\varepsilon$-coarse correlated equilibrium. The ex-ante constraint applies to accepting the draw; letting a player inspect their recommended strategy before deviating enlarges the deviation set.}
+
+\bi{这一概念与迭代求解的联系可以直接写出。设第 $r$ 轮的策略组合为 $\pi^r$，轮次权重 $w_r\geq0$，$W=\sum_r w_r>0$，按 $w_r/W$ 抽取整轮策略得到经验分布 $\widehat\mu$，于是}%
+{The link to iterative solving is explicit. Let $\pi^r$ be the round-$r$ profile with weights $w_r\ge0$, $W=\sum_r w_r>0$, and let $\widehat\mu$ draw whole rounds with probability $w_r/W$. Then}
+
+\[
+e_i(\widehat\mu)=\frac{1}{W}\sup_{\tau_i\in\Pi_i}
+\sum_r w_r\left[V_i(\tau_i,\pi^r_{-i})-V_i(\pi^r)\right].
+\]
+
+\bi{右端要求同一项完整偏离策略贯穿所有轮次。只有控制这一偏离集合上的加权外部遗憾，才能据此给出相应的均衡误差界。逐信息键平均各参与人的策略会改变跨参与人和跨时点的相关性；下文分别称两种对象为整轮经验分布与平均行为策略。}%
+{The right-hand side requires one complete deviation strategy throughout all rounds. Only a bound on weighted external regret over that deviation set yields the corresponding equilibrium error bound. Averaging behaviour separately at each information key need not preserve correlations across players or dates; we call the two objects the whole-round empirical distribution and the average behavioural strategy.}
+
+\bi{大规模实验使用的轨迹求解器报告的是\textbf{归一化正遗憾下降}、独立评估的蒙特卡洛标准误与不同初值下策略的一致性。折扣、访问频率和信息键的合并都会影响归一化正遗憾；它记录学习过程中局部偏离信号的变化，\textbf{不等于}上式的事前最优偏离收益，更不构成均衡收敛或唯一性的证据。}%
+{The trajectory solver used in the large experiments reports \textbf{normalized positive-regret decline}, Monte Carlo standard errors from independent evaluation streams, and agreement across initializations. Discounting, visitation and key merging all affect normalized regret; it tracks local deviation signals during learning and is \textbf{not} the ex-ante optimal deviation gain above, still less evidence of equilibrium convergence or uniqueness.}
+
+\subsection{\bi{从终局结果能反推什么}{What terminal outcomes can recover}}
+
+\bi{识别问题问的是，不同参数能否导出同一可观测分布 \cite{rothenberg}。}%
+{Identification asks whether different parameters imply the same observable distribution \cite{rothenberg}.}
+
+\bi{发现概率的分母是实际发生的行动次数。给定可比的历史与联合行动条件，若独立记录了 $n$ 次行动，其中 $d$ 次被接收者发现，则相应频率估计为 $d/n$。若资料只收录被发现的行动，分母便无法由这份资料恢复。对多人接收，还需将同一次行动对应的各人发现记录连接起来；分别估计每个人的发现频率，只能确定联合发现分布的边缘。}%
+{The denominator of a detection probability is the number of actions that actually occurred. If $n$ independently recorded actions are detected $d$ times under comparable conditions, the frequency is $d/n$. A record containing only detected actions cannot recover the denominator. With several receivers, their detection records must be linked to the same underlying action; separate marginal frequencies identify only the marginals of the joint detection law.}
+
+\bi{固定有序对 $(i,j)$、时期、历史、联合行动与当期扰动，暂略相应上下标。发现后的端到端转移矩阵为}%
+{Fixing an ordered pair $(i,j)$, period, history, joint action and shock, and dropping the corresponding indices, the end-to-end transition matrix after detection is}
+
+\[
+C=M_{\mathrm{out}}M_{\mathrm{base}}M_{\mathrm{in}}.
+\]
+
+\bi{若只观测输入与最终理解，即使所有输入都有充分支撑，也只能直接识别复合矩阵。任取非单位行随机矩阵 $C$，三组分解 $(C,I,I)$、$(I,C,I)$ 和 $(I,I,C)$ 给出完全相同的终端条件分布。它们对“校正表达层”这一干预却有不同预测：将表达矩阵替换为单位阵后，第一组的复合矩阵变为单位阵，另两组仍为 $C$。\textbf{观测等价因而可以与干预效果不同同时成立。}}%
+{Observing only inputs and final understandings identifies the composite matrix even with full support on inputs. For any nonidentity row-stochastic $C$, the triples $(C,I,I)$, $(I,C,I)$ and $(I,I,C)$ give identical terminal conditional laws, yet predict different effects for the intervention “correct the expression layer”: replacing expression by the identity turns the first composite into the identity, leaving the other two at $C$. \textbf{Observational equivalence and divergent intervention effects can therefore hold at once.}}
+
+\bi{当 $\xi_t$ 不可观测时，已发现样本识别的是对相应条件扰动分布积分后的复合核。共同扰动可以使各层矩阵相关，矩阵乘积的条件期望一般不等于各层条件期望的乘积。若要分别估计各层，需观测中间表达与传播结果，或施加能单独改变某一层且保持其他条件稳定的干预。对有观测支撑的输入行，可用该行各输出的相对频率估计转移概率；未出现的输入行保留为未知。}%
+{With unobserved $\xi_t$, detected samples identify a composite kernel averaged over the conditional shock distribution. Correlated layers need not yield the product of their means. Estimating a particular layer requires intermediate labels or an intervention isolating it. Rows with input support can be estimated from output frequencies; rows without support remain unknown.}
+
+\bi{校准还涉及策略反应。若一组参数使某项行动从未进入可行集，改变这项行动的解码精度就不会改变当前路径上的结果。为区分“缺少激活机会”与“信道作用微弱”，先在可触发条件下验证行动、观测和结算的传递路径（接线检查），再固定校准结果，分别评估既有策略和重新求解的策略；两者在零扰动处使用相同的训练条件与聚合规则，从而把训练口径差异排除在信道偏移之外。}%
+{Calibration also interacts with strategic response. If a parameter set keeps an action out of every feasible set, changing that action's decoding accuracy cannot affect the current paths. To distinguish “no activation opportunity” from “a weak channel effect”, we first verify the wiring of action, observation and settlement under conditions where the action can trigger, then fix calibration and evaluate both an existing strategy and a freshly solved one. Both use matched training conditions and aggregation at zero shift, excluding training-protocol differences from channel drift.}
+
+\subsection{\bi{什么记录足以保留目标分布}{Which records suffice to preserve a target distribution}}
+
+\bi{状态等价研究考察合并记录能否保留转移规律 \cite{givan}。这里针对指定的终局结果提出条件：若两个人拥有相同的简要记录，却因为摘要删去的一段经历而作出不同的后续反应，这份摘要就可能不够用。}%
+{State equivalence asks which transitions survive aggregation \cite{givan}. We state conditions relative to a specified terminal target: if two actors share a short record but react differently because the summary deleted part of their experience, that summary may be inadequate.}
+
+\bi{设 $Z_t=g_t(H_t)$ 是拟保留的记录，$Y$ 是待比较的终局结果。若研究对象为多项效用同时落入不利区间的概率，$Y$ 应包含这些效用的联合向量；只保留各维均值，便无法由保留记录判定这些事件是否发生在同一条路径上。}%
+{Let $Z_t=g_t(H_t)$ be the retained record and $Y$ the terminal target. If the object of interest is the probability that several utilities fall in adverse regions at once, $Y$ must contain their joint vector; retaining marginal means cannot determine whether such events occur on the same path.}
+
+\begin{proposition}[\bi{保留目标分布的约简条件}{Conditions for distribution-preserving reduction}]
+\bi{在有限离散模型中，对所考察的每个策略组合，若满足以下条件，则可只用 $Z_t$ 推演 $Y$ 的分布：\par\smallskip
+1. 约简模型沿用 $Z_0$ 的初始分布；\par\smallskip
+2. 对任何两段可达历史 $h,h'$，只要 $g_t(h)=g_t(h')$，下一期 $Z_{t+1}$ 在两段历史下的条件分布就相同；\par\smallskip
+3. 存在函数 $f$ 使 $Y=f(Z_T)$。}%
+{In a finite discrete model, fix each strategy profile under consideration. The law of $Y$ can be propagated using $Z_t$ alone if: \par\smallskip
+1. the reduced model shares the initial distribution of $Z_0$; \par\smallskip
+2. any two reachable histories with the same retained record induce identical conditional laws of $Z_{t+1}$; and \par\smallskip
+3. $Y=f(Z_T)$ for some function $f$.}
+\end{proposition}
+
+\bi{\textbf{证明。} 固定策略组合。由第二个条件，任一可达记录 $z$ 都对应唯一的转移核 $Q_t(z'\mid z)$。全概率公式给出}%
+{\textbf{Proof.} Fix the strategy profile. The second condition defines a unique transition kernel $Q_t(z'\mid z)$ at each reachable record. Total probability gives}
+
+\[
+\Pr(Z_{t+1}=z')=\sum_z Q_t(z'\mid z)\Pr(Z_t=z).
+\]
+
+\bi{由第一个条件，从初期逐期递推，原模型与约简模型在每一期给出相同的保留记录分布。由第三个条件，对任意终局事件 $B$，两者均有 $\Pr(Y\in B)=\Pr(Z_T\in f^{-1}(B))$，故目标分布相同。$\square$}%
+{Induction from the common initial law gives equal distributions of the retained record at each date. For every terminal event $B$, both models assign probability $\Pr(Z_T\in f^{-1}(B))$ to $Y\in B$. $\square$}
+
+\bi{条件二要求保留记录足以决定下一期记录的\textbf{整个条件分布}。设两段历史具有相同的累计接触次数，其中一段刚刚发生误读，另一段在误读后已有数次成功核实。若下一期是否中止互动取决于最近一次核实，两段历史对应的中止概率便可能不同；此时仅记录接触总数会把两条不同的续局路径合并。}%
+{Condition 2 requires the retained record to determine the \textbf{whole conditional law} of the next record. Two histories with equal contact counts may differ in whether a misunderstanding was followed by verification. If withdrawal depends on the most recent verification, counts alone merge two distinct continuations.}
+
+\bi{\textbf{一阶均值与联合分布。} 令 $X$ 为取值零或一且等可能的随机变量。向量 $(X,X)$ 与 $(X,1-X)$ 的各维均值及各自的边缘分布完全相同，两个分量同时为零的概率却分别为 $1/2$ 和 $0$。因此，即使逐维分布都得到保留，仍须另外检验共同损失事件。}%
+{\textbf{Marginals versus joint law.} For a fair binary $X$, $(X,X)$ and $(X,1-X)$ have identical marginals, yet probabilities $1/2$ and $0$ of simultaneous zeros. Even if every marginal is preserved, joint adverse events need separate checking.}
+
+\bi{若替换记录后还要重新求解策略，则须继续检查可实施策略和可行偏离是否得到保留。\textbf{固定策略下的分布等价只覆盖该策略产生的历史，不等于均衡保持。}}%
+{If a reduced record is also used to re-solve the game, admissible strategies and feasible deviations must be checked as well. \textbf{Distributional equivalence under a fixed strategy covers only the histories that strategy generates; it is not equilibrium preservation.}}
+
+\bi{\textbf{近似压缩的评价。} 对每种候选记录，在相同初始条件和配对随机路径下比较终局均值、尾部统计量与经验分布。给定共同分箱上的经验概率 $P$ 与 $\widetilde P$，总变差距离为 $\tfrac12\sum_b|P_b-\widetilde P_b|$，相对熵为 $\sum_b P_b\log(P_b/\widetilde P_b)$；报告时说明参照方向、分箱与零频数处理。以保留信息键的数量表示策略表规模，将各项误差分别列为目标；若另一种记录的规模及各项误差均不更大且至少一项严格较小，则原记录被支配，未被支配的候选构成约简的经验帕累托前沿。前沿描述给定策略、样本与候选集合中的计算代价和精度关系；命题 1 则对所有可达历史的条件转移提出要求，有限样本上的零误差无法逐一验证这些条件。}%
+{\textbf{Evaluating approximate compression.} For each candidate record, compare terminal means, tail statistics and empirical distributions under common initial conditions and paired random paths. On common bins with probabilities $P$ and $\widetilde P$, total variation is $\tfrac12\sum_b|P_b-\widetilde P_b|$ and relative entropy is $\sum_b P_b\log(P_b/\widetilde P_b)$; report reference direction, binning and zero-count handling. Using the number of retained information keys as representation size, treat each error as a separate objective; a record is dominated if another is no worse on size and every error and strictly better on one. Undominated candidates form an empirical Pareto frontier describing cost--accuracy trade-offs for the given strategy, sample and candidate set. Proposition 1, by contrast, constrains conditional transitions at every reachable history; zero observed discrepancy on finitely many paths cannot verify those conditions.}
+
+\figbounds
+
+\subsection{\bi{四类必须分开的误差}{Four error layers that must be kept apart}}
+
+\bi{若不分层，一次性能对比里的差异可能被读成机制效应，也可能反过来把真实的机制效应当成计算噪声。四类误差及其检查如下。}%
+{Without layering, a difference in one performance comparison may be read as a mechanism effect, or a genuine mechanism effect dismissed as numerical noise. The four layers and their checks are:}
+
+\bi{\textbf{求解器数值实现误差。} 在小规模可穷举的完美回忆博弈上，用全树递推与独立轨迹实现计算同一结果。该检验含 1,093 个节点、91 个信息集和 729 个终局，两种配置各迭代 200 轮，平均策略与四维期望效用的最大逐元素绝对误差均为 $0.0$。全支撑枚举消除了路径抽样方差，但\textbf{只核验相应计算实现}，不验证大规模实验的策略最优性。\par\smallskip
+\textbf{状态约简的分布偏差。} 在固定策略投影下比较终局均值、下尾、联合 KL 与总变差、编码空间及运行耗时；由第 5.4 节可见，均值几乎不动与联合分布大幅改变可以同时发生。\par\smallskip
+\textbf{外部环境漂移。} 固定策略、配对评估路径，在全局 Dirichlet 扰动（局部档 $0.005$--$0.02$、压力档 $0.03$--$0.08$ 的绝对正确率变化，每档 50 个环境）与单边信道退化（10 个环境）两种口径下分别报告绝对斜率、相关系数、平均绝对响应与两倍配对标准误；零扰动处用独立重训对齐作为前置检查。\par\smallskip
+\textbf{策略近似与统计抽样误差。} 逐因子接线检查（平级扩展 17 项、科层 29 项全部通过）、分辨率 IV/V 正交设计、$10^{-6}$ 退化与 $10^{-4}$ 可忽略熔断、BH-FDR 与 Lenth 伪标准误 \cite{bh,lenth}、Tier 1 三重门槛，以及模型选择后评估偏差的分离 \cite{cawley}。判据细节见附录 A。}%
+{\textbf{Solver numerics.} On a small enumerable perfect-recall game, compute the same quantity with full-tree recursion and an independent trajectory implementation. The fixture has 1,093 nodes, 91 information sets and 729 terminals; both configurations ran 200 iterations and the maximum absolute differences in average policy and four-dimensional expected outcomes were $0.0$. Enumeration removes sampling variance, but \textbf{this checks the corresponding numerical implementations only}, not strategic optimality in the large experiments.\par\smallskip
+\textbf{Distribution bias from state reduction.} Under fixed-policy projection, compare terminal means, lower tails, joint KL and total variation, representation size and runtime. Section 5.4 shows that nearly unchanged means and a sharply changed joint law can coexist.\par\smallskip
+\textbf{Out-of-sample drift.} With a fixed policy and paired evaluation paths, report absolute slopes, correlations, mean absolute responses and twice the paired standard error under two protocols: global Dirichlet shifts (local band $0.005$--$0.02$, stress band $0.03$--$0.08$ absolute accuracy changes, 50 environments per band) and unilateral degradation (10 environments). Independent zero-shift retraining is the prerequisite check.\par\smallskip
+\textbf{Policy approximation and sampling error.} Per-factor wiring checks (17/17 peer extension, 29/29 hierarchy), resolution IV/V designs, degeneracy ($10^{-6}$) and negligibility ($10^{-4}$) cut-offs, BH-FDR and Lenth's pseudo-standard error \cite{bh,lenth}, a three-part Tier 1 criterion, and separation of post-selection evaluation bias \cite{cawley}. Details are in Appendix A.}
+
+\subsection{\bi{计算方法在什么位置上服务于研究}{Where computation serves the research question}}
+
+\bi{求解、设计与统计都不是叙事主体，它们各自回答前面留下的一个具体问题：}%
+{Solving, design and statistics are not the narrative subject; each answers a specific question left open above:}
+
+\bi{\textbf{如何得到可比较的策略？} 小规模用表格型 CFR+ 全树递推，交替更新各参与人的累积遗憾、负累积遗憾截零、按正遗憾比例在合法行动上抽样、以轮次与自身到达概率加权平均策略。网络扩大后改用向量化折扣 CFR+ 的轨迹抽样：每条路径抽一个主体和时点，强制各合法替代行动并用共同随机数回放，按决策键归集偏离收益，执行 $R_{r+1}^{+}(I,a)=\max\{0,\lambda R_r^{+}(I,a)+\widehat g_r(I,a)\}$。评估使用独立于训练的随机数流，逐维报告期望效用与蒙特卡洛标准误。共同随机数改变差值的协方差、降低方差，但不改变两项各自的条件期望；压缩历史合并自身行动序列不同的节点时，条件偏离估计的无偏性只针对相应访问分布。\par\smallskip
+\textbf{如何把机制效应与噪声分开？} 分辨率 IV 设计把主效应与两因子交互分开，分辨率 V 进一步区分不同两因子交互；中心行评估曲率；对均值与下尾两个族分别作 BH-FDR 调整，并用 Lenth 伪标准误处理稀疏效应。Tier 1 要求实际影响门槛以及常规、调整后与 Lenth 三个概率均低于 $0.01$；\textbf{未通过不等于没有影响}。\par\smallskip
+\textbf{如何检验结论在新环境中是否还成立？} 先在零扰动处要求独立重训与锚点策略完全一致，再分别施加全局漂移与单边退化，同步报告均值、下尾、联合距离与计算成本。}%
+{\textbf{How do we obtain comparable strategies?} Small games use tabular CFR+ full-tree recursion: alternate players, truncate negative cumulative regrets, sample legal actions in proportion to positive regret, and average policies by iteration and own reach. Larger networks use vectorized discounted CFR+ trajectory sampling: sample one player and date per path, force each legal alternative, replay with common random numbers, reduce deviations by key, and update $R_{r+1}^{+}(I,a)=\max\{0,\lambda R_r^{+}(I,a)+\widehat g_r(I,a)\}$. Evaluation uses independent random streams and reports componentwise means and Monte Carlo standard errors. Shared draws change the covariance of the difference and can reduce variance without changing either conditional expectation; when compressed histories merge nodes with different own action sequences, unbiasedness of the conditional deviation estimate holds only for the corresponding visit distribution.\par\smallskip
+\textbf{How do we separate mechanism effects from noise?} Resolution IV designs separate main effects from two-factor interactions, resolution V also separates distinct two-factor interactions; centre rows assess curvature; mean and lower-tail families receive separate BH-FDR adjustment, and Lenth's pseudo-standard error handles sparse effects. Tier 1 requires practical relevance and conventional, adjusted and Lenth probabilities all below $0.01$; \textbf{failure to qualify does not establish a zero effect}.\par\smallskip
+\textbf{How do we check whether conclusions survive new environments?} Require exact agreement of an independently retrained policy with the anchor at zero shift, then apply global drift and unilateral degradation separately, reporting means, tails, joint distances and compute together.}
+
+\bi{实现层面，本文沿用同一套共享内核处理联合发现、三层信道抽样、信息编码、资源结算与反事实回放；场景协议只声明岗位分组、策略共享、有向边序、成本张量与终局算子。规模、耗时、显存与复现清单列入附录 C，作为可核查的事实，不作为本文的贡献陈述。}%
+{At the implementation level, one shared kernel handles joint detection, three-layer channel sampling, information encoding, resource settlement and counterfactual replay; the scenario protocol declares agent groups, strategy sharing, directed-edge ordering, cost tensors and terminal operators. Scale, runtime, memory and reproduction manifests are listed in Appendix C as checkable facts, not as contributions.}
