@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+title: "MEGUMI: Modeling Encounters as Games Under Multilayer Interference"
+message: "If this repository, its methods, implementation, or findings contribute to your work, please cite it."
+type: software
+authors:
+  - family-names: Wu
+    given-names: Sun
+    email: sbyes5892@gmail.com
+    affiliation: "Independent research project"
+version: "2026.12.16"
+date-released: 2026-12-16
+repository-code: "https://github.com/qy-777/megumi"
+url: "https://doi.org/10.5281/zenodo.25272701"
+license: MIT
+keywords:
+  - multi-agent systems
+  - game theory
+  - imperfect information
+  - noisy channels
+  - resource constraints
+  - reproducibility
+preferred-citation:
+  type: article
+  authors:
+    - family-names: Wu
+      given-names: Sun
+  title: "MEGUMI: Modeling Encounters as Games Under Multilayer Interference"
+  year: 2026
+  doi: "10.5281/zenodo.25272701"

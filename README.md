@@ -1,5 +1,7 @@
 # MEGUMI
 
+**Author: Sun Wu** · [Zenodo DOI](https://doi.org/10.5281/zenodo.25272701) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25272701.svg)](https://doi.org/10.5281/zenodo.25272701)
+
 三层噪声下的有限群体人类交互博弈<br>
 Modeling Encounters as Games Under Multilayer Interference
 
@@ -12,6 +14,16 @@ Modeling Encounters as Games Under Multilayer Interference
 A full bilingual rewrite organised around the research question rather than the execution order: phenomenon, event/private-record concepts, unified model, identification and reduction bounds, mechanism-driven experiments, and limits. Both editions share one bilingual LaTeX body and five vector figures.
 
 [研究价值分析与定位](paper/reframe/REFRAME.md) · [结构重构、图示方案与研究问题清单](paper/reframe/STRUCTURE_AND_FIGURES.md) · [共享正文](paper/reframe/reframe_body.tex) · [图示源码](paper/reframe/reframe_figures.tex)
+
+## Citation and Attribution
+
+MEGUMI was developed by Sun Wu as an independent research project. Researchers are welcome to use, reproduce, extend, and build upon MEGUMI. If this framework, its methodology, implementation, or experimental findings contribute to your research, please cite:
+
+> Wu, S. (2026). *MEGUMI: Modeling Encounters as Games Under Multilayer Interference*. Zenodo. https://doi.org/10.5281/zenodo.25272701
+
+The source code is released under the MIT License, and the preprint is licensed under CC BY 4.0. GitHub provides a structured citation entry through [`CITATION.cff`](CITATION.cff).
+
+The fixed archive for this release is the Git tag `v2026.12.16`, which covers the source code, paper sources and PDFs, experiment configurations, and audited result records. The historical drafts, Git history, and original audit records remain in the repository.
 
 ## 复现 · Reproduce
 
