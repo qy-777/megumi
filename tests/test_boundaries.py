@@ -17,7 +17,7 @@ class Boundaries(unittest.TestCase):
     def test_no_application_imports(self):
         forbidden = {"scenarios","experiments","api"}
         terms = re.compile(r"megumi|suitor|respond_d|bystander|u_distract|d_motive|n8_t8",re.I)
-        self.assertNotRegex((ROOT/"ENGINE.md").read_text(encoding="utf8"),terms)
+        self.assertNotRegex((ROOT/"docs/ENGINE.md").read_text(encoding="utf8"),terms)
         for folder in ("core","solvers"):
             for path in (ROOT/folder).rglob("*.py"):
                 source = path.read_text(encoding="utf8")

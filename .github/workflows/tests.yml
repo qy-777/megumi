@@ -8,6 +8,7 @@ jobs:
     env:
       OMP_NUM_THREADS: "2"
       CUDA_VISIBLE_DEVICES: ""
+      PYTHONPATH: studio
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

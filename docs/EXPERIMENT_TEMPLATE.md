@@ -1,12 +1,12 @@
 # 新场景实验与审稿自检指南
 
-先冻结比较对象、策略族、主指标、最小有意义效应、预算与独立评估种子。将参考场景的常数当作实验约定。理论依据见[重构版论文第 1–3 章](paper/reframe/MEGUMI_reframed_zh.pdf)，接口见[引擎规范](ENGINE.md)。
+先冻结比较对象、策略族、主指标、最小有意义效应、预算与独立评估种子。将参考场景的常数当作实验约定。理论依据见[形式化规范（Zenodo v4）](https://zenodo.org/records/25300726)，接口见[引擎规范](ENGINE.md)。
 
 ## 接入与运行
 
-在 scenarios 下实现 [ScenarioSpec](core/scenario_spec.py)。按边序提供三层矩阵，按组提供成本，按有向对提供输出。声明 sharing、外生脉冲的开关、待遇相同的组、可观测事件、过滤窗口及健康区间。约定零号动作总可回退。终局学习分数和结果向量分别返回。逐边声明信号来源、观察权限与成本。组间权重和信息可用性需要独立论证。
+在 scenarios 下实现 [ScenarioSpec](../core/scenario_spec.py)。按边序提供三层矩阵，按组提供成本，按有向对提供输出。声明 sharing、外生脉冲的开关、待遇相同的组、可观测事件、过滤窗口及健康区间。约定零号动作总可回退。终局学习分数和结果向量分别返回。逐边声明信号来源、观察权限与成本。组间权重和信息可用性需要独立论证。
 
-[通用编排器](experiments/templates/standard_pipeline.py) 的 run(spec, plan, output, device) 接受场景和预注册实验设计。精确微型图、因子水平、保真度函数与偏差假设不能仅由主体数量推断。完整 CPU 示例见 [BinaryGraph 测试](tests/test_standard_pipeline.py)，运行 `python -m unittest tests.test_standard_pipeline -v`。该测试缩小样本并放宽训练闸门，仅测试流程。新拓扑先注册目标边序号和效用分量，再运行下列流程。
+[通用编排器](../experiments/templates/standard_pipeline.py) 的 run(spec, plan, output, device) 接受场景和预注册实验设计。精确微型图、因子水平、保真度函数与偏差假设不能仅由主体数量推断。完整 CPU 示例见 [BinaryGraph 测试](../tests/test_standard_pipeline.py)，运行 `python -m unittest tests.test_standard_pipeline -v`。该测试缩小样本并放宽训练闸门，仅测试流程。新拓扑先注册目标边序号和效用分量，再运行下列流程。
 
 ```python
 from dataclasses import replace

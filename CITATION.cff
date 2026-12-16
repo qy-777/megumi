@@ -11,7 +11,7 @@ authors:
 version: "2026.12.16"
 date-released: 2026-12-16
 repository-code: "https://github.com/qy-777/megumi"
-url: "https://doi.org/10.5281/zenodo.25274331"
+url: "https://doi.org/10.5281/zenodo.25300726"
 license: MIT
 keywords:
   - multi-agent systems
@@ -27,4 +27,4 @@ preferred-citation:
       given-names: Sun
   title: "MEGUMI: Modeling Encounters as Games Under Multilayer Interference"
   year: 2026
-  doi: "10.5281/zenodo.25274331"
+  doi: "10.5281/zenodo.25300726"

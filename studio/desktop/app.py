@@ -15,11 +15,15 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-# Bootstrap: when executed as `python desktop/app.py`, sys.path[0] is desktop/,
-# so the repository root must be added before importing the desktop package.
-BOOT_ROOT = Path(__file__).resolve().parents[1]
-if str(BOOT_ROOT) not in sys.path:
-    sys.path.insert(0, str(BOOT_ROOT))
+# Bootstrap: studio/desktop/ is two levels below the repository root. Add both
+# studio/ (for server, schemas, api, desktop) and the repository root (for the
+# frozen scientific layer: core, solvers) so `python studio/desktop/app.py`
+# works from any cwd. In the frozen app these packages are already collected.
+STUDIO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = STUDIO_ROOT.parent
+for _root in (REPO_ROOT, STUDIO_ROOT):
+    if str(_root) not in sys.path:
+        sys.path.insert(0, str(_root))
 from desktop import paths
 
 ROOT = paths.bundle_root()
@@ -187,7 +191,7 @@ def launch(port):
     try:
         import webview
     except ImportError:
-        print('pywebview is required: pip install -r requirements-demo.txt', file=sys.stderr)
+        print('pywebview is required: pip install -r studio/requirements.txt', file=sys.stderr)
         return 1
     server, thread = start_server(port)
     try:

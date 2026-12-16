@@ -1,8 +1,11 @@
+from pathlib import Path
 from schemas.simulate import ROOT,simulate,load,parse
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_tutorial():
-    article=(ROOT.parent/'docs/blog_megumi_rashomon.md').read_text(encoding='utf8')
+    article=(REPO_ROOT/'docs/blog_megumi_rashomon.md').read_text(encoding='utf8')
     snippet=article.split('```yaml\n')[1].split('```')[0]
     assert len(snippet.splitlines())==30
     example=parse(snippet,(ROOT/'megumi_prototype/ui.yaml').read_text(encoding='utf8'))

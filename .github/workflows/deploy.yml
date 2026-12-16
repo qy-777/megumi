@@ -22,9 +22,9 @@ jobs:
         uses: actions/checkout@v4
       - name: Package manuscripts
         run: |
-          mkdir -p dist/paper/reframe
+          mkdir -p dist/paper
           cp index.html dist/
-          cp paper/reframe/MEGUMI_reframed_zh.pdf paper/reframe/MEGUMI_reframed_en.pdf dist/paper/reframe/
+          cp paper/MEGUMI_formal_spec_zh.pdf paper/MEGUMI_formal_spec_en.pdf dist/paper/
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

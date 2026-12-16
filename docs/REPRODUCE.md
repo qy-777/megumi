@@ -1,6 +1,6 @@
 # 复现指南 · REPRODUCE.md
 
-对应 `paper/reframe/MEGUMI_reframed_{zh,en}.tex` 的全部数值与结论。命令均在仓库根目录执行；Windows 用 `.venv\Scripts\python.exe`，Linux / macOS 用 `.venv/bin/python`（下文统一写 `$PY`）。
+对应 `paper/MEGUMI_formal_spec{,_zh,_en}.tex` 形式化规范与归档实验的全部数值与结论。命令均在仓库根目录执行；Windows 用 `.venv\Scripts\python.exe`，Linux / macOS 用 `.venv/bin/python`（下文统一写 `$PY`）。
 
 ### 观测核核验
 
@@ -70,15 +70,16 @@ $PY -m experiments.overnight --through CP-3
 
 ## 4. 论文编译
 
-需要 Tectonic（或等效 XeLaTeX 工具链），以及 Times New Roman 与 Fandol 字族。
+需要 Tectonic（或等效 XeLaTeX 工具链）；中文版另需 Fandol 字族。三份规范各自单文件自包含，在 `paper/` 下直接编译：
 
 ```sh
-cd paper/reframe
-tectonic MEGUMI_reframed_zh.tex
-tectonic MEGUMI_reframed_en.tex
+cd paper
+tectonic MEGUMI_formal_spec_zh.tex
+tectonic MEGUMI_formal_spec_en.tex
+tectonic MEGUMI_formal_spec.tex
 ```
 
-两版共用 `reframe_common.tex`（双语宏）、`reframe_body.tex`（章节编排）、`body_1..6*.tex`（共享双语正文）、`reframe_figures.tex`（5 张 TikZ 图）与 `reframe_refs.tex`（参考文献）。结构与图示方案见 `paper/reframe/STRUCTURE_AND_FIGURES.md`，研究价值分析与定位见 `paper/reframe/REFRAME.md`。
+三份均为单文件，无外部 `.tex` 依赖。定义编号、跨场景一致性不变量与审计路径以源码中的表格为准。
 
 ## 5. 数值与审计口径
 

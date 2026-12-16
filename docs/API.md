@@ -1,6 +1,6 @@
 # UI 接口 v1
 
-运行 `.venv/bin/python -m api`，本地端点为 `http://127.0.0.1:8765/api/v1/minimal_toy`。浏览器开发时将同源的 `/api` 代理到该服务。GitHub Pages 仅托管静态论文页。内置服务器只用于本机测试，正式应用可在自己的后端调用 `api.engine.describe()` 和 `api.engine.run(request, device="cpu")`，或挂载 WSGI 入口。
+在仓库根目录以 `PYTHONPATH=studio .venv/bin/python -m api` 运行（Studio 模块位于 `studio/` 下），本地端点为 `http://127.0.0.1:8765/api/v1/minimal_toy`。浏览器开发时将同源的 `/api` 代理到该服务。GitHub Pages 仅托管静态论文页。内置服务器只用于本机测试，正式应用可在自己的后端调用 `api.engine.describe()` 和 `api.engine.run(request, device="cpu")`，或挂载 WSGI 入口。
 
 ## 浏览器示例
 

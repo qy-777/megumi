@@ -4,9 +4,14 @@
 \usepackage{amsmath,amssymb,amsthm,booktabs}
 \usepackage[margin=0.85in]{geometry}
 \usepackage{array}
+\usepackage[hidelinks,unicode]{hyperref}
 \newtheorem{definition}{Definition}
 \newtheorem{proposition}{Proposition}
 \newtheorem{corollary}{Corollary}
+\newcommand{\Vset}{\mathcal{V}}
+\newcommand{\Vzero}{\mathcal{V}_0}
+\newcommand{\Ybar}{\bar{\mathcal{Y}}}
+\newcommand{\zidle}{0_{\text{idle}}}
 \newcommand{\Afeas}{\mathcal{A}_i(b_{it})}
 \newcommand{\Mout}{M_{\text{out}}}
 \newcommand{\Mbase}{M_{\text{base}}}
@@ -26,7 +31,7 @@
 \tolerance=2000
 
 \title{MEGUMI: Formal Transition Semantics, Identification Bounds, and Verification Invariants}
-\author{}
+\author{\url{https://github.com/qy-777/megumi}}
 \date{}
 
 \begin{document}
@@ -46,7 +51,23 @@ The system is the tuple
 \Yset, \{p_{ij,t}\},\{\Mout,\Mbase,\Min\}, \{U_i\}\rangle ,
 \end{aligned}
 \]
-with $\mathcal{N}=\{1,\dots,N\}$, $t=0,\dots,T-1$, $\Yset=\{1,\dots,K\}\cup\{\perp\}$, joint action space $\mathcal{A}=\prod_{i\in\mathcal{N}}\mathcal{A}_i$, and shock $\xi_t$.
+with $\mathcal{N}=\{1,\dots,N\}$, $t=0,\dots,T-1$, joint action space $\mathcal{A}=\prod_{i\in\mathcal{N}}\mathcal{A}_i$, and shock $\xi_t$.
+The input signal set and the unified observation alphabet are
+\[
+\begin{aligned}
+\Vzero&=\{1,\dots,K\}\cup\{\zidle\},\\
+\Yset&=\{1,\dots,K\}\cup\{\perp,\emptyset\},
+\end{aligned}
+\]
+with $\Vset:=\{1,\dots,K\}$ and the complete observation alphabet $\Ybar\triangleq\Yset$.
+No standalone binary detection variable $D_{ij,t}$ or appended observation layer exists; detection is the kernel event $y_{ij,t}\neq\emptyset$.
+Experience-good separation: before commitment the receiver observes only $y_{ij,t}\in\Yset$, whereas the irreversible cost $c_i(a_t,H_t)$ and the realised outcome $U_i(H_T)$ settle after $a_{it}$,
+\[
+\begin{aligned}
+\pr(y_{ij,t}\mid H_t,a_t,\xi_t)&=C_t^{ij}(\mathbf{V}_{ij}(a_{it}),y_{ij,t}),\\
+b_{i,t+1}&=[b_{it}-c_i(a_t,H_t)+g_i(H_t,a_t)]_+ .
+\end{aligned}
+\]
 \end{definition}
 
 \begin{definition}[Six-layer interference operator]
@@ -55,7 +76,7 @@ The interference layers are the ordered tuple
 \mathcal{L}=(L_{\mathrm{det}},L_{\mathrm{out}},L_{\mathrm{base}},
 L_{\mathrm{in}},L_{\Phi},L_{\mathrm{rec}}),
 \]
-acting on $(H_t,a_t,\xi_t)$ in that order: $L_{\mathrm{det}}$ produces the joint detection vector, $L_{\mathrm{out}},L_{\mathrm{base}},L_{\mathrm{in}}$ apply the three stochastic matrices, $L_{\Phi}$ filters the appended record into private information, and $L_{\mathrm{rec}}$ closes the feedback by making $I_{i,t+1}$ a function of $H_{t+1}$. A layer intervention $\mathrm{do}(L_k\leftarrow L_k')$ changes only the corresponding conditional factor.
+acting on $(H_t,a_t,\xi_t)$ in that order: $L_{\mathrm{det}}$ fixes the kernel mass on $\emptyset$ and the copula of non-$\emptyset$ events, $L_{\mathrm{out}},L_{\mathrm{base}},L_{\mathrm{in}}$ compose the three stochastic matrices, $L_{\Phi}$ filters the appended record into private information, and $L_{\mathrm{rec}}$ closes the feedback by making $I_{i,t+1}$ a function of $H_{t+1}$. A layer intervention $\mathrm{do}(L_k\leftarrow L_k')$ changes only the corresponding conditional factor.
 \end{definition}
 
 \begin{definition}[Hard resource feasible set and information filtration]
@@ -67,22 +88,23 @@ I_{it}&=\Phi_{it}(H_t)\subseteq H_t .
 \end{aligned}
 \]
 Admissible behavioural strategies satisfy $\pi_{it}(\cdot\mid I_{it})\in\Delta(\Afeas)$ and $a_{it}\sim\pi_{it}(\cdot\mid I_{it})$; a known resource condition altering the legal set must appear in the information key or in an observable legal-action mask.
+The filtration admits the omniscient special case $\Phi_{it}(H_t)=H_t$ coexisting with partial observers $\Phi_{it}(H_t)\subsetneq H_t$; the only requirement on $\pi_{it}$ is $\sigma(I_{it})$-measurability.
 \end{definition}
 
 \begin{definition}[Joint detection and Fr\'echet bounds]
-For $j\neq i$,
+For $j\neq i$ and input $s\in\Vzero$, the marginal discovery probability is the kernel coordinate
 \[
-p_{ij,t}=\pr(D_{ij,t}=1\mid H_t,a_t),\qquad D_{ij,t}\in\{0,1\}.
+p_{ij,t}=1-C_t^{ij}(s,\emptyset)=\pr(y_{ij,t}\neq\emptyset\mid s,H_t,a_t).
 \]
-For two receivers with marginals $p,q$ and any copula preserving them,
+For two receivers $j,k$ with marginals $p=p_{ij,t}$, $q=p_{ik,t}$ and any copula preserving them,
 \[
-\max(0,p+q-1)\ \le\ r_{12}\ \le\ \min(p,q),
+\max(0,p+q-1)\ \le\ r_{jk}\ \le\ \min(p,q),
 \]
-for $r_{12}=\pr(D_1=1,D_2=1)$; the independent value $pq$ lies inside the interval.
+for $r_{jk}=\pr(y_{ij,t}\neq\emptyset,\ y_{ik,t}\neq\emptyset)$; the independent value $pq$ lies inside the interval.
 \end{definition}
 
 \begin{definition}[Edge-level overrides of the three kernels]
-Let $\rho=(\rho_{\mathrm{out}},\rho_{\mathrm{base}},\rho_{\mathrm{in}})$ be global accuracy rates and $\mathrm{sym}(r)$ the row-stochastic matrix with diagonal $r$ and off-diagonal mass $1-r$ spread uniformly. For edge $(i,j)$,
+Let $\rho=(\rho_{\mathrm{out}},\rho_{\mathrm{base}},\rho_{\mathrm{in}})$ be global accuracy rates and $\mathrm{sym}(r)$ the row-stochastic matrix on $\Vzero$ with diagonal $r$ and off-diagonal mass $1-r$ spread uniformly. For edge $(i,j)$,
 \[
 M^{ij}_{k,t}=\begin{cases}
 \mathrm{sym}(\nu^{ij}_{k}), & \text{scalar override},\\
@@ -90,34 +112,34 @@ B^{ij}_{k}, & \text{matrix override},\\
 \mathrm{sym}(\rho_k), & \text{otherwise},
 \end{cases}
 \]
-with $B^{ij}_{k}$ row-stochastic on $\Yset$; overrides are unilateral and leave the remaining ordered pairs unchanged.
+with $B^{ij}_{k}$ row-stochastic on $\Vzero$; overrides are unilateral and leave the remaining ordered pairs unchanged.
 \end{definition}
 
-\begin{definition}[Three-layer stochastic cascade]
-Each layer $k\in\{\mathrm{out},\mathrm{base},\mathrm{in}\}$ is a row-stochastic matrix on $\Yset$:
+\begin{definition}[Single composite transition kernel]
+Let $s=\mathbf{V}_{ij}(a_{it})\in\Vzero$. Each layer $M_{k,t}^{ij}(\cdot,\cdot\mid H_t,a_t,\xi_t)\ge0$ is row-stochastic on $\Vzero$ and contact-extended as in Definition~7; the cascade $x\sim\Mout(s,\cdot)$, $u\sim\Mbase(x,\cdot)$, $v\sim\Min(u,\cdot)$ has content block $\Pi_t^{ij}=\Mout\Mbase\Min|_{\Vset}$.
+The composite kernel
+\[
+C_t^{ij}=\Mout\,\Mbase\,\Min\in\Delta(\Yset)^{\Vzero}
+\]
+is the row-stochastic transition matrix from $\Vzero$ to $\Delta(\Yset)$ with coordinates
 \[
 \begin{aligned}
-M_{k,t}^{ij}(u,v\mid H_t,a_t,\xi_t)&\ge 0,\\
-\sum_{v\in\Yset}M_{k,t}^{ij}(u,v\mid H_t,a_t,\xi_t)&=1 .
+C_t^{ij}(s,\emptyset)&=1-p_{ij,t},\\
+C_t^{ij}(s,\perp)&=p_{ij,t}(1-q_{ij,t}),\\
+C_t^{ij}(s,v)&=p_{ij,t}\,q_{ij,t}\,\Pi_t^{ij}(s,v),\quad v\in\Vset,
 \end{aligned}
 \]
-Conditionally on $D_{ij,t}=1$, with signal $\mathbf{V}_{ij}(a_{it})$,
-\begin{align*}
-x_{ij,t}&\sim \Mout\big(\mathbf{V}_{ij}(a_{it}),\cdot\mid H_t,a_t,\xi_t\big),\\
-u_{ij,t}&\sim \Mbase\big(x_{ij,t},\cdot\mid H_t,a_t,\xi_t\big),\\
-y_{ij,t}&\sim \Min\big(u_{ij,t},\cdot\mid H_t,a_t,\xi_t\big).
-\end{align*}
+where $p_{ij,t},q_{ij,t}\in[0,1]$ and $\sum_{v\in\Vset}\Pi_t^{ij}(s,v)=1$, hence $\sum_{y\in\Yset}C_t^{ij}(s,y)=1$.
+$C_t^{ij}(s,v)$ covers accurate reading and shifted misreading; for $s=\zidle$, positive mass on $\perp$ or $\Vset$ is the false-positive noise law.
 \end{definition}
 
-\begin{definition}[Extended kernel over $\{\perp,\emptyset\}$]
-$\emptyset$ denotes no detection and lies outside the channel: $D_{ij,t}=0\Rightarrow y_{ij,t}=\emptyset$. $\perp$ denotes contact without content; readable values are $\zero$ or $v\neq\zero$. For conditional disclosure probability $q$, extend a layer kernel $P$ by
+\begin{definition}[Contact extension of a layer kernel]
+For conditional disclosure probability $q$, extend a layer kernel $P$ on $\Vzero$ to $\Vzero\cup\{\perp\}$ by
 \[
 \widetilde P=\begin{pmatrix} qP & (1-q)\one\\[2pt] \zero^{\mathsf T} & 1\end{pmatrix},
 \]
-with $q=1$ on the remaining layers so that $\perp$ is absorbing unless a scenario declares another row. The end-to-end kernel after detection is
-\[
-C=\Mout\,\Mbase\,\Min .
-\]
+with $q=1$ on the remaining layers so that $\perp$ is absorbing unless a scenario declares another row.
+The $\emptyset$ coordinate is not a layer state but the kernel mass $1-p_{ij,t}$ of $C_t^{ij}$, so $\Ybar=\Yset$ is the single unified output alphabet and no observation layer is appended.
 A common shock $\xi_t$ may correlate rows across ordered pairs; the conditional expectation of the product need not equal the product of conditional expectations.
 \end{definition}
 
@@ -125,8 +147,8 @@ A common shock $\xi_t$ may correlate rows across ordered pairs; the conditional 
 Let $\mathcal{H}_t$ be the set of histories reachable under admissible strategies, with $H_0$ fixed. The path measure factorises as
 \[
 \begin{aligned}
-\pr(H_T)=\prod_{t=0}^{T-1}\pr(a_t\mid I_t)\,\pr(D_t\mid H_t,a_t)\cdot{}\\
-\pr(y_t\mid D_t,H_t,a_t,\xi_t)\,\pr(\xi_t\mid H_t),
+\pr(H_T)=\prod_{t=0}^{T-1}\pr(a_t\mid I_t)\cdot{}\\
+\pr(y_t\mid H_t,a_t,\xi_t)\,\pr(\xi_t\mid H_t),
 \end{aligned}
 \]
 and $\pr(H_{t+1}\mid H_t,a_t)$ is the transition kernel $K_t$ induced by Definitions~4--8. A strategy is implementable iff it is measurable with respect to $\sigma(I_{it})$ for every $t$.
@@ -135,9 +157,9 @@ and $\pr(H_{t+1}\mid H_t,a_t)$ is the transition kernel $K_t$ induced by Definit
 \begin{definition}[Information-key encoding and observation partition]
 Let $\mathcal{I}_{it}$ be the finite image of $\Phi_{it}$ and $\kappa_{it}=\Phi_{it}(H_t)\in\mathcal{I}_{it}$ the information key. The observation alphabet on each ordered pair partitions into
 \[
-\{\emptyset\}\ \sqcup\ \{\perp\}\ \sqcup\ \{\zero\}\ \sqcup\ \{v\neq\zero\},
+\Ybar=\{\emptyset\}\ \sqcup\ \{\perp\}\ \sqcup\ \{v_0\}\ \sqcup\ \{v\in\Vset:v\neq v_0\},
 \]
-with $\emptyset$ excluded from the channel rows. A behavioural strategy is a map $\pi_{it}:\mathcal{I}_{it}\to\Delta(\Afeas)$; two histories with the same key induce the same action distribution. The recorded encoding space for the N=8 trajectory engine is 17{,}280 keys, of which 783 information sets were visited.
+with $\emptyset$ carrying the kernel mass $1-p_{ij,t}$ rather than a layer row. A behavioural strategy is a map $\pi_{it}:\mathcal{I}_{it}\to\Delta(\Afeas)$; two histories with the same key induce the same action distribution. The recorded encoding space for the N=8 trajectory engine is 17{,}280 keys, of which 783 information sets were visited.
 \end{definition}
 
 \begin{definition}[Resource monotonicity and absorbing exit]
@@ -152,9 +174,16 @@ componentwise, since costs are non-negative. An absorbing exit is a state $e_i\i
 Settlement and history update are componentwise:
 \begin{align*}
 b_{i,t+1}&=\big[b_{it}-c_i(a_t,H_t)+g_i(H_t,a_t)\big]_+,\\
-H_{t+1}&=H_t\oplus(a_t,D_t,y_t,b_{t+1},\xi_t),
+H_{t+1}&=H_t\oplus(a_t,y_t,b_{t+1},\xi_t),
 \end{align*}
-where $\oplus$ appends without overwriting. Terminal evaluation is $\mathbf{J}_i(\pi)=\E_\pi[U_i(H_T)]$ and the scalar payoff used for choice is $V_i(\pi)=\E_\pi[s_i(H_T)]$.
+where $\oplus$ appends without overwriting. Terminal evaluation and the scalar payoff used for choice are
+\[
+\mathbf{J}_i(\pi)=\E_\pi[U_i(H_T)],\qquad V_i(\pi)=\E_\pi[s_i(H_T)],
+\]
+\[
+\not\exists f:\ s_i=f(U_i),\qquad \not\exists g:\ V_i=g(\mathbf{J}_i),
+\]
+so the multi-dimensional objective outcome and the choice preference remain separate functionals.
 \end{definition}
 
 \section{Identification, Reduction, and Equilibrium Bounds}
@@ -163,9 +192,9 @@ where $\oplus$ appends without overwriting. Terminal evaluation is $\mathbf{J}_i
 Fix the observation $\sigma$-algebra generated by $(u,y)$. Two parameterisations $\theta,\theta'$ are observationally equivalent, $\theta\sim\theta'$, iff
 \[
 \pr_\theta(y=v\mid u)=\pr_{\theta'}(y=v\mid u)
-\quad\forall u,v\in\Yset .
+\quad\forall u,v\in\Ybar .
 \]
-A functional $\psi(\theta)$ is identified iff $\theta\sim\theta'\Rightarrow\psi(\theta)=\psi(\theta')$; an intervention $\mathrm{do}(L_k\leftarrow L_k')$ is identified iff $\pr_\theta(y\mid u,\mathrm{do})=\pr_{\theta'}(y\mid u,\mathrm{do})$ for all $\theta\sim\theta'$.
+The $\emptyset$ coordinate is the kernel mass $1-p_{ij,t}$, so equivalence on the discovered restriction reduces to $\pr_\theta(y=v\mid u,\ y\neq\emptyset)$ for $u,v\in\Yset\setminus\{\emptyset\}$. A functional $\psi(\theta)$ is identified iff $\theta\sim\theta'\Rightarrow\psi(\theta)=\psi(\theta')$; an intervention $\mathrm{do}(L_k\leftarrow L_k')$ is identified iff $\pr_\theta(y\mid u,\mathrm{do})=\pr_{\theta'}(y\mid u,\mathrm{do})$ for all $\theta\sim\theta'$.
 \end{definition}
 
 \begin{definition}[$\epsilon$-coarse correlated equilibrium]
@@ -299,7 +328,7 @@ Within a family of $m$ ordered $p$-values $p_{(1)}\le\dots\le p_{(m)}$, Benjamin
 \[
 q_{(k)}=\min_{j\ge k}\frac{m}{j}\,p_{(j)} .
 \]
-Let $\hat\theta$ denote estimated effects, $s_0=1.5\,\mathrm{median}|\hat\theta|$, and $\mathrm{PSE}=1.5\,\mathrm{median}_{|\hat\theta|<2.5s_0}|\hat\theta|$; the Lenth comparison is $|\hat\theta|/\mathrm{PSE}$ against its reference law. Tier-1 requires $|\hat\theta|>10^{-4}$ and conventional $p$, adjusted $q$, and Lenth $p$ all below $0.01$.
+Let $\hat\theta_k$ denote estimated effects, $s_0=1.5\,\mathrm{median}_k|\hat\theta_k|$, and $\mathrm{PSE}=1.5\,\mathrm{median}_{|\hat\theta_k|<2.5s_0}|\hat\theta_k|$; the Lenth comparison is $|\hat\theta_k|/\mathrm{PSE}$ against its reference law. Tier-1 requires $|\hat\theta_k|>10^{-4}$ and conventional $p$, adjusted $q$, and Lenth $p$ all below $0.01$.
 \end{definition}
 
 The main design is a 64-row Walsh orthogonal array plus 4 centre rows, with 10 independent environment-matrix ensembles per row; degeneracy and negligibility cut-offs are $10^{-6}$ and $10^{-4}$.
@@ -311,9 +340,9 @@ y=\beta_0+\sum_k\beta_k x_k+\sum_{k<\ell}\beta_{k\ell}x_kx_\ell+\varepsilon .
 \]
 Four centre rows $x=\mathbf{0}$ give the curvature contrast
 \[
-\widehat\gamma=\bar y_{\mathrm{factorial}}-\bar y_{\mathrm{centre}},
+\Delta_{\mathrm{curv}}=\widehat\gamma=\bar y_{\mathrm{factorial}}-\bar y_{\mathrm{centre}},
 \]
-tested within the same ANOVA/BH/Lenth family.
+with $\beta_{k\ell}$ the aliased interaction coefficients, tested within the same ANOVA/BH/Lenth family.
 \end{definition}
 
 \begin{definition}[Solver update and average policy]
@@ -414,7 +443,7 @@ Resource-overdraw violation rate & $0.0$ & $0.0$ & $0.0$\\
 Fr\'echet marginal maximum error (16 rows, locked marginals) & $0.0$ & $0.0$ & \nrr\\
 Zero-drift fixed-budget retraining alignment error & $0.0$ & \nrr & $0.0$\\
 Max cross-run standard deviation over independent initializations vs.\ multi-branch alert threshold $0.02$ & \nrr & \nrr & $0.004203$ (6 dims, $<0.02$)\\
-Global Dirichlet out-of-sample drift, 50 environments per band: $>2\mathrm{SE}$ dimension share & reported & reported & reported; response-amplitude gate FAILED for \texttt{risk\_alert\_rate}\\
+Global Dirichlet out-of-sample drift, 50 environments per band: $>2\mathrm{SE}$ dimension share & $4/4$ & $6/6$ & $5/6$ (\texttt{risk\_alert\_rate} below amplitude gate)\\
 Theoretically inert factor \texttt{joint\_det\_corr}: Tier-1 false positives after three gates & $0$ & \nrr & $0$ (12 main + 96 Fr\'echet effects)\\
 \bottomrule
 \end{tabular}
@@ -441,19 +470,41 @@ where $\mathcal{S}$ partitions $\mathcal{N}$ into strategy-sharing groups, $\mat
 \end{definition}
 
 \begin{definition}[Peer]
-$\mathcal{T}_{\mathrm{P}}=\langle \mathcal{N},8,\mathcal{A}_i,b_{i0},c_i,g_i,U_i(H_T)\rangle$ with $|\mathcal{N}|=8$, $K=4$, $|\mathcal{A}_i|=5$, $b_{i0}=(14,14)$, a two-dimensional cost matrix, equal-share tie settlement, and terminal utility $U_i(H_T)$ in four dimensions $(u_{\mathrm{win}},u_{\mathrm{res}},u_{\mathrm{stab}},u_{\mathrm{distract}})$. Strategy groups are shared across symmetric players; the baseline declares 56 ordered pairs and 168 transition matrices.
+The scenario tuple is
+\[
+\mathcal{T}_{\mathrm{P}}=\langle \mathcal{N},8,\mathcal{A}_i,b_{i0},
+c_i,g_i,U_i(H_T)\rangle,
+\]
+with $|\mathcal{N}|=8$, $K=4$, $|\mathcal{A}_i|=5$, $b_{i0}=(14,14)$, a two-dimensional cost matrix, equal-share tie settlement, and terminal utility $U_i(H_T)$ in four dimensions $(u_{\mathrm{win}},u_{\mathrm{res}},u_{\mathrm{stab}},u_{\mathrm{distract}})$. Strategy groups are shared across symmetric players; the baseline declares 56 ordered pairs and 168 transition matrices.
 \end{definition}
 
 \begin{definition}[Hierarchy]
-$\mathcal{T}_{\mathrm{H}}=\langle \mathcal{N},16,\mathcal{A}_i,b_{i0},c_i,g_i,U_i(H_T)\rangle$ with $|\mathcal{N}|=8$, $|\mathcal{A}_i|=5$, a four-group cost tensor, $b_{i0}$ proportional to the horizon-scaled maximum cost, and terminal utility in five dimensions $(u_{\mathrm{merit}},u_{\mathrm{res}},u_{\mathrm{trust}},u_{\mathrm{escalation}},u_{\mathrm{conceal}})$ plus diagnostics.
+The scenario tuple is
+\[
+\mathcal{T}_{\mathrm{H}}=\langle \mathcal{N},16,\mathcal{A}_i,b_{i0},
+c_i,g_i,U_i(H_T)\rangle,
+\]
+with $|\mathcal{N}|=8$, $|\mathcal{A}_i|=5$, a four-group cost tensor, $b_{i0}$ proportional to the horizon-scaled maximum cost, and terminal utility in five dimensions $(u_{\mathrm{merit}},u_{\mathrm{res}},u_{\mathrm{trust}},u_{\mathrm{escalation}},u_{\mathrm{conceal}})$ plus diagnostics.
 \end{definition}
 
 \begin{definition}[Market P1]
-$\mathcal{T}_{\mathrm{M}}=\langle \mathcal{N},16,\mathcal{A}_i,b_{i0},c_i,g_i,U_i(H_T)\rangle$ with $|\mathcal{N}|=8$, four role groups (informed $I$, broker $B$, followers $F$, retail $R$), $|\mathcal{A}_i|=5$, two-dimensional costs, $b_{i0}=(21.6,10.4)\times\texttt{budget\_level}$, and six terminal dimensions $(u_{\alpha},u_{\mathrm{res}},u_{\mathrm{price\_stab}},u_{\mathrm{herding}},u_{\mathrm{manip}},\texttt{risk\_alert\_rate})$. The endogenous leaking-signal term is
+The scenario tuple is
+\[
+\mathcal{T}_{\mathrm{M}}=\langle \mathcal{N},16,\mathcal{A}_i,b_{i0},
+c_i,g_i,U_i(H_T)\rangle,
+\]
+with $|\mathcal{N}|=8$, four role groups (informed $I$, broker $B$, followers $F$, retail $R$), $|\mathcal{A}_i|=5$, two-dimensional costs, $b_{i0}=(21.6,10.4)\times\texttt{budget\_level}$, and six terminal dimensions
+\[
+\begin{aligned}
+&(u_{\alpha},u_{\mathrm{res}},u_{\mathrm{price\_stab}},\\
+&\qquad u_{\mathrm{herding}},u_{\mathrm{manip}},\texttt{risk\_alert\_rate}).
+\end{aligned}
+\]
+The endogenous leaking-signal term is
 \[
 G_{\mathrm{leak}}(H_T)=\kappa\,\big[\textstyle\sum_{t}(F_t+R_t)\big]_+,\qquad \kappa=1.25,
 \]
-subject to an accountability deduction when an alert fires at deviation threshold $0.52$; $\texttt{risk\_alert\_rate}$ is the alert frequency over 16 periods.
+The signal term is subject to an accountability deduction when an alert fires at deviation threshold $0.52$; $\texttt{risk\_alert\_rate}$ is the alert frequency over 16 periods.
 \end{definition}
 
 \begin{table}[t]
@@ -470,6 +521,7 @@ Main design & 64 Walsh rows + 4 centre rows, 10 ensembles per row\\
 Evaluation & 65{,}536 trajectories; independent evaluation streams\\
 Peer / Hierarchy budget & per-batch training budget (archive-specific)\\
 Market P1 budget & 3{,}276 paths per config.\ per round $\times$ 360 rounds; 10 replicates\\
+Repository & \multicolumn{1}{@{}l@{}}{\url{https://github.com/qy-777/megumi}}\\
 Archive tag & \texttt{v2026.12.16}, commit \texttt{d8651875}\\
 Audit paths (under \texttt{results/}) & \texttt{megumi\_n8\_t8/}: \texttt{audit\_manifest.json}\newline
 \texttt{crosscheck\_details.json},\ \texttt{baseline\_diagnostics.json}\newline

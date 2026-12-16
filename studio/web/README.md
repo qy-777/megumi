@@ -5,15 +5,15 @@
 
 ## 启动
 
-Windows 在仓库根目录执行 `start_desktop.cmd`（或 `.\web\start.cmd` 走浏览器版）。
-桌面壳由 `desktop/app.py` 启动空闲端口（优先 8000）上的 FastAPI，并打开
-1360×860 的 PyWebView 原生窗口；`python desktop/app.py --check` 只检查服务与静态资源。
+Windows 在仓库根目录执行 `studio/start_desktop.cmd`（或 `studio/web/start.cmd` 走浏览器版）。
+桌面壳由 `studio/desktop/app.py` 启动空闲端口（优先 8000）上的 FastAPI，并打开
+1360×860 的 PyWebView 原生窗口；`python studio/desktop/app.py --check` 只检查服务与静态资源。
 
 首次安装：
 
 ```sh
-.venv/Scripts/python -m pip install -r requirements-demo.txt
-cd web && npm ci && npm run build
+.venv/Scripts/python -m pip install -r studio/requirements.txt
+cd studio/web && npm ci && npm run build
 ```
 
 开发预览：`npm run dev`（Vite 把 `/api` 代理到 127.0.0.1:8000）。
@@ -30,7 +30,7 @@ cd web && npm ci && npm run build
 3. 热重载会重读配置并清除临时调参。错误模板单独列出。修正后再次刷新，运行世界体检，再试玩或导出 .megumi 包。
 
 热重载解析配置文件，不执行 Mod 中的任意程序。新增引擎机制需要在源码中实现并重新打包。
-浏览器版和无图形环境可复制路径。桌面检查请运行 `python desktop/app.py --check`。
+浏览器版和无图形环境可复制路径。桌面检查请运行 `python studio/desktop/app.py --check`。
 
 ## 验收
 

@@ -212,8 +212,10 @@ def test_desktop_check():
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
     root = Path(__file__).resolve().parents[1]
-    proc = subprocess.run([sys.executable, 'desktop/app.py', '--check', '--port', str(port)],
-                          cwd=root, capture_output=True, text=True, timeout=90)
+    import os
+    env = dict(os.environ, PYTHONPATH=str(root / 'studio'))
+    proc = subprocess.run([sys.executable, 'studio/desktop/app.py', '--check', '--port', str(port)],
+                          cwd=root, env=env, capture_output=True, text=True, timeout=90)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     report = json.loads(proc.stdout.strip().splitlines()[-1])
     assert report['ok'] and report['index'] and report['assets'] >= 1 and report['page']

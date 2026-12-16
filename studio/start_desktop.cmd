@@ -11,7 +11,7 @@ echo Starting MEGUMI Studio...
 if errorlevel 1 (
   echo.
   echo Startup failed. Install dependencies with:
-  echo   %PY% -m pip install -r requirements-demo.txt
+  echo   %PY% -m pip install -r requirements.txt
   echo   cd web ^&^& npm ci ^&^& npm run build
   pause
 )
