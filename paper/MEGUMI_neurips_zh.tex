@@ -13,12 +13,21 @@
 \setCJKmainfont[BoldFont=FandolSong-Bold.otf,ItalicFont=FandolKai-Regular.otf]{FandolSong-Regular.otf}
 \setCJKsansfont[BoldFont=FandolHei-Bold.otf]{FandolHei-Regular.otf}
 \setmainfont{Times New Roman}
+\linespread{1.06}
 \renewcommand{\abstractname}{摘要}
 \renewcommand{\refname}{参考文献}
 \renewcommand{\tablename}{表}
 \renewcommand{\figurename}{图}
+\makeatletter
+\renewcommand{\@noticestring}{预印本。}
+\makeatother
 \usepackage[unicode,colorlinks]{hyperref}
 \input{neurips_common.tex}
+
+% Keep the semicolon glyph mapped to ASCII ";" when text is copied from the PDF.
+\newCJKfontfamily\megumisemifont{FandolSong-Regular.otf}
+\catcode`\;=13
+\def;{{\megumisemifont\char`\;}}
 
 \title{\papertitle}
 \author{Sun Wu \\
@@ -28,8 +37,11 @@
 \maketitle
 
 \begin{abstract}
-\bi{现有不完美信息多智能体基准（如 OpenSpiel、Melting Pot）通常把「行动是否被发现」与「内容失真」混为一谈，缺少「仅知接触而不知内容」的元数据观测与动态多维资源约束，也普遍没有把求解器数值误差与样本外漂移分开复核的标准化审计协议。本文开源 MEGUMI：一个 GPU 加速的模块化多方动态博弈基准与审计套件。它在任意有限有向网络上统一建模联合发现、接触元数据、表达—传播—解码三层失真与硬资源可行域，并由同一内核驱动两大标准测试场景（平级多方竞争与纵向多级科层，覆盖 $N\in\{8,16,32\},T\in\{8,16,24\}$）。MEGUMI 内置四级可复核审计流水线：小规模全树精确对拍（最大绝对误差 0.0）、参数接线与健康闸门校准、正交设计与 BH-FDR/Lenth 一级证据过滤，以及零扰动 Oracle 对齐的双口径样本外与保分布约简评估。基于 CFR+/MCCFR 基线的诊断评估揭示了标准近似求解器在均值—下尾（CVaR-10\%）分化、状态约简联合分布失真（KL 达 14.77）及跨拓扑单边信道退化反向响应上的脆弱性，证明该基准具有区分度与研究价值。}%
-{Existing benchmarks for multi-agent games with imperfect information, such as OpenSpiel and Melting Pot, usually conflate whether an action was detected with how its content was distorted. They rarely expose contact-only metadata, the observation that an exchange occurred without its content, or dynamic multidimensional resource constraints. Standard protocols for auditing solver error and out-of-sample drift are also missing. We release MEGUMI, a GPU-accelerated modular benchmark and auditing suite for multi-agent dynamic games. On any finite directed network it models joint detection, contact metadata, three-layer expression--transmission--decoding distortion and hard resource feasibility sets. The same kernel drives two canonical scenario suites, peer competition and multi-tier bureaucracy, covering $N\in\{8,16,32\}$ and $T\in\{8,16,24\}$. MEGUMI ships a four-stage reproducible audit pipeline: exact full-tree cross-checking on a small game (maximum absolute error 0.0), parameter-wiring and health-gate calibration, orthogonal designs with BH-FDR/Lenth tier-1 evidence filtering, and zero-shift Oracle-aligned dual-protocol out-of-sample and distribution-preserving reduction evaluation. Baseline diagnostics with CFR+/MCCFR show where standard approximate solvers fail: mean versus lower-tail (CVaR-10\%) divergence, joint distribution distortion under state reduction (KL up to 14.77), and reversed responses to unilateral channel degradation across topologies. These results establish the discriminative power of the benchmark and its value for studying multi-agent interaction.}
+在现实的多方协作与竞争中，一条消息发出后迟迟没有回音，旁观者却可能仅凭“双方有过接触”就提前介入，而发起方花时间核实又会挤占后续履约所需的资源。现有的不完美信息博弈与交互仿真工具大多把“行动是否被看见”与“内容是否听错”混在一起，既难以刻画“只知接触、不知内容”的旁观线索，也缺少将求解器误差、模型简化误差与环境漂移分开检验的统一流程。
+
+为此，本文提出多方动态博弈仿真基准与审计套件 \textbf{MEGUMI}。它在有限有向网络上统一刻画联合发现、接触线索、表达—传播—解码三层失真以及多维硬资源约束，并由同一套计算规则驱动平级多方竞争与纵向多级科层两类典型交互场景（规模覆盖 8 至 32 人、8 至 24 期）。为保证比较结果可复核，MEGUMI 配套了完整的检验流程：先在可穷举的小规模博弈上完成全树精确对拍，再通过参数接线检查、基准参数校准、正交实验过滤与样本外环境扰动测试，把算法近似误差与机制本身的效果清晰分开。
+
+基于 CFR+ 与轨迹采样基线的对照实验显示，该基准能够暴露常规近似方法的多类盲区：信息更透明时，整体平均表现与最不利一成局面的走势可能背离；合并同类记录虽几乎不改变均值，却会严重扭曲终局联合分布；而同一类局部信道退化，在平级竞争与科层上报中甚至会引发方向相反的收益变化。
 \end{abstract}
 
 \input{neurips_body.tex}
