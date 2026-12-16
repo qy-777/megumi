@@ -1,0 +1,485 @@
+% MEGUMI formal specification. Pure formal content: definitions, kernels,
+% propositions with proofs, verification invariants, artifact manifest.
+\documentclass[11pt,twocolumn]{article}
+\usepackage{amsmath,amssymb,amsthm,booktabs}
+\usepackage[margin=0.85in]{geometry}
+\usepackage{array}
+\newtheorem{definition}{Definition}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newcommand{\Afeas}{\mathcal{A}_i(b_{it})}
+\newcommand{\Mout}{M_{\text{out}}}
+\newcommand{\Mbase}{M_{\text{base}}}
+\newcommand{\Min}{M_{\text{in}}}
+\newcommand{\Yset}{\mathcal{Y}}
+\newcommand{\one}{\mathbf{1}}
+\newcommand{\zero}{\mathbf{0}}
+\newcommand{\pr}{\mathrm{Pr}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\KL}{\mathrm{KL}}
+\newcommand{\TVD}{\mathrm{TVD}}
+\newcommand{\nrr}{\text{n/r}}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\tabcolsep}{4pt}
+\emergencystretch=2em
+\tolerance=2000
+
+\title{MEGUMI: Formal Transition Semantics, Identification Bounds, and Verification Invariants}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We specify a discrete-time transition tuple for a finite population under six interference layers and hard resource constraints: joint detection, expression, transmission, decoding, information filtering, and private-record feedback. We prove interventional non-identifiability of the composite channel under the observation filtration $\{\perp,\emptyset\}$, and state three sufficient conditions for a distribution-preserving state reduction with an induction proof and a minimal counterexample. We give statistical gating criteria, cross-scenario exact-agreement invariants, and an artifact manifest fixing the seed, training budgets, and audit paths used to certify implementation correctness and absence of overfitting.
+\end{abstract}
+
+\section{Formal System and Transition Kernel}
+
+\begin{definition}[System tuple]
+The system is the tuple
+\[
+\begin{aligned}
+\mathcal{G}=\langle \mathcal{N}, T, \{\mathcal{A}_i\}, \{c_i,g_i\},\{\Phi_{it}\},\\
+\Yset, \{p_{ij,t}\},\{\Mout,\Mbase,\Min\}, \{U_i\}\rangle ,
+\end{aligned}
+\]
+with $\mathcal{N}=\{1,\dots,N\}$, $t=0,\dots,T-1$, $\Yset=\{1,\dots,K\}\cup\{\perp\}$, joint action space $\mathcal{A}=\prod_{i\in\mathcal{N}}\mathcal{A}_i$, and shock $\xi_t$.
+\end{definition}
+
+\begin{definition}[Six-layer interference operator]
+The interference layers are the ordered tuple
+\[
+\mathcal{L}=(L_{\mathrm{det}},L_{\mathrm{out}},L_{\mathrm{base}},
+L_{\mathrm{in}},L_{\Phi},L_{\mathrm{rec}}),
+\]
+acting on $(H_t,a_t,\xi_t)$ in that order: $L_{\mathrm{det}}$ produces the joint detection vector, $L_{\mathrm{out}},L_{\mathrm{base}},L_{\mathrm{in}}$ apply the three stochastic matrices, $L_{\Phi}$ filters the appended record into private information, and $L_{\mathrm{rec}}$ closes the feedback by making $I_{i,t+1}$ a function of $H_{t+1}$. A layer intervention $\mathrm{do}(L_k\leftarrow L_k')$ changes only the corresponding conditional factor.
+\end{definition}
+
+\begin{definition}[Hard resource feasible set and information filtration]
+Let $b_{it}\in\mathbb{R}_+^{d_i}$ be opening balances and $c_i(a,H_t)\in\mathbb{R}_+^{d_i}$ a cost vector. Componentwise,
+\[
+\begin{aligned}
+\Afeas&=\{a\in\mathcal{A}_i:\ c_i(a,H_t)\le b_{it}\},\\
+I_{it}&=\Phi_{it}(H_t)\subseteq H_t .
+\end{aligned}
+\]
+Admissible behavioural strategies satisfy $\pi_{it}(\cdot\mid I_{it})\in\Delta(\Afeas)$ and $a_{it}\sim\pi_{it}(\cdot\mid I_{it})$; a known resource condition altering the legal set must appear in the information key or in an observable legal-action mask.
+\end{definition}
+
+\begin{definition}[Joint detection and Fr\'echet bounds]
+For $j\neq i$,
+\[
+p_{ij,t}=\pr(D_{ij,t}=1\mid H_t,a_t),\qquad D_{ij,t}\in\{0,1\}.
+\]
+For two receivers with marginals $p,q$ and any copula preserving them,
+\[
+\max(0,p+q-1)\ \le\ r_{12}\ \le\ \min(p,q),
+\]
+for $r_{12}=\pr(D_1=1,D_2=1)$; the independent value $pq$ lies inside the interval.
+\end{definition}
+
+\begin{definition}[Edge-level overrides of the three kernels]
+Let $\rho=(\rho_{\mathrm{out}},\rho_{\mathrm{base}},\rho_{\mathrm{in}})$ be global accuracy rates and $\mathrm{sym}(r)$ the row-stochastic matrix with diagonal $r$ and off-diagonal mass $1-r$ spread uniformly. For edge $(i,j)$,
+\[
+M^{ij}_{k,t}=\begin{cases}
+\mathrm{sym}(\nu^{ij}_{k}), & \text{scalar override},\\
+B^{ij}_{k}, & \text{matrix override},\\
+\mathrm{sym}(\rho_k), & \text{otherwise},
+\end{cases}
+\]
+with $B^{ij}_{k}$ row-stochastic on $\Yset$; overrides are unilateral and leave the remaining ordered pairs unchanged.
+\end{definition}
+
+\begin{definition}[Three-layer stochastic cascade]
+Each layer $k\in\{\mathrm{out},\mathrm{base},\mathrm{in}\}$ is a row-stochastic matrix on $\Yset$:
+\[
+\begin{aligned}
+M_{k,t}^{ij}(u,v\mid H_t,a_t,\xi_t)&\ge 0,\\
+\sum_{v\in\Yset}M_{k,t}^{ij}(u,v\mid H_t,a_t,\xi_t)&=1 .
+\end{aligned}
+\]
+Conditionally on $D_{ij,t}=1$, with signal $\mathbf{V}_{ij}(a_{it})$,
+\begin{align*}
+x_{ij,t}&\sim \Mout\big(\mathbf{V}_{ij}(a_{it}),\cdot\mid H_t,a_t,\xi_t\big),\\
+u_{ij,t}&\sim \Mbase\big(x_{ij,t},\cdot\mid H_t,a_t,\xi_t\big),\\
+y_{ij,t}&\sim \Min\big(u_{ij,t},\cdot\mid H_t,a_t,\xi_t\big).
+\end{align*}
+\end{definition}
+
+\begin{definition}[Extended kernel over $\{\perp,\emptyset\}$]
+$\emptyset$ denotes no detection and lies outside the channel: $D_{ij,t}=0\Rightarrow y_{ij,t}=\emptyset$. $\perp$ denotes contact without content; readable values are $\zero$ or $v\neq\zero$. For conditional disclosure probability $q$, extend a layer kernel $P$ by
+\[
+\widetilde P=\begin{pmatrix} qP & (1-q)\one\\[2pt] \zero^{\mathsf T} & 1\end{pmatrix},
+\]
+with $q=1$ on the remaining layers so that $\perp$ is absorbing unless a scenario declares another row. The end-to-end kernel after detection is
+\[
+C=\Mout\,\Mbase\,\Min .
+\]
+A common shock $\xi_t$ may correlate rows across ordered pairs; the conditional expectation of the product need not equal the product of conditional expectations.
+\end{definition}
+
+\begin{definition}[Reachable histories and path measure]
+Let $\mathcal{H}_t$ be the set of histories reachable under admissible strategies, with $H_0$ fixed. The path measure factorises as
+\[
+\begin{aligned}
+\pr(H_T)=\prod_{t=0}^{T-1}\pr(a_t\mid I_t)\,\pr(D_t\mid H_t,a_t)\cdot{}\\
+\pr(y_t\mid D_t,H_t,a_t,\xi_t)\,\pr(\xi_t\mid H_t),
+\end{aligned}
+\]
+and $\pr(H_{t+1}\mid H_t,a_t)$ is the transition kernel $K_t$ induced by Definitions~4--8. A strategy is implementable iff it is measurable with respect to $\sigma(I_{it})$ for every $t$.
+\end{definition}
+
+\begin{definition}[Information-key encoding and observation partition]
+Let $\mathcal{I}_{it}$ be the finite image of $\Phi_{it}$ and $\kappa_{it}=\Phi_{it}(H_t)\in\mathcal{I}_{it}$ the information key. The observation alphabet on each ordered pair partitions into
+\[
+\{\emptyset\}\ \sqcup\ \{\perp\}\ \sqcup\ \{\zero\}\ \sqcup\ \{v\neq\zero\},
+\]
+with $\emptyset$ excluded from the channel rows. A behavioural strategy is a map $\pi_{it}:\mathcal{I}_{it}\to\Delta(\Afeas)$; two histories with the same key induce the same action distribution. The recorded encoding space for the N=8 trajectory engine is 17{,}280 keys, of which 783 information sets were visited.
+\end{definition}
+
+\begin{definition}[Resource monotonicity and absorbing exit]
+The feasible-set correspondence satisfies
+\[
+\Afeas' \subseteq \Afeas\quad\text{whenever}\quad b'_{it}\le b_{it}
+\]
+componentwise, since costs are non-negative. An absorbing exit is a state $e_i\in H_t$ with $\Afeas=\{\mathrm{idle}\}$ and zero cost for every $t'\ge t$; it is a terminal condition of the resource process, not an endogenous change of the edge set.
+\end{definition}
+
+\begin{definition}[Resource accounting and history append]
+Settlement and history update are componentwise:
+\begin{align*}
+b_{i,t+1}&=\big[b_{it}-c_i(a_t,H_t)+g_i(H_t,a_t)\big]_+,\\
+H_{t+1}&=H_t\oplus(a_t,D_t,y_t,b_{t+1},\xi_t),
+\end{align*}
+where $\oplus$ appends without overwriting. Terminal evaluation is $\mathbf{J}_i(\pi)=\E_\pi[U_i(H_T)]$ and the scalar payoff used for choice is $V_i(\pi)=\E_\pi[s_i(H_T)]$.
+\end{definition}
+
+\section{Identification, Reduction, and Equilibrium Bounds}
+
+\begin{definition}[Observational equivalence and identifiability]
+Fix the observation $\sigma$-algebra generated by $(u,y)$. Two parameterisations $\theta,\theta'$ are observationally equivalent, $\theta\sim\theta'$, iff
+\[
+\pr_\theta(y=v\mid u)=\pr_{\theta'}(y=v\mid u)
+\quad\forall u,v\in\Yset .
+\]
+A functional $\psi(\theta)$ is identified iff $\theta\sim\theta'\Rightarrow\psi(\theta)=\psi(\theta')$; an intervention $\mathrm{do}(L_k\leftarrow L_k')$ is identified iff $\pr_\theta(y\mid u,\mathrm{do})=\pr_{\theta'}(y\mid u,\mathrm{do})$ for all $\theta\sim\theta'$.
+\end{definition}
+
+\begin{definition}[$\epsilon$-coarse correlated equilibrium]
+Let $\Pi_i$ collect strategies satisfying the filtration and feasibility constraints above, and let $\mu$ be a joint distribution over whole strategy profiles. The ex-ante deviation gain is
+\[
+e_i(\mu)=\sup_{\tau_i\in\Pi_i}\E_{\pi\sim\mu}\!\left[V_i(\tau_i,\pi_{-i})-V_i(\pi)\right],
+\]
+and $\mu$ is an $\epsilon$-coarse correlated equilibrium iff $e_i(\mu)\le\epsilon$ for all $i\in\mathcal{N}$.
+\end{definition}
+
+For round-$r$ profile $\pi^r$ with weights $w_r\ge0$, $W=\sum_r w_r>0$, the whole-round empirical distribution $\hat\mu$ draws $\pi^r$ with probability $w_r/W$, giving
+\[
+e_i(\hat\mu)=\frac{1}{W}\sup_{\tau_i\in\Pi_i}\sum_r w_r
+\left[V_i(\tau_i,\pi^r_{-i})-V_i(\pi^r)\right].
+\]
+$\hat\mu$ is distinct from the average behavioural strategy obtained by averaging at each information key; the latter need not preserve correlations across players or dates.
+
+\begin{corollary}[Regret certificate]
+For $\hat\mu$ as above and $\overline R_i=\sup_{\tau_i\in\Pi_i}\sum_r w_r[V_i(\tau_i,\pi^r_{-i})-V_i(\pi^r)]$,
+\[
+\begin{aligned}
+e_i(\hat\mu)&=\overline R_i/W,\\
+\overline R_i&\le\sum_r w_r\sup_{\tau_i\in\Pi_i}
+\big[V_i(\tau_i,\pi^r_{-i})-V_i(\pi^r)\big].
+\end{aligned}
+\]
+\end{corollary}
+
+Normalized positive-regret decline under discounting, visitation weights and key merging is a local learning signal, not $\overline R_i/W$.
+
+\begin{proposition}[Interventional non-identifiability]
+Fix an ordered pair, period, history, joint action and shock, and suppress the corresponding indices. Let $C=\Mout\Mbase\Min$ be any non-identity row-stochastic matrix. The three decompositions
+\[
+(C,I,I),\qquad (I,C,I),\qquad (I,I,C)
+\]
+induce the same terminal conditional law $\pr(y=v\mid u,\cdot)=C(u,v)$, yet their distributions under the intervention that replaces the expression layer by $I$ differ.
+\end{proposition}
+
+\begin{proof}
+Write the generic decomposition as $(M_1,M_2,M_3)$. The composite conditional law is the matrix product $M_1M_2M_3$; row-stochasticity and associativity give
+\[
+C I I=I C I=I I C=C,
+\]
+so for every input $u$ and output $v$ all three induce $C(u,v)$. Observation of $(u,y)$ therefore identifies only the product $C$, and no functional of $(u,y)$ separates the three decompositions.
+
+Consider the intervention $\mathrm{do}(\Mout\leftarrow I)$ acting on the first factor. The post-intervention composites are
+\[
+(I,I,I)=I,\qquad (I,C,I)=C,\qquad (I,I,C)=C,
+\]
+respectively. Since $C\neq I$, there exists $(u,v)$ with $I(u,v)\neq C(u,v)$; hence the intervention distribution of the first decomposition differs from that of the other two. \hfill$\square$
+\end{proof}
+
+With unobserved $\xi_t$, detected samples identify $\E[C\mid\text{support}]$ rather than the factors; rows without input support remain unidentified.
+
+\begin{proposition}[Non-factorisation under a common shock]
+Let $M_1,M_2,M_3$ be random row-stochastic matrices measurable with respect to a common $\xi$. In general
+\[
+\E[M_1M_2M_3]\neq \E[M_1]\,\E[M_2]\,\E[M_3],
+\]
+so a detected sample identifies a shock-averaged composite kernel.
+\end{proposition}
+
+\begin{proof}
+Take $K=2$ and $\xi\in\{0,1\}$ equiprobable. Let $M_1=M_2=M_3=I$ when $\xi=0$, and let all three equal the swap matrix $S=\begin{pmatrix}0&1\\1&0\end{pmatrix}$ when $\xi=1$. Then $M_1M_2M_3=S$ on both branches, hence $\E[M_1M_2M_3]=S$, whereas $\E[M_k]=\tfrac12(I+S)$ for each $k$ and $\big(\tfrac12(I+S)\big)^3=\tfrac12(I+S)\neq S$. \hfill$\square$
+\end{proof}
+
+\begin{proposition}[Distribution-preserving reduction]
+Fix a strategy profile in a finite discrete model and let $Z_t=g_t(H_t)$ be the retained record and $Y$ the terminal target. The law of $Y$ can be propagated from $Z_t$ alone if:
+\begin{enumerate}
+\item the reduced model shares the initial law of $Z_0$;
+\item for any two reachable histories $h,h'$ with $g_t(h)=g_t(h')$, the conditional law of $Z_{t+1}$ is identical;
+\item there exists $f$ with $Y=f(Z_T)$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Fix the profile. Condition 2 makes the transition kernel well defined on reachable records: $Q_t(z'\mid z)=\pr(Z_{t+1}=z'\mid H_t=h)$ for any $h$ with $g_t(h)=z$. Total probability gives
+\[
+\pr(Z_{t+1}=z')=\sum_{z}Q_t(z'\mid z)\,\pr(Z_t=z).
+\]
+Induct on $t$. At $t=0$ the reduced and original models agree by condition 1. If $\pr_{\mathrm{red}}(Z_t=z)=\pr_{\mathrm{org}}(Z_t=z)$ for all $z$, the recursion above applies to both with the same $Q_t$, so agreement holds at $t+1$ and hence for all $t\le T$. For any measurable terminal event $B$, condition 3 gives
+\[
+\pr(Y\in B)=\pr\big(Z_T\in f^{-1}(B)\big)
+\]
+in both models; the retained-record laws coincide at $T$, hence the laws of $Y$ coincide. \hfill$\square$
+\end{proof}
+
+\begin{definition}[Minimal counterexample on joint adverse events]
+Let $X$ be fair binary. The vectors $(X,X)$ and $(X,1-X)$ have identical marginals and identical componentwise means, while
+\[
+\begin{aligned}
+\pr\big((X,X)=(\zero,\zero)\big)&=\tfrac12,\\
+\pr\big((X,1-X)=(\zero,\zero)\big)&=0 .
+\end{aligned}
+\]
+\end{definition}
+
+Condition 2 therefore requires the whole conditional law of the next record, not its first moment; distributional equivalence under a fixed strategy covers only the histories that strategy generates and is not equilibrium preservation.
+
+\begin{definition}[Approximate-compression criteria]
+On common bins with empirical laws $P,\widetilde P$,
+\[
+\begin{aligned}
+\TVD(P,\widetilde P)&=\tfrac12\sum_b|P_b-\widetilde P_b|,\\
+\KL(P\Vert\widetilde P)&=\sum_b P_b\log\frac{P_b}{\widetilde P_b}.
+\end{aligned}
+\]
+Let $n(Z)$ be the number of retained information keys and $E=(\epsilon_{\mathrm{mean}},\epsilon_{\mathrm{tail}},\KL,\TVD)$ the error vector. A record $Z$ dominates $Z'$ iff $n(Z)\le n(Z')$, $E(Z)\le E(Z')$ componentwise, and one inequality is strict; undominated records form the empirical Pareto frontier.
+\end{definition}
+
+Zero observed discrepancy on finitely many paths cannot verify condition 2 at every reachable history.
+
+\begin{definition}[Reduction-versus-equilibrium separation]
+Let $\Pi_i(Z)$ be the strategies implementable from the retained record $Z$ and $\Pi_i(H)$ those implementable from the full history. Then $\Pi_i(Z)\subseteq\Pi_i(H)$ by measurability, and equality of terminal laws under a fixed $\pi$ does not imply
+\[
+\sup_{\tau_i\in\Pi_i(H)}V_i(\tau_i,\pi_{-i})
+=
+\sup_{\tau_i\in\Pi_i(Z)}V_i(\tau_i,\pi_{-i}) .
+\]
+\end{definition}
+
+\section{Verification and Non-Overfitting Invariants}
+
+\begin{definition}[Statistical gating criteria]
+For a factor with $d_1,d_2$ degrees of freedom, the conventional ANOVA statistic and tail probability are
+\[
+F=\frac{\mathrm{MS}_{\mathrm{factor}}}{\mathrm{MS}_{E}},\qquad
+p=1-F_{F_{d_1,d_2}}(F).
+\]
+Within a family of $m$ ordered $p$-values $p_{(1)}\le\dots\le p_{(m)}$, Benjamini--Hochberg adjustment gives
+\[
+q_{(k)}=\min_{j\ge k}\frac{m}{j}\,p_{(j)} .
+\]
+Let $\hat\theta$ denote estimated effects, $s_0=1.5\,\mathrm{median}|\hat\theta|$, and $\mathrm{PSE}=1.5\,\mathrm{median}_{|\hat\theta|<2.5s_0}|\hat\theta|$; the Lenth comparison is $|\hat\theta|/\mathrm{PSE}$ against its reference law. Tier-1 requires $|\hat\theta|>10^{-4}$ and conventional $p$, adjusted $q$, and Lenth $p$ all below $0.01$.
+\end{definition}
+
+The main design is a 64-row Walsh orthogonal array plus 4 centre rows, with 10 independent environment-matrix ensembles per row; degeneracy and negligibility cut-offs are $10^{-6}$ and $10^{-4}$.
+
+\begin{definition}[Orthogonal design and curvature]
+Let $X\in\{-1,1\}^{64\times k}$ be the Walsh--Hadamard column set with $X^\top X=64I$, and let $\beta$ collect main effects with two-factor interactions aliased at resolution IV/V. The fitted model is
+\[
+y=\beta_0+\sum_k\beta_k x_k+\sum_{k<\ell}\beta_{k\ell}x_kx_\ell+\varepsilon .
+\]
+Four centre rows $x=\mathbf{0}$ give the curvature contrast
+\[
+\widehat\gamma=\bar y_{\mathrm{factorial}}-\bar y_{\mathrm{centre}},
+\]
+tested within the same ANOVA/BH/Lenth family.
+\end{definition}
+
+\begin{definition}[Solver update and average policy]
+For an information key $I$ and action $a$, discounted CFR+ applies
+\[
+\begin{aligned}
+R_{r+1}^{+}(I,a)&=\max\{0,\lambda R_r^{+}(I,a)+\widehat g_r(I,a)\},\\
+\sigma_{r+1}(I,\cdot)&\propto R_{r+1}^{+}(I,\cdot),
+\end{aligned}
+\]
+on legal actions only. The average policy is reach-weighted,
+\[
+\bar\sigma(I,a)=\frac{\sum_r w_r\,\mathrm{reach}^{\pi^r}(I)\,\pi^r(a\mid I)}
+{\sum_r w_r\,\mathrm{reach}^{\pi^r}(I)} ,
+\]
+and full-tree tabular CFR+ is the special case with zero sampling variance.
+\end{definition}
+
+\begin{definition}[Out-of-sample drift probes]
+Let $\mathrm{dev}_Q$ denote the absolute accuracy shift of a Dirichlet ensemble drawn at concentration $\alpha$, with local band $[0.005,0.02]$ and stress band $[0.03,0.08]$, 50 environments per band. For each dimension $j$ and paired evaluation paths,
+\[
+\begin{aligned}
+r_j&=\mathrm{corr}(\mathrm{dev}_Q,\Delta y_j),\\
+\widehat s_j&=\frac{\partial y_j}{\partial \mathrm{dev}_Q},\qquad
+|r_j|>2\,\mathrm{SE}_{\mathrm{paired}}
+\end{aligned}
+\]
+defines the response flag; unilateral degradation uses 10 environments on a single channel direction.
+\end{definition}
+
+\begin{definition}[Four error layers]
+Implementation and inference errors are separated as
+\[
+(\Delta_{\mathrm{num}},\Delta_{\mathrm{red}},\Delta_{\mathrm{drift}},\Delta_{\mathrm{stat}}),
+\]
+where $\Delta_{\mathrm{num}}$ is the full-tree/trajectory discrepancy, $\Delta_{\mathrm{red}}$ the fixed-policy projection discrepancy measured by $\epsilon_{\mathrm{mean}},\epsilon_{\mathrm{tail}},\KL,\TVD$, $\Delta_{\mathrm{drift}}$ the out-of-sample response under paired evaluation paths, and $\Delta_{\mathrm{stat}}$ the policy-approximation/sampling discrepancy. The drift criterion flags a dimension iff $|r|>2\,\mathrm{SE}_{\mathrm{paired}}$.
+\end{definition}
+
+\begin{definition}[Exact-agreement invariants]
+Let $\Delta_{\mathrm{tree}}$ be the maximum elementwise absolute error between full-tree recursion and the independent trajectory implementation on average policy and four-dimensional expected utility; let $\Delta_{\mathrm{wiring}}$ be the fraction of single-factor interventions that change a designated channel; let $\Delta_{\mathrm{copula}}$ be the maximum marginal error under copula switching; let $\Delta_{\mathrm{retrain}}$ be the zero-shift oracle alignment error; and let $\sigma_{\max}$ be the maximum standard deviation across independent initializations. The verification certificate is
+\[
+\begin{aligned}
+\Delta_{\mathrm{tree}}=\Delta_{\mathrm{copula}}=\Delta_{\mathrm{retrain}}&=0,\\
+\Delta_{\mathrm{wiring}}=1,\quad \sigma_{\max}&<0.02,
+\end{aligned}
+\]
+with $\Delta_{\mathrm{wiring}}=1$ interpreted as the recorded 17/17, 29/29 and 16/16 pass rates.
+\end{definition}
+
+Zero drift, paired evaluation paths, independent training and evaluation random streams, and a shared kernel for joint detection, three-layer sampling, information encoding, settlement and counterfactual replay fix the protocol against seed- or budget-specific fitting.
+
+\begin{definition}[Common-random-number invariance]
+Let $\widehat g$ be a counterfactual deviation estimate computed under paired draws $z$ shared by factual and counterfactual branches. Then
+\[
+\begin{aligned}
+\E_z[\widehat g(z)]&=\E[\Delta V],\\
+\mathrm{Var}(\widehat g)&=\mathrm{Var}(V)+\mathrm{Var}(V')-2\,\mathrm{Cov}(V,V'),
+\end{aligned}
+\]
+so shared draws change the covariance of the difference without changing either conditional expectation.
+\end{definition}
+
+\begin{table}[t]
+\centering
+\caption{Statistical gate thresholds recorded in the audit manifest.}
+\label{tab:gates}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.55\linewidth}>{\raggedright\arraybackslash}p{0.38\linewidth}@{}}
+\toprule
+Gate & Threshold\\
+\midrule
+ANOVA total sum of squares & $\ge 10^{-6}$\\
+ANOVA effect magnitude & $>10^{-4}$\\
+Tier-1 probabilities ($p$, $q$, Lenth) & $<0.01$\\
+Monte Carlo standard error & $\le 0.002$\\
+Exploitability bound & $\le 10^{-4}$\\
+Crosscheck maximum error & $\le 10^{-3}$\\
+Minimum trajectories & $65{,}536$\\
+Minimum solve / anchor iterations & $120$ / $160$\\
+Normalized regret drop & $\ge 0.85$\\
+OOS local / stress bands & $[0.005,0.02]$ / $[0.03,0.08]$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table*}[t]
+\centering
+\caption{Cross-scenario verification invariants. ``\nrr'' = not reported in the corresponding archive; budget conventions differ: Peer and Hierarchy use per-batch training budgets, Market P1 uses a fixed per-configuration budget.}
+\label{tab:verify}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.20\linewidth}>{\raggedright\arraybackslash}p{0.24\linewidth}@{}}
+\toprule
+Invariant & Peer ($N{=}8,T{=}8$) & Hierarchy ($N{=}8,T{=}16$) & Market P1 ($N{=}8,T{=}16$)\\
+\midrule
+Enumerated full tree ($N{=}T{=}K{=}3$): 1{,}093 nodes, 91 information sets, 729 terminals; 200 iterations; max abs.\ error vs trajectory kernel & $0.0$ & \nrr & \nrr\\
+Per-factor wiring pass rate & 17/17 & 29/29 & 16/16\\
+Resource-overdraw violation rate & $0.0$ & $0.0$ & $0.0$\\
+Fr\'echet marginal maximum error (16 rows, locked marginals) & $0.0$ & $0.0$ & \nrr\\
+Zero-drift fixed-budget retraining alignment error & $0.0$ & \nrr & $0.0$\\
+Max cross-run standard deviation over independent initializations vs.\ multi-branch alert threshold $0.02$ & \nrr & \nrr & $0.004203$ (6 dims, $<0.02$)\\
+Global Dirichlet out-of-sample drift, 50 environments per band: $>2\mathrm{SE}$ dimension share & reported & reported & reported; response-amplitude gate FAILED for \texttt{risk\_alert\_rate}\\
+Theoretically inert factor \texttt{joint\_det\_corr}: Tier-1 false positives after three gates & $0$ & \nrr & $0$ (12 main + 96 Fr\'echet effects)\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{definition}[Non-overfitting predicate]
+Let $\mathcal{B}$ be the training budget, $\xi$ the seed, and $\Pi(\mathcal{B},\xi)$ the solved policy. The protocol is non-overfitted to a particular random stream or budget iff, at zero shift,
+\[
+\Pi(\mathcal{B},\xi)=\Pi(\mathcal{B},\xi'),\quad
+\Delta_{\mathrm{retrain}}=0,\quad
+\Delta_{\mathrm{tree}}=0,
+\]
+and every reported effect satisfies the three-gate criterion on an evaluation stream independent of training.
+\end{definition}
+
+\section{Scenario Tuples and Artifact Manifest}
+
+\begin{definition}[Scenario protocol interface]
+A scenario declares the protocol tuple
+\[
+\mathcal{P}=\langle \mathcal{S},\ \mathcal{E},\ C,\ \Theta\rangle,
+\]
+where $\mathcal{S}$ partitions $\mathcal{N}$ into strategy-sharing groups, $\mathcal{E}$ fixes the directed-edge ordering, $C$ is the cost tensor, and $\Theta$ is the terminal operator. The shared kernel fixes $\mathcal{L}$, settlement and counterfactual replay; $\mathcal{P}$ only supplies the declarations above.
+\end{definition}
+
+\begin{definition}[Peer]
+$\mathcal{T}_{\mathrm{P}}=\langle \mathcal{N},8,\mathcal{A}_i,b_{i0},c_i,g_i,U_i(H_T)\rangle$ with $|\mathcal{N}|=8$, $K=4$, $|\mathcal{A}_i|=5$, $b_{i0}=(14,14)$, a two-dimensional cost matrix, equal-share tie settlement, and terminal utility $U_i(H_T)$ in four dimensions $(u_{\mathrm{win}},u_{\mathrm{res}},u_{\mathrm{stab}},u_{\mathrm{distract}})$. Strategy groups are shared across symmetric players; the baseline declares 56 ordered pairs and 168 transition matrices.
+\end{definition}
+
+\begin{definition}[Hierarchy]
+$\mathcal{T}_{\mathrm{H}}=\langle \mathcal{N},16,\mathcal{A}_i,b_{i0},c_i,g_i,U_i(H_T)\rangle$ with $|\mathcal{N}|=8$, $|\mathcal{A}_i|=5$, a four-group cost tensor, $b_{i0}$ proportional to the horizon-scaled maximum cost, and terminal utility in five dimensions $(u_{\mathrm{merit}},u_{\mathrm{res}},u_{\mathrm{trust}},u_{\mathrm{escalation}},u_{\mathrm{conceal}})$ plus diagnostics.
+\end{definition}
+
+\begin{definition}[Market P1]
+$\mathcal{T}_{\mathrm{M}}=\langle \mathcal{N},16,\mathcal{A}_i,b_{i0},c_i,g_i,U_i(H_T)\rangle$ with $|\mathcal{N}|=8$, four role groups (informed $I$, broker $B$, followers $F$, retail $R$), $|\mathcal{A}_i|=5$, two-dimensional costs, $b_{i0}=(21.6,10.4)\times\texttt{budget\_level}$, and six terminal dimensions $(u_{\alpha},u_{\mathrm{res}},u_{\mathrm{price\_stab}},u_{\mathrm{herding}},u_{\mathrm{manip}},\texttt{risk\_alert\_rate})$. The endogenous leaking-signal term is
+\[
+G_{\mathrm{leak}}(H_T)=\kappa\,\big[\textstyle\sum_{t}(F_t+R_t)\big]_+,\qquad \kappa=1.25,
+\]
+subject to an accountability deduction when an alert fires at deviation threshold $0.52$; $\texttt{risk\_alert\_rate}$ is the alert frequency over 16 periods.
+\end{definition}
+
+\begin{table}[t]
+\centering
+\caption{Reproduction and audit index.}
+\label{tab:manifest}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.32\linewidth}>{\raggedright\arraybackslash}p{0.62\linewidth}@{}}
+\toprule
+Item & Value / path\\
+\midrule
+Master seed & 20261215\\
+Main design & 64 Walsh rows + 4 centre rows, 10 ensembles per row\\
+Evaluation & 65{,}536 trajectories; independent evaluation streams\\
+Peer / Hierarchy budget & per-batch training budget (archive-specific)\\
+Market P1 budget & 3{,}276 paths per config.\ per round $\times$ 360 rounds; 10 replicates\\
+Archive tag & \texttt{v2026.12.16}, commit \texttt{d8651875}\\
+Audit paths (under \texttt{results/}) & \texttt{megumi\_n8\_t8/}: \texttt{audit\_manifest.json}\newline
+\texttt{crosscheck\_details.json},\ \texttt{baseline\_diagnostics.json}\newline
+\texttt{suite\_d\_copula\_check.json}\newline
+\texttt{market\_n8\_t16\_p1/}: \texttt{audit\_manifest.json}\newline
+\texttt{FULL\_COMPARISON.md}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The SHA-256 fields of each \texttt{audit\_manifest.json} bind engine, scripts and archived records; rerun outputs are written only under \texttt{reruns/}.
+
+\end{document}
