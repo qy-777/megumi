@@ -22,3 +22,12 @@ __pycache__
 
 # Local preview copy of the removed submission edition (locked by the PDF viewer).
 /paper/MEGUMI_neurips_en.pdf
+/SimulationBundle.json
+
+# Local desktop app state and hot-loaded Mod packages.
+/.megumi_data/
+/build/
+/dist_release/
+/worlds/*
+!/worlds/.gitkeep
+!/desktop/__init__.py

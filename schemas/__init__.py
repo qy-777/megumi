@@ -1,0 +1,308 @@
+"""Versioned public contracts for template simulations."""
+from typing import Annotated, Literal
+from pydantic import BaseModel, ConfigDict, Field, model_validator, field_validator, BeforeValidator
+
+Prob = Annotated[float, Field(ge=0, le=1)]
+Key = Annotated[str, Field(pattern=r'^[a-zA-Z][a-zA-Z0-9_]{0,31}$')]
+Budget = Annotated[int, Field(ge=1, le=100)]
+METRICS = ('score', 'reserve', 'violation', 'alert')
+
+
+def _stochastic_rows(value):
+    """Accept a 2x2 row-stochastic matrix as plain YAML lists."""
+    if value is None:
+        return None
+    rows = tuple(tuple(float(x) for x in row) for row in value)
+    if len(rows) != 2 or any(len(row) != 2 for row in rows):
+        raise ValueError('expected a 2x2 matrix')
+    if any(abs(sum(row)-1) > 1e-6 for row in rows):
+        raise ValueError('matrix rows must sum to one')
+    return rows
+
+
+Matrix = Annotated[tuple[tuple[Prob,Prob], tuple[Prob,Prob]], BeforeValidator(_stochastic_rows)]
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+
+
+Symbol = Literal['∅','⊥','0','1']
+Amount = Annotated[int, Field(ge=0, le=200)]
+
+
+class Action(Model):
+    id: Key
+    cost: tuple[Amount,Amount]
+    signal: Literal[0,1] | None
+    verify: bool = False
+
+
+class Theory(Model):
+    """Full MEGUMI interference parameters. Defaults reproduce the classic kernel."""
+    matrices: tuple[Matrix,Matrix,Matrix] | None = None  # M_out, M_base, M_in
+    meta_fp: Prob = 0                 # 虚警：未发现也产生记录
+    source_attrition: Prob = 0        # M_src_attr：来源错归
+    joint_det_corr: Prob = 0          # 联合发现相关性
+    silence_as_neg: bool = False      # 沉默解释为否定
+    memory_window: int = Field(default=0, ge=0, le=24)
+    open_exit: bool = False           # 资源耗尽后提前退出
+    time_weight: Prob = 0             # 计分中的时间/精力代价权重（教学版均衡求解器）
+
+
+class Actor(Model):
+    persona: str = Field(default='', max_length=800)
+    policy: dict[Symbol,dict[Key,Prob]] = Field(default_factory=dict)
+    # A_i: either a subset of canonical action ids, or new Action definitions.
+    actions: list[Key | Action] | None = None
+    budget: Budget
+    send: Prob
+    distortion: Prob = 0
+    attention: Budget | None = None
+    verify_scale: Prob = 1
+    expression: Prob | None = None
+    decoding: Prob | None = None
+    presence: Prob = 1
+    variable_noise: bool = False
+    react_contact: Prob = 0
+    contact_only: bool = False
+    anticipate: Prob = 0
+    worry: Prob = 0
+    recheck: Prob = 0
+
+    @field_validator('policy',mode='before')
+    @classmethod
+    def normalize_symbols(cls,rules):
+        if isinstance(rules,dict):
+            return {str(key):value for key,value in rules.items()}
+        return rules
+
+
+class Edge(Model):
+    source: Key
+    target: Key
+    detection: Prob
+    disclosure: Prob = 1
+    noise: tuple[Prob | None, Prob | None, Prob | None] | None = None
+    matrices: tuple[Matrix | None, Matrix | None, Matrix | None] | None = None
+
+
+class Controls(Model):
+    visibility: Prob
+    verification: Prob
+    audit: Prob
+    reach: Prob = 1
+    friction: Prob = 0
+    suspicion: Prob = 0
+
+
+class ScenarioTemplate(Model):
+    actions: list[Action] = Field(default_factory=list,max_length=12)
+
+    def repertoire(self):
+        return self.actions or [
+            Action(id='send', cost=(self.send_cost,1),signal=1),
+            Action(id='check', cost=(self.send_cost+self.check_cost,3),signal=1,verify=True),
+            Action(id='idle', cost=(0,0),signal=None)]
+
+    def action_pool(self):
+        """Canonical actions plus any role-specific Action definitions."""
+        pool=list(self.repertoire())
+        known={a.id for a in pool}
+        for actor in self.actors.values():
+            for entry in actor.actions or []:
+                if isinstance(entry,Action) and entry.id not in known:
+                    pool.append(entry); known.add(entry.id)
+        return pool
+
+    def actor_actions(self,who):
+        """The action space A_i; omitting it keeps the full pool (backward compatible)."""
+        declared=self.actors[who].actions
+        if declared is None:
+            return [a.id for a in self.action_pool()]
+        return [x if isinstance(x,str) else x.id for x in declared]
+
+    @staticmethod
+    def action_id(x):
+        return x if isinstance(x,str) else x.id
+    rounds: int = Field(ge=1, le=24)
+    actors: dict[Key, Actor] = Field(min_length=2, max_length=12)
+    edges: list[Edge] = Field(min_length=1, max_length=32)
+    focus: tuple[Key, Key]
+    noise: tuple[Prob, Prob, Prob]
+    controls: Controls
+    check_cost: Budget = 2
+    send_cost: Budget = 1
+    false_cost: float = Field(default=2, ge=0, le=10)
+    theory: Theory = Field(default_factory=Theory)
+
+    @model_validator(mode='after')
+    def graph(self):
+        actions=self.repertoire()
+        pool=self.action_pool()
+        ids={x.id for x in pool}
+        if len(ids)!=len(pool) or not any(x.cost==(0,0) and x.signal is None for x in pool):
+            raise ValueError('actions need unique ids and a free silent action')
+        if len(actions)!=len({x.id for x in actions}):
+            raise ValueError('duplicate action id')
+        for who,actor in self.actors.items():
+            own=set(self.actor_actions(who))
+            if own-ids:
+                raise ValueError(f'actors.{who}.actions: unknown action id')
+            if not any(a.id in own and a.cost==(0,0) and a.signal is None for a in pool):
+                raise ValueError(f'actors.{who}.actions needs a free silent action')
+            for symbol, weights in actor.policy.items():
+                if weights.keys()-own or abs(sum(weights.values())-1)>1e-6:
+                    raise ValueError(f'actors.{who}.policy.{symbol}: use actions in A_i and probabilities summing to 1')
+        pairs = {(e.source, e.target) for e in self.edges}
+        if len(pairs) != len(self.edges) or self.focus not in pairs or any(
+            a == b or {a,b} - self.actors.keys() for a,b in pairs
+        ):
+            raise ValueError('edges must be unique directed actor pairs including focus')
+        return self
+
+
+class Ending(Model):
+    title: str
+    metric: Literal['score','reserve','violation','alert']
+    stat: Literal['mean','cvar10']
+    below: float
+
+
+class Theatre(Model):
+    accent: str = Field(pattern=r'^#[a-fA-F0-9]{6}$')
+    headings: tuple[str,str]
+    tags: dict[Literal['flip','contact','miss','spent','clear','zero'],str]
+    lines: dict[str,str]
+    voices: dict[Key,dict[str,str]]
+    endings: list[Ending] = Field(min_length=1,max_length=5)
+    fallback: str
+    highlight: Key
+    presets: dict[str, Actor] = Field(min_length=1)
+
+
+class Journey(Model):
+    steps: tuple[str, str, str]
+    round: int = Field(ge=1)
+    source: Key
+    slider: Key
+    metric: Key
+    narration: str
+    prompt: str
+    tradeoff: str
+    reverse: str
+    next: tuple[str, str]
+    exits: tuple[str, str]
+
+
+class OpeningNode(Model):
+    label: str
+    title: str
+    text: str
+    branches: list[str] = Field(default_factory=list)
+
+
+class Onboarding(Model):
+    headline: str
+    subtitle: str
+    cast_intro: dict[Key, str]
+    icons: list[str]
+    step1_title: str
+    step1_chain: list[OpeningNode] = Field(min_length=2, max_length=3)
+    step2_prompt: str
+    slider: Key
+    metric: Key
+    compare: Key | None = None
+    next: str
+
+
+class TuneConfig(Model):
+    """Author-approved safe knobs for the Tune mode. Never exposes matrices or YAML."""
+    sliders: list[Key] = Field(default_factory=list)
+    presets: bool = True
+    ai: bool = True
+    note: str = ''
+
+
+class UITemplate(Model):
+    role_actions: dict[Key,dict[Key,str]] = Field(default_factory=dict)
+    tune: TuneConfig | None = None
+    onboarding: Onboarding | None = None
+    journey: Journey | None = None
+    theatre: Theatre | None = None
+    title: str
+    intro: str
+    roles: dict[Key, str]
+    actions: dict[Key, str]
+    metrics: dict[Key, str]
+    sliders: dict[Key, str] = Field(min_length=3, max_length=4)
+    values: tuple[str,str]
+
+    def match(self, s):
+        for name, keys in [('roles',s.actors), ('actions',[a.id for a in s.action_pool()]),
+                           ('metrics',METRICS)]:
+            if set(getattr(self,name)) != set(keys):
+                raise ValueError(f'ui.{name} expected {list(keys)}')
+        if self.journey:
+            j = self.journey
+            if (not self.theatre or j.round > s.rounds or j.metric not in self.metrics
+                    or j.slider not in self.sliders or not any(e.source == j.source for e in s.edges)):
+                raise ValueError('ui.journey needs a theatre, valid round, sender, slider and metric')
+        if self.theatre:
+            t=self.theatre
+            if t.highlight not in self.metrics or t.voices.keys()-self.roles.keys():
+                raise ValueError('unknown theatre metric or speaker')
+            if set(t.tags)!=set(('flip','contact','miss','spent','clear','zero')) or set(t.tags)-t.lines.keys():
+                raise ValueError('incomplete theatre tags or lines')
+        if self.sliders.keys() - Controls.model_fields.keys():
+            raise ValueError('ui.sliders contains unknown control')
+        pool={a.id for a in s.action_pool()}
+        if self.role_actions.keys()-self.roles.keys() or any(
+                row.keys()-pool for row in self.role_actions.values()):
+            raise ValueError('ui.role_actions must use known roles and action ids')
+        if self.tune and (set(self.tune.sliders)-self.sliders.keys()):
+            raise ValueError('ui.tune.sliders must be declared in ui.sliders')
+
+
+class Record(Model):
+    actions: dict[str,str]
+    remaining: dict[str,int]
+    attention: dict[str,int] = {}
+    blocked: dict[str,list[str]]
+    truth: dict[str,int | None]
+    observations: list[Literal['∅','⊥',0,1]]
+
+
+class Stats(Model):
+    mean: float
+    cvar10: float
+
+
+class SimulationBundle(Model):
+    version: Literal[1] = 1
+    action_specs: list[Action] = Field(default_factory=list)
+    topology: ScenarioTemplate
+    ui: UITemplate
+    seed: int
+    paths: int
+    device: str
+    sample_traces: list[list[Record]] = Field(min_length=5,max_length=5)
+    stats: dict[str,Stats]
+    frequencies: dict[str,list[tuple[float,int]]] = {}
+    presets: dict[str,dict[str,dict[str,Stats]]]
+    layers: list[list[list[list[float]]]]
+    kl: float
+    tvd: Prob
+
+    @model_validator(mode='after')
+    def check(self):
+        s = self.topology
+        self.ui.match(s)
+        if set(self.stats)!=set(METRICS) or self.presets.keys()!=self.ui.sliders.keys():
+            raise ValueError('missing statistics')
+        if any(len(t)!=s.rounds for t in self.sample_traces) or any(
+            len(r.observations)!=len(s.edges) or any(d.keys()!=s.actors.keys()
+            for d in [r.truth,r.actions,r.remaining,r.blocked])
+            for t in self.sample_traces for r in t):
+            raise ValueError('trace does not match graph')
+        return self

@@ -1,0 +1,371 @@
+\documentclass[11pt,a4paper]{ctexart}
+
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,tabularx,array}
+\usepackage[hidelinks]{hyperref}
+
+\linespread{1.15}
+
+\theoremstyle{definition}
+\newtheorem{definition}{定义}
+\newtheorem{proposition}{命题}
+\newtheorem{corollary}{推论}
+\renewcommand{\proofname}{证明}
+
+\title{%
+  \textbf{MEGUMI：多层干扰下的相遇博弈}\\[0.35em]
+  \large Modeling Encounters as Games Under Multilayer Interference\\
+  \normalsize 形式化转移语义、识别边界与验证不变量
+}
+\author{Sun Wu\\ \small\url{https://github.com/qy-777/megumi}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+本文给出三阶段随机信道、信息过滤与硬资源约束下有限总体的离散时间转移元组。证明在观测过滤 $\{\perp, \emptyset\}$ 下复合信道的干预不可识别性与共同冲击下的不可分解性，并给出保分布状态约简的三条充分条件、归纳证明与最小反例。最后给出统计门禁判据、跨场景精确一致性不变量，以及固定种子、训练预算与审计路径的产物清单，用以检验实现一致性与未过拟合性。
+\end{abstract}
+
+\section{形式系统与转移核}
+
+\begin{table}[htbp]
+\centering
+\caption{基本符号。}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.6cm} X}
+\toprule
+符号 & 含义 \\
+\midrule
+$\mathcal{N}, t$ & 参与人集合与当前决策期 \\
+$\mathcal{A}_i, a_{it}$ & 主体 $i$ 的行动空间与本期选定的行动 \\
+$b_{it}$ & 主体 $i$ 在本期开始时各项资源的余额 \\
+$c_i(a), V_{ij}(a)$ & 行动的资源消耗与对主体 $j$ 的离散价值信号 \\
+$U_i$ & 根据终局记录评估主体 $i$ 多维结果的函数 \\
+$H_t, I_{it}$ & 本期决策前的完整记录与主体 $i$ 可用的部分 \\
+$\pi_{it}$ & 主体 $i$ 根据可用信息选择行动的规则 \\
+$\xi_t$ & 第 $t$ 期不可控的内生或外生随机扰动 \\
+$p_{ij,t}$ & 主体 $j$ 发现主体 $i$ 本期行动的概率 \\
+$M_{\mathrm{out},t}^{ij}$ & 表达转移矩阵（行动对主体 $j$ 的价值 $\to$ 表达的价值） \\
+$M_{\mathrm{base},t}^{ij}$ & 传播转移矩阵（表达的价值 $\to$ 收到的价值） \\
+$M_{\mathrm{in},t}^{ij}$ & 解码转移矩阵（收到的价值 $\to$ 理解的价值） \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{definition}[参与人、行动空间与效用]
+设 $\mathcal{N} = \{1, \dots, N\}$，决策期 $t = 0, \dots, T-1$，策略剖面 $\pi = (\pi_i)_{i \in \mathcal{N}}$。联合行动空间与各期联合行动为
+\[
+\mathcal{A} = \prod_{i \in \mathcal{N}} \mathcal{A}_i, \qquad a_t = (a_{it})_{i \in \mathcal{N}}.
+\]
+对每个行动 $a \in \mathcal{A}_i$，定义资源消耗向量 $c_i(a) \in \mathbb{R}_+^{d_i}$ 与对主体 $j$ 的离散价值信号 $V_{ij}(a) \in \mathcal{V} = \{1, \dots, K\}$。给定期初余额 $b_{it} \in \mathbb{R}_+^{d_i}$，逐分量定义可行行动集为
+\[
+\mathcal{A}_i(b_{it}) = \{a \in \mathcal{A}_i : c_i(a) \le b_{it}\}.
+\]
+终局评估由多维结果函数 $U_i : H_T \mapsto \mathbb{R}^{d_i^U}$ 与决策偏好函数 $s_i : H_T \mapsto \mathbb{R}$ 分别给出，对应期望为
+\[
+J_i(\pi) = \mathbb{E}_\pi[U_i(H_T)], \qquad V_i(\pi) = \mathbb{E}_\pi[s_i(H_T)].
+\]
+\end{definition}
+
+\begin{definition}[信息筛选与行为策略]
+$H_t$ 为全知视角下第 $t$ 期决策前的完整历史，主体 $i$ 仅访问
+\[
+I_{it} = \Phi_{it}(H_t) \subseteq H_t,
+\]
+其中 $\Phi_{it}(H_t) = H_t$ 为全知特例，$\Phi_{it}(H_t) \subsetneq H_t$ 为部分观测，二者可并存。行为策略 $\pi_i = (\pi_{it})_{t=0}^{T-1}$ 满足
+\[
+\pi_{it}(\cdot \mid I_{it}) \in \Delta(\mathcal{A}_i(b_{it})), \qquad a_{it} \sim \pi_{it}(\cdot \mid I_{it}),
+\]
+其中 $\pi_{it}$ 关于 $\sigma(I_{it})$ 可测（即满足 $\Phi_{it}(H_t) = \Phi_{it}(H'_t)$ 的历史诱导相同的行动分布），且 $b_{it}$ 由 $I_{it}$ 确定以保证可行集 $\mathcal{A}_i(b_{it})$ 关于 $\sigma(I_{it})$ 可测。
+\end{definition}
+
+\begin{definition}[随机可见性与 Fr\'echet 界]
+对主体 $i$ 的一次行动，记发现指示变量 $D_{ij,t} \in \{0, 1\}$，其条件边缘概率为
+\[
+p_{ij,t}(H_t, a_t) = \Pr(D_{ij,t} = 1 \mid H_t, a_t), \qquad j \neq i.
+\]
+发现向量 $(D_{ij,t})_{j \neq i}$ 服从联合分布。对边缘概率为 $p = p_{ij,t}$、$q = p_{ik,t}$ 的两个接收者 $j, k$，在任意保持边缘的 copula 下，联合发现概率 $r_{jk} = \Pr(D_{ij,t} = 1, D_{ik,t} = 1)$ 满足 Fr\'echet 界
+\[
+\max(0, p + q - 1) \le r_{jk} \le \min(p, q),
+\]
+独立值 $pq$ 落在该区间内。
+\end{definition}
+
+\begin{definition}[三层噪声与级联抽样]
+三层共用扩展字母表 $\mathcal{Y} = \mathcal{V} \cup \{\perp\}$，其中 $\mathcal{V} = \{1, \dots, K\}$。对每层 $k \in \{\mathrm{out}, \mathrm{base}, \mathrm{in}\}$、有序对 $(i, j)$ 与输入 $u \in \mathcal{Y}$，层核为 $\mathcal{Y}$ 上的行随机矩阵：
+\[
+M_{k,t}^{ij}(u, v \mid H_t, a_t, \xi_t) \ge 0, \qquad \sum_{v \in \mathcal{Y}} M_{k,t}^{ij}(u, v \mid H_t, a_t, \xi_t) = 1.
+\]
+当 $D_{ij,t} = 1$ 时，表达价值 $x_{ij,t}$、收到价值 $u_{ij,t}$ 与理解价值 $y_{ij,t}$ 依次生成：
+\begin{align*}
+x_{ij,t} &\sim M_{\mathrm{out},t}^{ij}\bigl(V_{ij}(a_{it}), \cdot \mid H_t, a_t, \xi_t\bigr), \\
+u_{ij,t} &\sim M_{\mathrm{base},t}^{ij}\bigl(x_{ij,t}, \cdot \mid H_t, a_t, \xi_t\bigr), \\
+y_{ij,t} &\sim M_{\mathrm{in},t}^{ij}\bigl(u_{ij,t}, \cdot \mid H_t, a_t, \xi_t\bigr).
+\end{align*}
+当 $D_{ij,t} = 0$ 时，记 $y_{ij,t} = \emptyset \notin \mathcal{Y}$。其中 $\emptyset$ 表示未察觉行动、不进入信道，$\perp$ 表示已知接触但内容缺失。各层转移概率可条件依赖于 $(H_t, a_t, \xi_t)$ 及接收者 $j$。多接收者 $(j \neq i)$ 的 $(x_{ij,t}, u_{ij,t}, y_{ij,t})$ 由条件于 $(H_t, a_t, \xi_t)$ 的联合分布生成，其边缘分布与上述各层矩阵一致（对同一输入使用相同表达矩阵的受众共享同一次表达抽样）。
+\end{definition}
+
+\begin{definition}[资源结算与历史更新]
+期末结算与历史追加逐分量进行：
+\[
+b_{i,t+1} = \bigl[b_{it} - c_i(a_t, H_t) + g_i(H_t, a_t)\bigr]_+, \qquad H_{t+1} = H_t \oplus (a_t, D_t, y_t, b_{t+1}, \xi_t),
+\]
+其中 $\oplus$ 表示不覆盖的历史追加。本期可行域由期初余额决定，本期消耗决定下期可行域，本期生成的记录决定下期筛选 $\Phi_{i,t+1}$ 的输入。设 $\mathcal{H}_t$ 为许可策略下可达历史之集且 $H_0$ 固定，路径测度分解为
+\[
+\Pr(H_T) = \prod_{t=0}^{T-1} \Pr(a_t \mid I_t)\,\Pr(D_t \mid H_t, a_t)\,\Pr(y_t \mid D_t, H_t, a_t, \xi_t)\,\Pr(\xi_t \mid H_t),
+\]
+定义 3--5 共同诱导单步转移核 $K_t = \Pr(H_{t+1} \mid H_t, a_t)$。
+\end{definition}
+
+\section{识别、约简与均衡界}
+
+\begin{definition}[观测等价与可识别性]
+固定由 $(u, y)$ 生成的观测 $\sigma$-代数。在已发现事件（$D_{ij,t} = 1$，等价于 $y \neq \emptyset$）上，两个参数化 $\theta, \theta'$ 观测等价（记为 $\theta \sim \theta'$），当且仅当
+\[
+\Pr_\theta(y = v \mid u, D_{ij,t} = 1) = \Pr_{\theta'}(y = v \mid u, D_{ij,t} = 1), \qquad \forall u, v \in \mathcal{Y}.
+\]
+泛函 $\psi(\theta)$ 可识别当且仅当 $\theta \sim \theta' \Rightarrow \psi(\theta) = \psi(\theta')$；干预 $do(\cdot)$ 直接作用于模型组件（如 $do(M_{\mathrm{out}} \leftarrow M'_{\mathrm{out}})$、$do(\Phi_{it} \leftarrow \Phi'_{it})$），其可识别当且仅当对所有 $\theta \sim \theta'$ 有 $\Pr_\theta(y \mid u, do) = \Pr_{\theta'}(y \mid u, do)$。
+\end{definition}
+
+\begin{definition}[$\varepsilon$-粗相关均衡]
+设 $\Pi_i$ 为满足上述过滤与可行性约束的策略集，$\mu$ 为整轮策略剖面上的联合分布。事前偏差增益为
+\[
+e_i(\mu) = \sup_{\tau_i \in \Pi_i} \mathbb{E}_{\pi \sim \mu}\bigl[V_i(\tau_i, \pi_{-i}) - V_i(\pi)\bigr].
+\]
+$\mu$ 为 $\varepsilon$-粗相关均衡当且仅当对所有 $i \in \mathcal{N}$ 有 $e_i(\mu) \le \varepsilon$。对权重 $w_r \ge 0$、$W = \sum_r w_r > 0$ 的第 $r$ 轮剖面 $\pi^r$，整轮经验分布 $\hat{\mu}$ 以概率 $w_r / W$ 抽取 $\pi^r$，故
+\[
+e_i(\hat{\mu}) = \frac{1}{W} \sup_{\tau_i \in \Pi_i} \sum_r w_r \bigl[V_i(\tau_i, \pi_{-i}^r) - V_i(\pi^r)\bigr].
+\]
+整轮经验分布 $\hat{\mu}$ 区别于逐信息集平均得到的边缘平均行为策略，后者不必保持跨参与者或跨时点的相关性。
+\end{definition}
+
+\begin{corollary}[遗憾证书]
+对上述 $\hat{\mu}$ 与 $\overline{R}_i = \sup_{\tau_i \in \Pi_i} \sum_r w_r [V_i(\tau_i, \pi_{-i}^r) - V_i(\pi^r)]$，有
+\[
+e_i(\hat{\mu}) = \frac{\overline{R}_i}{W}, \qquad \overline{R}_i \le \sum_r w_r \sup_{\tau_i \in \Pi_i} \bigl[V_i(\tau_i, \pi_{-i}^r) - V_i(\pi^r)\bigr].
+\]
+经折扣、访问加权与信息集聚合后的归一化正遗憾下降为局部学习指标，区别于全局事前偏差上界 $\overline{R}_i / W$。
+\end{corollary}
+
+\begin{proposition}[干预不可识别性]
+固定有序对、时期、历史、联合动作与冲击并略去相应下标。设 $C = M_{\mathrm{out}} M_{\mathrm{base}} M_{\mathrm{in}}$ 为任意非单位行随机矩阵。三个分解
+\[
+(C, I, I), \qquad (I, C, I), \qquad (I, I, C)
+\]
+诱导相同的终局条件律 $\Pr(y = v \mid u, \cdot) = C(u, v)$，但在干预 $do(M_{\mathrm{out}} \leftarrow I)$ 下三者分布不同。
+\end{proposition}
+
+\begin{proof}
+记一般分解为 $(M_1, M_2, M_3)$。复合条件律为矩阵乘积 $M_1 M_2 M_3$；由行随机性与结合律，
+\[CII = ICI = IIC = C,\]
+故对任意输入 $u$ 与输出 $v$，三者均诱导相同的条件律 $C(u, v)$，观测 $(u, y)$ 仅识别乘积 $C$。施加第一层干预 $do(M_{\mathrm{out}} \leftarrow I)$ 后，三者的复合核依次变为
+\[(I, I, I) = I, \qquad (I, C, I) = C, \qquad (I, I, C) = C.\]
+由 $C \neq I$，存在 $(u, v)$ 使 $I(u, v) \neq C(u, v)$，故第一个分解的干预分布异于其余两个。
+\end{proof}
+
+当 $\xi_t$ 不可观测时，已发现样本仅能识别具有正输入支撑行上的条件期望核 $\mathbb{E}[C \mid H_t, a_t]$，无法分离各层因子；无输入支撑的行不可识别。
+
+\begin{proposition}[共同冲击下的不可分解性]
+设 $M_1, M_2, M_3$ 为关于共同冲击 $\xi_t$ 可测的随机行随机矩阵。一般有
+\[
+\mathbb{E}[M_1 M_2 M_3] \neq \mathbb{E}[M_1]\,\mathbb{E}[M_2]\,\mathbb{E}[M_3],
+\]
+故已发现样本识别的是冲击平均后的三层矩阵之积。
+\end{proposition}
+
+\begin{proof}
+取 $K = 2$ 与等概率 $\xi_t \in \{0, 1\}$，记交换矩阵 $S = \begin{pmatrix}0 & 1 \\ 1 & 0\end{pmatrix}$。令 $\xi_t = 0$ 时 $M_1 = M_2 = M_3 = I$；$\xi_t = 1$ 时 $M_1 = M_2 = S$ 且 $M_3 = I$。由于 $S^2 = I$，两支上均有 $M_1 M_2 M_3 = I$，故 $\mathbb{E}[M_1 M_2 M_3] = I$。另一方面，$\mathbb{E}[M_1] = \mathbb{E}[M_2] = \frac{1}{2}(I + S)$ 且 $\mathbb{E}[M_3] = I$，因此
+\[\mathbb{E}[M_1]\,\mathbb{E}[M_2]\,\mathbb{E}[M_3] = \frac{1}{4}(I + S)^2 = \frac{1}{2}(I + S) \neq I.\]
+\end{proof}
+
+\begin{proposition}[保分布约简]
+固定有限离散模型中的策略剖面，令 $Z_t = g_t(H_t)$ 为保留记录，$Y$ 为终局目标。若满足下列三条充分条件，则 $Y$ 的分布可仅由 $Z_t$ 传播：
+\begin{enumerate}
+\item 约简模型与原模型共享相同的初始分布 $Z_0$；
+\item 对任意满足 $g_t(h) = g_t(h')$ 的可达历史 $h, h'$，$Z_{t+1}$ 在两历史下的条件律相同；
+\item 存在函数 $f$ 使 $Y = f(Z_T)$。
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+固定策略剖面。由条件 2，转移核在可达记录上良定义：$Q_t(z' \mid z) = \Pr(Z_{t+1} = z' \mid H_t = h)$，其中 $h$ 为满足 $g_t(h) = z$ 的任意可达历史。由全概率公式，
+\[\Pr(Z_{t+1} = z') = \sum_z Q_t(z' \mid z)\,\Pr(Z_t = z).\]
+对 $t$ 归纳。当 $t = 0$ 时由条件 1，两模型初始分布一致。若对所有 $z$ 有 $\Pr_{\mathrm{red}}(Z_t = z) = \Pr_{\mathrm{org}}(Z_t = z)$，则上述递推使用同一 $Q_t$，故在 $t + 1$ 成立，进而对所有 $t \le T$ 成立。对任意可测终局事件 $B$，条件 3 给出 $\Pr(Y \in B) = \Pr(Z_T \in f^{-1}(B))$ 在两模型中同时成立，故 $Y$ 的分布一致。
+\end{proof}
+
+\begin{definition}[联合不利事件的最小反例]
+设 $X$ 为等概率取 $0$ 或 $1$ 的二元随机变量。向量 $(X, X)$ 与 $(X, 1 - X)$ 的边缘分布与逐分量均值完全相同，但
+\[
+\Pr\bigl((X, X) = (0, 0)\bigr) = \frac{1}{2}, \qquad \Pr\bigl((X, 1 - X) = (0, 0)\bigr) = 0.
+\]
+故命题 3 的条件 2 要求下一记录的完整条件分布而非其一阶矩。
+\end{definition}
+
+\begin{definition}[近似压缩判据]
+在共同分箱上取经验分布 $P, \tilde{P}$，定义总变差距离与相对熵为
+\[
+\mathrm{TVD}(P, \tilde{P}) = \frac{1}{2} \sum_b |P_b - \tilde{P}_b|, \qquad \mathrm{KL}(P \Vert \tilde{P}) = \sum_b P_b \log \frac{P_b}{\tilde{P}_b}.
+\]
+令 $n(Z)$ 为保留信息集数量，$E(Z) = (\epsilon_{\mathrm{mean}}, \epsilon_{\mathrm{tail}}, \mathrm{KL}, \mathrm{TVD})$ 为误差向量。记录 $Z$ 支配 $Z'$ 当且仅当 $n(Z) \le n(Z')$ 且 $E(Z) \le E(Z')$ 逐分量成立，并至少有一项严格不等；非支配记录构成经验 Pareto 前沿。有限样本上的零经验差异不蕴含条件 2 在全部可达历史上成立。
+\end{definition}
+
+\begin{definition}[约简与均衡的分离]
+令 $\Pi_i(Z)$ 为由保留记录 $Z$ 可实施的策略集，$\Pi_i(H)$ 为由完整历史可实施的策略集。由可测性有 $\Pi_i(Z) \subseteq \Pi_i(H)$，固定策略 $\pi$ 下终局律相等不蕴含
+\[
+\sup_{\tau_i \in \Pi_i(H)} V_i(\tau_i, \pi_{-i}) = \sup_{\tau_i \in \Pi_i(Z)} V_i(\tau_i, \pi_{-i}).
+\]
+\end{definition}
+
+\section{验证与未过拟合不变量}
+
+\begin{definition}[统计门禁判据]
+对自由度为 $d_1, d_2$ 的因子，常规 ANOVA 统计量与尾概率为
+\[
+F = \frac{\mathrm{MS}_{\mathrm{factor}}}{\mathrm{MS}_E}, \qquad p = 1 - F_{F_{d_1, d_2}}(F).
+\]
+在 $m$ 个有序 $p$ 值 $p_{(1)} \le \dots \le p_{(m)}$ 的族内，Benjamini--Hochberg 校正给出
+\[
+q_{(k)} = \min_{j \ge k} \frac{m}{j} p_{(j)}.
+\]
+设 $\hat{\theta}_k$ 为估计效应，$s_0 = 1.5\,\mathrm{median}_k |\hat{\theta}_k|$，$\mathrm{PSE} = 1.5\,\mathrm{median}_{|\hat{\theta}_k| < 2.5 s_0} |\hat{\theta}_k|$；Lenth 检验将 $|\hat{\theta}_k| / \mathrm{PSE}$ 与其参考分布比较。Tier-1 要求 $|\hat{\theta}_k| > 10^{-4}$ 且常规 $p$、校正 $q$ 与 Lenth $p$ 均低于 $0.01$。主设计为 64 行 Walsh 正交表加 4 个中心行，每行 10 组独立环境矩阵系综；总平方和退化阈值与效应量可忽略阈值分别为 $10^{-6}$ 与 $10^{-4}$。
+\end{definition}
+
+\begin{definition}[正交设计与曲率]
+设 $X \in \{-1, 1\}^{64 \times k}$ 为 Walsh--Hadamard 列集且 $X^\top X = 64 I$，$\beta$ 收集主效应，二因子交互在分辨度 IV/V 下混杂（aliased）。拟合模型为
+\[
+y = \beta_0 + \sum_k \beta_k x_k + \sum_{k < l} \beta_{kl} x_k x_l + \epsilon.
+\]
+四个中心行 $x = 0$ 给出曲率对比
+\[
+\Delta_{\mathrm{curv}} = \hat{\gamma} = \overline{y}_{\mathrm{factorial}} - \overline{y}_{\mathrm{centre}},
+\]
+其中 $\beta_{kl}$ 为混杂的交互系数，在同一 ANOVA/BH/Lenth 族内检验。
+\end{definition}
+
+\begin{definition}[求解器更新与平均策略]
+对信息集 $I$ 与合法动作 $a$，折扣 CFR+ 按下式更新累积正遗憾与迭代策略：
+\[
+R_{r+1}^+(I, a) = \max\bigl\{0,\, \lambda R_r^+(I, a) + \hat{g}_r(I, a)\bigr\}, \qquad \pi^{r+1}(a \mid I) \propto R_{r+1}^+(I, a).
+\]
+到达加权平均策略为
+\[
+\overline{\pi}(a \mid I) = \frac{\sum_r w_r\,\mathrm{reach}^{\pi^r}(I)\,\pi^r(a \mid I)}{\sum_r w_r\,\mathrm{reach}^{\pi^r}(I)},
+\]
+全树表格式 CFR+ 为采样方差为零的特例。
+\end{definition}
+
+\begin{definition}[样本外漂移探针]
+令 $\mathrm{dev}_{Q,m}$ 为浓度 $\alpha$ 下第 $m$ 个 Dirichlet 环境系综的绝对正确率偏移，局部带为 $[0.005, 0.02]$、压力带为 $[0.03, 0.08]$，每带 50 个环境。对每个结果维度 $j$ 与配对评估路径，定义相关系数、绝对斜率与响应幅度门禁：
+\[
+r_j = \mathrm{corr}(\mathrm{dev}_Q, \Delta y_j), \qquad
+\hat{s}_j = \frac{\sum_m |\Delta y_{j,m}|}{\sum_m \mathrm{dev}_{Q,m}}, \qquad
+\overline{|\Delta y_j|} > 2\,\mathrm{SE}_{\mathrm{paired}},
+\]
+其中 $\overline{|\Delta y_j|}$ 为跨环境的平均绝对响应，$\mathrm{SE}_{\mathrm{paired}}$ 为配对评估路径的标准误；单边信道退化在单一信道方向上使用 10 个环境。
+\end{definition}
+
+\begin{definition}[四层误差]
+实现误差与推断误差分离为 $(\Delta_{\mathrm{num}}, \Delta_{\mathrm{red}}, \Delta_{\mathrm{drift}}, \Delta_{\mathrm{stat}})$，其中 $\Delta_{\mathrm{num}}$ 为全树枚举与轨迹采样实现之间的数值差异，$\Delta_{\mathrm{red}}$ 为由 $\epsilon_{\mathrm{mean}}, \epsilon_{\mathrm{tail}}, \mathrm{KL}, \mathrm{TVD}$ 度量的固定策略投影差异，$\Delta_{\mathrm{drift}}$ 为配对评估路径下的样本外漂移响应（由 $\overline{|\Delta y_j|} > 2\,\mathrm{SE}_{\mathrm{paired}}$ 判定），$\Delta_{\mathrm{stat}}$ 为策略近似与蒙特卡洛采样差异。
+\end{definition}
+
+\begin{definition}[精确一致性不变量]
+令 $\Delta_{\mathrm{tree}}$ 为平均策略与四维期望收益上全树递归与独立轨迹实现之间的最大逐元素绝对误差；$\Delta_{\mathrm{wiring}}$ 为改变指定信道的单因子干预通过比例；$\Delta_{\mathrm{copula}}$ 为 copula 切换下最大边缘误差；$\Delta_{\mathrm{retrain}}$ 为零漂移匹配随机流下的重训对齐误差；$\sigma_{\max}$ 为独立初始化间最大标准差。验证证书为
+\[\Delta_{\mathrm{tree}} = \Delta_{\mathrm{copula}} = \Delta_{\mathrm{retrain}} = 0, \qquad \Delta_{\mathrm{wiring}} = 1, \qquad \sigma_{\max} < 0.02,\]
+其中 $\Delta_{\mathrm{wiring}} = 1$ 对应已记录的 $17/17$ 与 $29/29$ 通过率。零漂移校准、配对评估路径、独立于训练的评估随机流与共享内核共同固定了实验评估口径。
+\end{definition}
+
+\begin{definition}[共用随机数不变性]
+设 $\hat{g}(z)$ 为在事实与反事实分支共用配对抽样 $z$ 下计算的反事实偏差估计，则
+\[
+\mathbb{E}_z[\hat{g}(z)] = \mathbb{E}[\Delta V], \qquad \mathrm{Var}(\hat{g}) = \mathrm{Var}(V) + \mathrm{Var}(V') - 2\,\mathrm{Cov}(V, V'),
+\]
+共用抽样改变差值方差而不改变任一分支的条件期望。
+\end{definition}
+
+\begin{definition}[未过拟合谓词]
+设 $\mathcal{B}$ 为训练预算，$\xi$ 为训练随机流，$\Pi(\mathcal{B}, \xi)$ 为求解策略。协议未对特定随机流或训练预算过拟合，当且仅当：在零漂移匹配随机流下 $\Delta_{\mathrm{retrain}} = 0$ 且 $\Delta_{\mathrm{tree}} = 0$；跨独立训练初始化的策略结果分散度满足 $\sigma_{\max} < 0.02$；全部报告效应均在独立于训练的评估随机流上满足 Tier-1 三门禁判据；且理论无效应因子经三门禁后零误报。
+\end{definition}
+
+\begin{table}[htbp]
+\centering
+\caption{审计清单中记录的统计门禁阈值。}
+\begin{tabularx}{0.85\textwidth}{X l}
+\toprule
+门禁 & 阈值 \\
+\midrule
+ANOVA 总平方和 & $\ge 10^{-6}$ \\
+ANOVA 效应量 & $> 10^{-4}$ \\
+Tier-1 概率（$p$、$q$、Lenth $p$） & $< 0.01$ \\
+蒙特卡洛标准误 & $\le 0.002$ \\
+可剥削性上界 & $\le 10^{-4}$ \\
+交叉核对最大误差 & $\le 10^{-3}$ \\
+最少轨迹数 & $65{,}536$ \\
+最少求解 / 锚定迭代 & $120 / 160$ \\
+归一化遗憾降幅 & $\ge 0.85$ \\
+样本外局部 / 压力带 & $[0.005, 0.02]$ / $[0.03, 0.08]$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{跨场景验证不变量。「未报告」表示对应归档未记录该项；Peer 与 Hierarchy 均采用每批训练预算。}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X >{\centering\arraybackslash}p{2.8cm} >{\centering\arraybackslash}p{3.0cm}}
+\toprule
+不变量 & Peer ($N=8, T=8$) & Hierarchy ($N=8, T=16$) \\
+\midrule
+可枚举全树（$N=T=K=3$：1,093 节点、91 信息集、729 终局；200 轮迭代）对轨迹核最大绝对误差 & $0.0$ & 未报告 \\
+\addlinespace[0.35em]
+逐因子接线通过率 & $17/17$ & $29/29$ \\
+\addlinespace[0.35em]
+资源透支违约率 & $0.0$ & $0.0$ \\
+\addlinespace[0.35em]
+Fr\'echet 边缘最大误差（16 行，锁定边缘） & $0.0$ & $0.0$ \\
+\addlinespace[0.35em]
+零漂移固定预算重训对齐误差 & $0.0$ & 未报告 \\
+\addlinespace[0.35em]
+独立初始化跨运行最大标准差（预警阈值 $0.02$） & 未报告 & $0.00090$ \\
+\addlinespace[0.35em]
+全局 Dirichlet 样本外漂移（每带 50 环境）：$> 2\,\mathrm{SE}_{\mathrm{paired}}$ 维度占比 & $4/4$ & $6/6$ \\
+\addlinespace[0.35em]
+理论无效应因子 \texttt{joint\_det\_corr}：三门禁后 Tier-1 误报数 & $0$ & 未报告 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{场景元组与产物清单}
+
+\begin{definition}[场景协议接口]
+场景声明协议元组 $\mathcal{P} = \langle \mathcal{S}, \mathcal{E}, C, \Theta \rangle$，其中 $\mathcal{S}$ 将 $\mathcal{N}$ 划分为共享策略组，$\mathcal{E}$ 固定有向边序，$C$ 为成本张量，$\Theta$ 为终局算子。共享内核固定三层转移核、资源结算与反事实重放；$\mathcal{P}$ 仅提供上述声明。实验中的条件披露率 $q \in [0, 1]$ 作为 $\mathcal{Y}$ 上行随机矩阵的参数化构造（内容以概率 $1 - q$ 转向 $\perp$，且 $\perp$ 为吸收态）。
+\end{definition}
+
+\begin{definition}[Peer]
+$\mathcal{T}_P = \langle \mathcal{N}, 8, \mathcal{A}_i, b_{i0}, c_i, g_i, U_i(H_T) \rangle$，其中 $\vert{}\mathcal{N}\vert{} = 8$、$K = 4$、$\vert{}\mathcal{A}_i\vert{} = 5$、$b_{i0} = (14, 14)$、二维成本矩阵、等分平局结算，终局效用 $U_i(H_T)$ 为四维 $(u_{\mathrm{win}}, u_{\mathrm{res}}, u_{\mathrm{stab}}, u_{\mathrm{distract}})$。对称参与者共享策略组；基线声明 56 个有序对与 168 个转移矩阵。
+\end{definition}
+\begin{definition}[Hierarchy]
+$\mathcal{T}_H = \langle \mathcal{N}, 16, \mathcal{A}_i, b_{i0}, c_i, g_i, U_i(H_T) \rangle$，其中 $\vert{}\mathcal{N}\vert{} = 8$、$\vert{}\mathcal{A}_i\vert{} = 5$、四组成本张量、$b_{i0}$ 与按时域缩放的最大成本成比例，终局效用为五维 $(u_{\mathrm{merit}}, u_{\mathrm{res}}, u_{\mathrm{trust}}, u_{\mathrm{escalation}}, u_{\mathrm{conceal}})$ 并附带诊断量。
+\end{definition}
+
+\begin{table}[htbp]
+\centering
+\caption{复现与审计索引。各 \texttt{audit\_manifest.json} 的 SHA-256 字段绑定引擎、脚本与归档记录；重跑输出仅写入 \texttt{reruns/}。}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.2cm} X}
+\toprule
+项目 & 取值 / 路径 \\
+\midrule
+主种子 & \texttt{20261215} \\
+主设计 & 64 Walsh 行 + 4 中心行，每行 10 组系综 \\
+评估 & $65{,}536$ 条轨迹；独立评估流 \\
+训练预算 & Peer 与 Hierarchy 均按归档清单固定每批训练预算 \\
+仓库 & \url{https://github.com/qy-777/megumi} \\
+归档标签 & \texttt{v2026.12.16}，提交 \texttt{d8651875} \\
+审计路径（\texttt{results/} 下） & \texttt{megumi\_n8\_t8/}: \texttt{audit\_manifest.json}, \texttt{crosscheck\_details.json}, \texttt{baseline\_diagnostics.json}, \texttt{suite\_d\_copula\_check.json} \\
+& \texttt{megumi\_n8\_t8\_ext/}: \texttt{audit\_manifest.json} \\
+& \texttt{bureaucracy\_n8\_t16/}: \texttt{audit\_manifest.json} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\end{document}
