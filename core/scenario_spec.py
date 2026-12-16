@@ -52,3 +52,17 @@ class ScenarioSpec(PayoffOperator, Protocol):
     def settlement(self, env, player, group, t, actions, forgot, cost): ...
     def update(self, env, state, t, actions, observations, trust): ...
     def health(self, metrics): ...
+
+
+class GraphProgram(Protocol):
+    """Optional fused backend. Parameters are sorted by declaration order."""
+    parameters: tuple[str, ...]
+    metrics: tuple[str, ...]
+    device_rules: str
+    sharing: Tensor
+    groups: tuple[AgentGroup, ...]
+    edges: tuple[DirectedEdge, ...]
+    horizon: int
+    alphabet: int
+
+    def health(self, metrics): ...

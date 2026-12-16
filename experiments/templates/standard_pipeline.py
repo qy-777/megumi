@@ -8,6 +8,9 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from experiments.templates.safeguards import (
+    propose, oracle_equivalence, sensitivity_gate, dual_oos_report, run_dual_oos,
+)
 
 from core.scenario_spec import ScenarioSpec
 from core.trajectory_engine import TrajectoryEngine
@@ -43,9 +46,16 @@ class Plan:
     train: int = 8192
     evaluation: int = 65536
     samples: int = 50
+    replicates: int = 2
+    centers: tuple = ()
     discount: float = .9
     min_drop: float = .85
     max_se: float = .002
+    target_edges: tuple = ()
+    target_index: int = 0
+    probe_count: int = 10
+    calibration_bands: dict = field(default_factory=dict)
+    calibration_rules: dict = field(default_factory=dict)
 
 
 def require(ok, label):
@@ -144,13 +154,13 @@ def run(spec: ScenarioSpec, plan: Plan, output, device="cuda"):
                  scenario=type(spec).__module__, cuda=torch.version.cuda)
     def env(mats, params, seed):
         return TrajectoryEngine(spec,mats[None],params,device=device,L=plan.evaluation,seed=seed)
-    def fit(mats, params):
-        engine = env(mats,params,plan.seed+7)
-        solver = VectorMCCFR(engine,device,plan.evaluation,plan.seed+7,
+    def fit(mats, params, offset=0):
+        engine = env(mats,params,plan.seed+7+offset)
+        solver = VectorMCCFR(engine,device,plan.evaluation,plan.seed+7+offset,
             iterations=plan.iterations,train_trajectories=plan.train,
             regret_discount=plan.discount,mc_se_max=plan.max_se)
         result = solver.solve()
-        return result,solver.eval_ev["diagnostics"]
+        return result,solver.eval_ev["diagnostics"],solver.eval_ev["utilities"].cpu().numpy()
     def evaluate(policy,mats,params,seed):
         event = env(mats,params,seed).simulate(policy)
         return event["utilities"].mean(0).flatten().cpu().numpy()
@@ -164,8 +174,35 @@ def run(spec: ScenarioSpec, plan: Plan, output, device="cuda"):
         audit["stage"] = "wiring"
         write(out/"wiring.json",verify_wiring(spec,plan,device))
         audit["stage"] = "anchor"
-        anchor, metrics = fit(plan.matrices,plan.params)
-        health = spec.health(metrics)
+        from dataclasses import replace
+        history = audit["calibration"] = []
+        for step in range(6):
+            anchor, metrics, _ = fit(plan.matrices,plan.params)
+            health = spec.health(metrics)
+            failed = {k:float(metrics[k]) for k,(lo,hi) in plan.calibration_bands.items()
+                      if not lo <= float(metrics[k]) <= hi}
+            history.append(dict(parameters=plan.params, observed=metrics, failed=failed,
+                                health=health, drop=anchor.normalized_regret_drop,
+                                se=anchor.mc_standard_error))
+            write(out/"calibration.json",history)
+            if not failed:
+                break
+            require(step < 5 and failed.keys() <= plan.calibration_rules.keys(),
+                    "calibration exhausted or missing rules")
+            params = propose(history,plan.calibration_bands,plan.calibration_rules)
+            require(all(r["parameters"] != params for r in history), "repeated calibration point")
+            plan = replace(plan,params=params)
+        def paired_paths(policy, matrix, seed):
+            u = env(matrix,plan.params,seed).simulate(policy)["utilities"]
+            return u.detach().double().cpu().numpy().reshape(len(u),-1)
+        def train(matrix):
+            return fit(matrix,plan.params)[0].policy
+        if plan.target_edges:
+            a = paired_paths(anchor.policy,plan.matrices,plan.seed+999).mean(0)
+            b = paired_paths(train(plan.matrices),plan.matrices,plan.seed+999).mean(0)
+            zero = dict(status="PASS", absolute_error=oracle_equivalence(a,b),
+                        epsilon=np.finfo(a.dtype).eps,anchor=a,oracle=b)
+            write(out/"oracle_zero.json",zero)
         write(out/"anchor.json",dict(metrics=metrics,health=health,utilities=anchor.utilities.tolist(),
               regret=anchor.regret_trace,drop=anchor.normalized_regret_drop,se=anchor.mc_standard_error,
               peak_bytes=anchor.peak_memory_bytes))
@@ -178,15 +215,26 @@ def run(spec: ScenarioSpec, plan: Plan, output, device="cuda"):
                        list(product((-1,1),repeat=len(names))))
         check_design(x,plan.resolution)
         require(x.shape[1]==len(names),"column count")
-        rows = []
-        for levels in x:
-            params = {**plan.params,**{f.parameter:f.high if v>0 else f.low
-                       for f,v in zip(plan.factors.values(),levels)}}
-            result,_ = fit(plan.matrices,params)
-            rows.append({f"u_{i}_{j}":float(result.utilities[0,i,j])
-                         for i,j in np.ndindex(result.utilities.shape[1:])})
-        write(out/"rows.json",dict(columns=names,design=x,outcomes=rows))
-        write(out/"anova.json",analyze(x,rows,names))
+        from experiments.templates.audit_stats import analyze as replicate_audit, cvar, distances
+        require(plan.replicates>=2, "independent replication required")
+        configs=[{f.parameter:f.high if v>0 else f.low
+                  for f,v in zip(plan.factors.values(),levels)} for levels in x]
+        rows, tails = [], []
+        for i,change in enumerate(configs+list(plan.centers)):
+            cell, tail = [], []
+            for j in range(plan.replicates):
+                result,_,paths=fit(plan.matrices,{**plan.params,**change},1+i*plan.replicates+j)
+                cell.append(paths.mean(0).flatten())
+                tail.append(cvar(paths).flatten())
+            rows.append(cell)
+            tails.append(tail)
+        metrics=[f"u_{i}_{j}" for i,j in np.ndindex(result.utilities.shape[1:])]
+        write(out/"rows.json",dict(columns=names,design=x,outcomes=rows,cvar10=tails))
+        for label,values in (("anova",rows),("cvar10",tails)):
+            y=np.array(values)
+            report=replicate_audit(names,metrics,y[:len(x)],y[len(x):] if plan.centers else None,x)
+            write(out/(label+".json"),report)
+            audit[label]=report
         audit["stage"] = "reduction_and_bias"
         require(plan.reductions and plan.biases, "missing stress conditions")
         pi = anchor.policy
@@ -197,15 +245,22 @@ def run(spec: ScenarioSpec, plan: Plan, output, device="cuda"):
             engine = env(plan.matrices,{**plan.params,**change},seed)
             event = engine.simulate(pi)
             u = event["utilities"].mean(0).flatten().cpu().numpy()
-            records.append(dict(name=name,cost_error=[engine.codec.count(),*abs(u-truth)]))
+            paths=event["utilities"].cpu().numpy().reshape(len(event["utilities"]),-1)
+            if name=="reference":
+                edges=[np.r_[-np.inf,np.histogram_bin_edges(v,bins=10)[1:-1],np.inf] for v in paths.T]
+            counts=[np.histogram(v,bins=e)[0] for v,e in zip(paths.T,edges)]
+            if name=="reference": original=counts
+            records.append(dict(name=name,cost_error=[engine.codec.count(),*abs(u-truth)],
+                distances={k:distances(a,b) for k,a,b in zip(metrics,original,counts)}))
         write(out/"reduction.json",frontier(records))
         losses = {}
         for name,(mats,change) in plan.biases.items():
-            estimated,_ = fit(mats,{**plan.params,**change})
+            estimated,_,_ = fit(mats,{**plan.params,**change})
             losses[name] = truth-evaluate(estimated.policy,plan.matrices,plan.params,seed)
         write(out/"bias.json",losses)
         audit["stage"] = "oos"
         require(plan.samples>0,"empty ensemble")
+        environments = []
         for tier,band,conc,offset in (("local",(.005,.02),45,700001),
                                       ("stress",(.03,.08),12,800001)):
             seed = plan.seed+offset
@@ -214,10 +269,15 @@ def run(spec: ScenarioSpec, plan: Plan, output, device="cuda"):
             require(((abs(dq)>=band[0]) & (abs(dq)<=band[1])).all() and
                     (tier!="local" or (abs(da)<=.02).all()),"invalid shift")
             np.save(out/f"{tier}.npy",matrices)
+            environments.extend((tier,seed+i,m,q) for i,(m,q) in enumerate(zip(matrices,dq)))
             write(out/f"{tier}.json",[dict(dev_q=q,dev_secondary=a,
                   delta=evaluate(pi,m,plan.params,seed+i)-
                         evaluate(pi,plan.matrices,plan.params,seed+i))
                   for i,(m,q,a) in enumerate(zip(matrices,dq,da))])
+        if plan.target_edges:
+            audit["dual_oos"] = run_dual_oos(out,plan,pi,train,paired_paths,environments,zero)
+        else:
+            audit["dual_oos"] = "LEGACY_GLOBAL_ONLY"
         audit.update(STATUS="PASS",stage="complete")
     except Exception as exc:
         audit["error"] = str(exc)
@@ -231,3 +291,15 @@ def run(spec: ScenarioSpec, plan: Plan, output, device="cuda"):
         write(manifest,audit)
         (out/"manifest.sha256").write_text(sha(manifest)+"  audit_manifest.json\n",encoding="ascii")
     return audit
+
+
+def factorial_audit(names, outcomes, rows, centers=None):
+    """Rows have shape [design, independent matrices, trajectories, outcomes]."""
+    from experiments.templates.audit_stats import analyze, cvar
+    def aggregate(block, tail):
+        if block is None:
+            return None
+        return np.array([[cvar(paths) if tail else paths.mean(0) for paths in row]
+                         for row in block])
+    return {name:analyze(names,outcomes,aggregate(rows,tail),aggregate(centers,tail))
+            for name,tail in (("mean",False),("cvar10",True))}

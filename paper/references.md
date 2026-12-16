@@ -1,0 +1,8 @@
+- Bala, V. & Goyal, S. (1998). Learning from Neighbours. *Review of Economic Studies*, 65(3), 595–621.
+- Blume, A., Board, O. J. & Kawamura, K. (2007). Noisy Talk. *Theoretical Economics*, 2(4), 395–440.
+- Crawford, V. P. & Sobel, J. (1982). Strategic Information Transmission. *Econometrica*, 50(6), 1431–1451.
+- Kamenica, E. & Gentzkow, M. (2011). Bayesian Persuasion. *American Economic Review*, 101(6), 2590–2615.
+- Lanctot, M., Waugh, K., Zinkevich, M. & Bowling, M. (2009). Monte Carlo Sampling for Regret Minimization in Extensive Games. *Advances in Neural Information Processing Systems*, 22.
+- Sims, C. A. (2003). Implications of Rational Inattention. *Journal of Monetary Economics*, 50(3), 665–690.
+- Spence, M. (1973). Job Market Signaling. *Quarterly Journal of Economics*, 87(3), 355–374.
+- Zinkevich, M., Johanson, M., Bowling, M. & Piccione, C. (2007). Regret Minimization in Games with Incomplete Information. *Advances in Neural Information Processing Systems*, 20.

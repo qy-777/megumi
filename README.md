@@ -3,6 +3,18 @@
 三层噪声下的有限群体人类交互博弈<br>
 Modeling Encounters as Games Under Multilayer Interference
 
+## 新版论文 · December 2026
+
+**[中文 PDF](paper/MEGUMI_zh.pdf) · [English PDF](paper/MEGUMI_en.pdf)**
+
+两版包含第 1–6 节与 11 张实证表。英文版按相同章节精编，两版共用数值表。原始记录见[审计汇总](results/MORNING_AUDIT_SUMMARY.md)、[平级竞争](results/megumi_n8_t8_ext/)与[科层组织](results/bureaucracy_n8_t16/)。封存清单记录实验当时的源码哈希，后续模板更新独立于封存结果。
+
+The English edition follows the same six sections in condensed form. Both editions use the same numerical tables. [Build script](paper/build_edition.py) · [English manuscript](paper/edition_en.md) · [Chinese introduction](paper/intro_zh_review.md)
+
+使用 Times New Roman、SimSun、Microsoft YaHei 字体。安装 `pypandoc_binary==1.17` 和 `typst==0.15.2` 后执行 `python paper/build_edition.py`。公式和公理取自以下原版源文件。
+
+## 原版论文 · Previous edition
+
 | Manuscript | PDF | LaTeX |
 |---|---|---|
 | 中文论文 | [阅读](paper/main_zh.pdf) | [源文件](paper/main_zh.tex) |

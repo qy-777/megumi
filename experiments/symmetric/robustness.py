@@ -1,7 +1,13 @@
 from dataclasses import replace
 import numpy as np
-from simulator import Config, matrix
-from experiments import batch, save, SEEDS, OUT
+if __package__:
+    from .simulator import Config, matrix
+else:
+    from simulator import Config, matrix
+if __package__:
+    from .experiments import batch, save, SEEDS, OUT
+else:
+    from experiments import batch, save, SEEDS, OUT
 
 METRIC = "A_slot"
 

@@ -339,3 +339,11 @@ class TrajectoryEngine:
                                 "n_full_content": float((meta == 2).float().mean()),
                                 "n_contact_only": float((meta == 1).float().mean()),
                                 "n_undiscovered": float((meta == 0).float().mean())}}
+
+
+def fused_engine(spec, rows, matrices, seed):
+    """Return a CUDA program for the four-symbol graph specialization."""
+    from core.cuda_graph import compile_graph, graph_source
+    if spec.alphabet != 4 or len(spec.edges)!=len(spec.sharing)*(len(spec.sharing)-1):
+        raise ValueError("expected four symbols and a complete directed edge layout")
+    return compile_graph(graph_source(spec))

@@ -3,7 +3,10 @@ from itertools import product, combinations
 from pathlib import Path
 import csv
 import numpy as np
-from simulator import Config, simulate
+if __package__:
+    from .simulator import Config, simulate
+else:
+    from simulator import Config, simulate
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT/"results"

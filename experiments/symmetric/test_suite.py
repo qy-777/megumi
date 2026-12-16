@@ -2,8 +2,14 @@ import unittest
 from dataclasses import replace
 from itertools import combinations
 import numpy as np
-from simulator import Config, simulate, layers, matrix, EMPTY
-from experiments import X, design
+if __package__:
+    from .simulator import Config, simulate, layers, matrix, EMPTY
+else:
+    from simulator import Config, simulate, layers, matrix, EMPTY
+if __package__:
+    from .experiments import X, design
+else:
+    from experiments import X, design
 
 
 class TestSuite(unittest.TestCase):

@@ -4,8 +4,14 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from experiments import OUT, COLS, X, LEVELS, PAIRS, N, SEEDS, design, main as screen
-from robustness import METRIC, main as scan
+if __package__:
+    from .experiments import OUT, COLS, X, LEVELS, PAIRS, N, SEEDS, design, main as screen
+else:
+    from experiments import OUT, COLS, X, LEVELS, PAIRS, N, SEEDS, design, main as screen
+if __package__:
+    from .robustness import METRIC, main as scan
+else:
+    from robustness import METRIC, main as scan
 
 # Two-sided Student critical value, 7 df.
 assert len(SEEDS)==8
