@@ -1,6 +1,6 @@
 # MEGUMI
 
-**Author: Sun Wu** · [Zenodo DOI](https://doi.org/10.5281/zenodo.25272701) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25272701.svg)](https://doi.org/10.5281/zenodo.25272701)
+**Author: Sun Wu** · [ORCID: 0009-0001-3304-3088](https://orcid.org/0009-0001-3304-3088) · [Zenodo DOI](https://doi.org/10.5281/zenodo.25272701) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25272701.svg)](https://doi.org/10.5281/zenodo.25272701)
 
 三层噪声下的有限群体人类交互博弈<br>
 Modeling Encounters as Games Under Multilayer Interference
