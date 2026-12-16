@@ -1,78 +1,77 @@
 # MEGUMI
 
-**Author: Sun Wu** · [ORCID: 0009-0001-3304-3088](https://orcid.org/0009-0001-3304-3088) · [Zenodo DOI](https://doi.org/10.5281/zenodo.25274331) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25274331.svg)](https://doi.org/10.5281/zenodo.25274331)
+**Modeling Encounters as Games Under Multilayer Interference** · 三层噪声下的有限群体人类交互博弈
 
-三层噪声下的有限群体人类交互博弈<br>
-Modeling Encounters as Games Under Multilayer Interference
+**Author: Sun Wu** · [ORCID: 0009-0001-3304-3088](https://orcid.org/0009-0001-3304-3088) · [Zenodo DOI](https://doi.org/10.5281/zenodo.25274331) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25274331.svg)](https://doi.org/10.5281/zenodo.25274331) · [项目源码](https://github.com/qy-777/megumi)
 
-未发现 $\varnothing$ 不进入信道。发现后，三层核输出仅知接触 $\bot$ 或可读内容（包括零向量 $\mathbf{0}$）。详见[复现指南](REPRODUCE.md)。
+本页只做一件事：**分流两类人**。两条线共用同一套形式化底座，调用边界见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
-After detection, `content_vis` sets the readable mass of the channel row. Contact alone is distinct from both an undetected action and a readable zero.
+## 左门 · 玩桌面端 / 做 Mod
 
-## 研究价值重构版 · December 2026
-
-**[中文 PDF](https://github.com/qy-777/megumi/blob/main/paper/reframe/MEGUMI_reframed_zh.pdf) · [English PDF](https://github.com/qy-777/megumi/blob/main/paper/reframe/MEGUMI_reframed_en.pdf)**
-
-以「事件层与私人记录层可分离、且记录驱动反馈闭合」为研究主线重写的完整双语论文，按科学问题而非执行顺序组织：现象、核心概念、统一形式化模型、识别与约简边界、机制驱动的实验、局限与结论。两版共用一份双语 LaTeX 主体与 5 张矢量图。
-
-A full bilingual rewrite organised around the research question rather than the execution order: phenomenon, event/private-record concepts, unified model, identification and reduction bounds, mechanism-driven experiments, and limits. Both editions share one bilingual LaTeX body and five vector figures.
-
-[研究价值分析与定位](paper/reframe/REFRAME.md) · [结构重构、图示方案与研究问题清单](paper/reframe/STRUCTURE_AND_FIGURES.md) · [共享正文](paper/reframe/reframe_body.tex) · [图示源码](paper/reframe/reframe_figures.tex)
-
-编译两版只需 Tectonic（完整说明见 [REPRODUCE.md](REPRODUCE.md)）：
+不需要读论文，也不需要 GPU。Windows 在仓库根目录运行：
 
 ```sh
-cd paper/reframe
-tectonic MEGUMI_reframed_zh.tex
-tectonic MEGUMI_reframed_en.tex
+start_desktop.cmd               # PyWebView 原生窗口 1360×860
+python desktop/app.py --check   # 只验服务健康与静态资源，不弹窗
+```
+
+| 入口 | 内容 |
+| --- | --- |
+| [前端说明](web/README.md) | 三层分级 UI：体验 (Play) / 简易调参 (Tune) / 究极硬核 (Pro)，以及右侧 Mod 库 |
+| [Mod 投稿约定](CONTRIBUTING_TEMPLATES.md) | `.megumi` 包格式、官方内置剧本与社区投稿路径 |
+| [官方剧本](templates/saekano_shuraba/scenario.yaml) · [世界仓库](worlds/) | 内置模板 + 社区 `worlds/` 热加载 |
+| [桌面化完工报告](docs/STUDIO_DESKTOP_REPORT.md) | 验收门禁、启动命令、差异化动作清单与实测复盘/体检示例 |
+
+## 右门 · 读论文 / 跑科研计算
+
+| 入口 | 内容 |
+| --- | --- |
+| [中文论文 PDF](https://github.com/qy-777/megumi/blob/main/paper/reframe/MEGUMI_reframed_zh.pdf) · [English paper PDF](https://github.com/qy-777/megumi/blob/main/paper/reframe/MEGUMI_reframed_en.pdf) | 研究价值重构版双语全文 |
+| [研究价值分析与定位](paper/reframe/REFRAME.md) · [结构与图示方案](paper/reframe/STRUCTURE_AND_FIGURES.md) | 论文组织、图示源码与研究问题清单 |
+| [复现指南](REPRODUCE.md) · [一致性抽检](REPRODUCTION_AUDIT.md) | 编译与全量复现命令、抽检结果 |
+| [引擎规范](ENGINE.md) · [实验方法](EXPERIMENT_TEMPLATE.md) · [Market 场景](MARKET.md) | 形式化语义、Walsh 正交设计与 OOS 漂移探针 |
+| [P1 精简对比报告](results/market_n8_t16_p1/FULL_COMPARISON.md) · [审计清单](results/megumi_n8_t8/audit_manifest.json) | 封存数据与 SHA-256 校验入口 |
+
+复现命令（Windows 用 `.venv\Scripts\python.exe`，Linux/macOS 用 `.venv/bin/python`）；新输出写入 `reruns/`，`results/` 保持封存只读：
+
+```sh
+.venv/bin/python -m pytest -q
+.venv/bin/python -m experiments.run_megumi_n8_t8 --device cuda   # A–F 全量复现
+```
+
+## 仓库地图
+
+目标结构与调用边界以 [ARCHITECTURE.md](ARCHITECTURE.md) 为准；`core/`、`scenarios/` 保持原路径以保住 SHA-256 校验，产品端暂保持顶层目录、仅做文档隔离。
+
+```
+megumi/
+├── README.md                    # 总门户：分流两类人（本页）
+├── ARCHITECTURE.md              # 架构契约：公共底座 / 科研线 / 产品线调用边界
+├── paper/                       # 理论与学术表达层（当前落盘 paper/reframe/）
+│   ├── MEGUMI_reframed_*.pdf    # 双语论文正文
+│   ├── ENGINE.md                # 形式化数学语义与内核规范（当前在根目录）
+│   ├── REPRODUCE.md             # 论文实验复现指南（当前在根目录）
+│   └── notes/                   # 学术草稿、归因表、理论推导笔记
+├── core/                        # 公共底座：一核双端共用（保持原路径）
+├── schemas/                     # 统一 World IR、Policy 协议族、反事实归因、世界体检仪
+├── scenarios/                   # 科学计算与实验层（保持原路径）
+├── solvers/                     # GraphCFR+ 均衡求解器
+├── experiments/                 # 64+4 Walsh 正交设计、OOS 漂移探针
+├── results/ & reruns/           # 封存实验数据与审计清单
+├── desktop/ + server/ + web/    # 大众桌面软件层（目标：收拢进 studio/）
+├── templates/ + worlds/         # 统一世界与 Mod 仓库（目标：official/ + community/）
+├── scripts/
+│   ├── research/                # 重型科学计算脚本
+│   └── studio/                  # 轻量模板校验/打包工具（当前 scripts/megumi_cli.py）
+└── tests/
+    ├── research/                # @pytest.mark.research，需 GPU / 全量环境
+    └── studio/                  # 默认纯 CPU 秒跑，CI 必过门禁
 ```
 
 ## Citation and Attribution
 
-MEGUMI was developed by Sun Wu as an independent research project. Researchers are welcome to use, reproduce, extend, and build upon MEGUMI. If this framework, its methodology, implementation, or experimental findings contribute to your research, please cite:
+MEGUMI was developed by Sun Wu as an independent research project. If the framework, its methodology, implementation, or findings contribute to your research, please cite:
 
 > Wu, S. (2026). *MEGUMI: Modeling Encounters as Games Under Multilayer Interference*. Zenodo. https://doi.org/10.5281/zenodo.25274331
 
-The source code is released under the [MIT License](LICENSE), and the preprint is licensed under CC BY 4.0. GitHub provides a structured citation entry through [`CITATION.cff`](CITATION.cff).
-
-The fixed archive for this release is the Git tag `v2026.12.16`, which covers the source code, paper sources and PDFs, experiment configurations, and audited result records. Earlier drafts, the previous bilingual editions and the original audit records remain available in that tag and in the Git history; the repository itself now carries only the final bilingual paper.
-
-## 复现 · Reproduce
-
-在仓库根目录执行（Windows 用 `.venv\Scripts\python.exe`，Linux/macOS 用 `.venv/bin/python`）。新输出写入 `reruns/`，封存数据保留在 `results/`。两套扩展场景的命令见 [复现指南](REPRODUCE.md)，抽检结果见 [复现一致性检查报告](REPRODUCTION_AUDIT.md)。
-
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m pytest -q
-.venv/bin/python -m experiments.n8_crosscheck                        # 小规模全树精确核验
-.venv/bin/python -m experiments.run_megumi_n8_t8 --device cuda --fast  # 快速烟雾测试
-.venv/bin/python -m experiments.run_megumi_n8_t8 --device cuda          # A–F 全量复现
-```
-
-## MEGUMI-Market
-
-[市场信息摩擦场景与复现说明](MARKET.md) · [P1 全量精简对比报告](results/market_n8_t16_p1/FULL_COMPARISON.md) · [P1 归档与 SHA-256 清单](results/market_n8_t16_p1/) · [P0 历史产物（只读）](results/market_n8_t16/)
-
-P1 采用 κ = 1.25 与 `risk_alert_rate`，统一预算为每配置每轮 3,276 条路径 × 360 轮。完整双语设计、25 格监管网格、约简审计、全局/单边 OOS 与 Oracle 均在该预算下完成。
-
-## Python 引擎
-
-从完整历史编译有限博弈树。成对信道分别描述行动的发现、表达、传播和解码。给定行为策略可直接计算多维结果，也可在指定收益下使用批量 CFR+ 或 DCFR。轨迹求解器通过场景协议加载有向图、策略分组和结算规则。
-
-The Python engine compiles full histories, evaluates fixed policies and solves batches of finite games. The included two-period example runs on CUDA, Apple MPS or CPU.
-
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m pytest -q
-.venv/bin/python -m scenarios.minimal_toy
-```
-
-- [纯引擎规范](ENGINE.md) · [场景接口](core/scenario_spec.py) · [参考插件](scenarios/megumi_n8_t8.py)
-- [实验方法与自检指南](EXPERIMENT_TEMPLATE.md) · [六步编排器](experiments/templates/standard_pipeline.py)
-- [N=4 实验数据](results/megumi_n4_t4/) · [N=8 实验数据](results/megumi_n8_t8/) · [N=8 审计清单](results/megumi_n8_t8/audit_manifest.json)
-- [三天方案遴选实验设计](experiments/symmetric/DESIGN.md) · [结果与图表](experiments/symmetric/results/summary.md)
-- [重构清单及验证记录](REFACTOR.md)
-- [UI 接口与示例](API.md)
-- [最小场景](scenarios/minimal_toy.py) · [实验编排](experiments/orthogonal.py)
+Source code is released under the [MIT License](LICENSE), and the preprint under CC BY 4.0; structured metadata is in [`CITATION.cff`](CITATION.cff). The fixed archive for this release is the Git tag `v2026.12.16`; earlier drafts and previous bilingual editions remain available in that tag and in the Git history.
