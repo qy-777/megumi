@@ -1,6 +1,6 @@
 # MEGUMI
 
-**Author: Sun Wu** · [ORCID: 0009-0001-3304-3088](https://orcid.org/0009-0001-3304-3088) · [Zenodo DOI](https://doi.org/10.5281/zenodo.25272701) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25272701.svg)](https://doi.org/10.5281/zenodo.25272701)
+**Author: Sun Wu** · [ORCID: 0009-0001-3304-3088](https://orcid.org/0009-0001-3304-3088) · [Zenodo DOI](https://doi.org/10.5281/zenodo.25274331) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25274331.svg)](https://doi.org/10.5281/zenodo.25274331)
 
 三层噪声下的有限群体人类交互博弈<br>
 Modeling Encounters as Games Under Multilayer Interference
@@ -31,7 +31,7 @@ tectonic MEGUMI_reframed_en.tex
 
 MEGUMI was developed by Sun Wu as an independent research project. Researchers are welcome to use, reproduce, extend, and build upon MEGUMI. If this framework, its methodology, implementation, or experimental findings contribute to your research, please cite:
 
-> Wu, S. (2026). *MEGUMI: Modeling Encounters as Games Under Multilayer Interference*. Zenodo. https://doi.org/10.5281/zenodo.25272701
+> Wu, S. (2026). *MEGUMI: Modeling Encounters as Games Under Multilayer Interference*. Zenodo. https://doi.org/10.5281/zenodo.25274331
 
 The source code is released under the [MIT License](LICENSE), and the preprint is licensed under CC BY 4.0. GitHub provides a structured citation entry through [`CITATION.cff`](CITATION.cff).
 
