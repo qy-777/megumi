@@ -1,0 +1,521 @@
+% Shared body of the bilingual NeurIPS D&B submission.
+% Language branches: \bi{Chinese}{English}.
+\squish
+
+\section{\bi{引言}{Introduction}}
+\label{sec:intro}
+
+\bi{消息没有回音。旁观者只看到两人接触过，就在对方答复前介入。核实这次接触又占掉了下一步行动所需的时间和精力。这类摩擦在日常多方交互中很常见，但要把它们变成可比较、可复核的研究对象，需要一套固定规则、固定随机流和固定评测口径的基准。}%
+{A message goes unanswered. A bystander sees only that two people met and intervenes before the recipient replies. Checking what happened then consumes the time and effort needed for the next action. Such frictions are common in everyday multi-agent interaction. Turning them into a research object that can be compared and rechecked requires fixed rules, fixed random streams and fixed evaluation protocols.}
+
+\bi{现有 MARL/POSG 基准有三处缺口。第一，很少把「接触可见性」与「内容可见性」分开：通常一条边要么传递内容，要么被删除，因而无法产生「仅知接触、不知内容」的元数据观测，也没有把表达、传播、解码三层失真分别参数化。第二，资源多为单一标量或软惩罚，缺少逐分量生效的硬预算可行域；跨拓扑复用同一内核的评测也少见。第三，误差审计没有分层：求解器数值误差、模型约简误差与样本外漂移常被混在一次性能比较里，难以判断一条结论来自哪种误差。}%
+{Current MARL and POSG benchmarks leave three gaps. First, they rarely separate contact visibility from content visibility: an edge either carries content or is removed, so the metadata observation ``contact seen, content unknown'' cannot arise, and expression, transmission and decoding are not parameterized as three distinct noise layers. Second, resources are usually a single scalar or a soft penalty, not a componentwise hard budget; evaluation under one kernel across topologies is uncommon. Third, error auditing is not layered. Solver error, model-reduction error and out-of-sample drift are folded into one performance comparison, which hides where a conclusion comes from.}
+
+\bi{本文贡献如下。}%
+{Our contributions are as follows.}
+
+\begin{itemize}
+\item \bi{\textbf{统一 GPU 加速基准引擎。}}{\textbf{Unified GPU-accelerated benchmark engine.}}
+\bi{同一有向网络内核支持平级竞争（$N=8,T=8$）与纵向科层（$N\in\{8,16,32\},T\in\{16,24\}$）两套基准；发现、接触元数据、三层行随机失真矩阵与二维硬资源可行域都在同一次前向仿真中结算。}%
+{One directed-network kernel supports the peer-competition suite ($N=8,T=8$) and the multi-tier bureaucracy suite ($N\in\{8,16,32\},T\in\{16,24\}$). Joint detection, contact metadata, three row-stochastic noise matrices and a two-dimensional hard feasibility set settle in the same forward simulation.}
+\item \bi{\textbf{端到端核验与审计协议。}}{\textbf{End-to-end verification and auditing protocol.}}
+\bi{小规模全树对拍误差 0.0；两套场景分别通过 17 项与 29 项参数接线检查；健康闸门自动校准防止策略退化；分辨率 IV/V 正交设计配合 BH-FDR 与 Lenth 一级证据过滤；双口径样本外探针带零扰动 Oracle 对齐。}%
+{Exact full-tree cross-checking with 0.0 error; 17 and 29 parameter-wiring checks in the two suites; automatic health-gate calibration against degenerate policies; resolution IV/V designs with BH-FDR and Lenth tier-1 filtering; dual-protocol out-of-sample probes aligned by a zero-shift Oracle.}
+\item \bi{\textbf{可识别性与保分布约简诊断。}}{\textbf{Identifiability and distribution-preserving reduction diagnostics.}}
+\bi{给出端到端复合核 $C=M_{\rm out}M_{\rm base}M_{\rm in}$ 的识别边界与命题 1（保分布约简充分条件），并提供联合 KL、TVD、编码空间与耗时的评测接口。}%
+{We state the identification boundary of the composite kernel $C=M_{\rm out}M_{\rm base}M_{\rm in}$ and Proposition 1 on sufficient conditions for distribution-preserving reduction, together with an interface reporting joint KL, total variation, code space and runtime.}
+\item \bi{\textbf{参考基线与开源工件。}}{\textbf{Reference baselines and open-source artifact.}}
+\bi{发布 GPU 并行 CFR+/MCCFR 基线、吞吐与约简代价基准、完整复现脚本和 SHA-256 清单。}%
+{We release GPU-parallel CFR+/MCCFR baselines, throughput and reduction-cost measurements, complete reproduction scripts and SHA-256 manifests.}
+\end{itemize}
+
+\bi{代码与复现脚本：\url{https://github.com/qy-777/megumi}（仓库链接占位符，匿名投稿时可替换）；命令见仓库根目录 \texttt{REPRODUCE.md}。}%
+{Code and reproduction scripts: \url{https://github.com/qy-777/megumi} (link placeholder, replaceable for anonymous submission); commands are in \texttt{REPRODUCE.md} at the repository root.}
+
+\section{\bi{相关工作和基准定位}{Related Work and Benchmark Positioning}}
+\label{sec:related}
+
+\bi{战略沟通、含噪信道与组织信息传递。}{\textbf{Strategic communication, noisy channels and organizational transmission.}}
+\bi{信号成本、廉价谈话与信息设计分别给出激励侧的解释 \cite{spence,crawford,persuasion}；Shannon 的信道模型与 Noisy Talk 给出失真侧的基础 \cite{shannon,blume}。搜索品、匹配学习、情绪解读差异与判断噪声说明信息获取需要时间且因人而异 \cite{nelson,jovanovic,emotion,noise}，QRE 与理性疏忽把选择随机性和处理容量分开处理 \cite{qre,sims}。网络学习、几乎公开监控与私人监控的重复博弈文献 \cite{bala,mailath,sugaya} 通常用删边表示保密，这同时抹掉了「接触发生过」的证据。组织经济学关于知识分工、授权、跨部门协调和迎合式上报的工作 \cite{garicano,dessein,alonso,prendergast} 多把中层写成单向过滤或固定规则。MEGUMI 保留有向边，把接触可见性与内容可见性拆成两个开关，并让中层按私人记录决定是否转报。}%
+{Signaling costs, cheap talk and information design explain the incentive side \cite{spence,crawford,persuasion}; Shannon's channel model and Noisy Talk provide the distortion side \cite{shannon,blume}. Search goods, match learning, differences in emotional decoding and judgment noise show that information acquisition takes time and varies across people \cite{nelson,jovanovic,emotion,noise}; QRE and rational inattention separate random choice from processing limits \cite{qre,sims}. Work on network learning, almost-public monitoring and private monitoring \cite{bala,mailath,sugaya} usually represents confidentiality by deleting a link, which also erases the evidence that contact occurred. Organization economics on knowledge hierarchies, authority, coordination and yes-men \cite{garicano,dessein,alonso,prendergast} often writes middle managers as one-way filters with fixed rules. MEGUMI keeps the directed edge, separates contact from content visibility, and lets a manager decide whether to forward a report using private records.}
+
+\bi{不完美信息博弈求解、识别与状态约简。}{\textbf{Imperfect-information solving, identification and state reduction.}}
+\bi{POSG 给出私人信息与行动时序的共同形式 \cite{kovarik}；CFR、MCCFR 与 CFR+ 是大规模求解的主力 \cite{cfr,mc,plus}。参数识别与 MDP 状态等价给出「何时可以合并状态」的理论边界 \cite{rothenberg,givan}。多重检验与无重复因子设计用 BH-FDR 和 Lenth 伪标准误控制假阳性 \cite{bh,lenth}，模型选择后的评估偏差另有系统讨论 \cite{cawley}。这些工具通常单独使用；MEGUMI 把求解器对拍、约简分布检验和效应过滤串成一条流水线。}%
+{POSGs formalize private information and timing \cite{kovarik}; CFR, MCCFR and CFR+ are the standard large-game solvers \cite{cfr,mc,plus}. Parametric identification and MDP equivalence notions delimit when states may be merged \cite{rothenberg,givan}. Multiple testing and unreplicated factorials use BH-FDR and Lenth's pseudo-standard error \cite{bh,lenth}; post-selection evaluation bias is treated in \cite{cawley}. These tools are usually applied separately. MEGUMI chains solver cross-checks, reduction distribution tests and effect filtering into one pipeline.}
+
+\bi{现有多智能体仿真基准对比。}{\textbf{Existing multi-agent simulation benchmarks.}}
+\bi{OpenSpiel 提供大量博弈与精确求解器 \cite{openspiel}，PettingZoo 统一了多智能体环境接口 \cite{pettingzoo}，Melting Pot 给出社会困境的评测套件 \cite{meltingpot}，Hanabi 与 Overcooked 分别聚焦部分可观测合作与人类--AI 协调 \cite{hanabi,overcooked}。它们的表格、信道与预算规则各自固定，没有把「谁发现了行动」和「谁读到了什么」拆开，也不提供求解器误差、约简误差与样本外漂移的分离审计。表 1 逐列给出定位。}%
+{OpenSpiel supplies many games and exact solvers \cite{openspiel}, PettingZoo standardizes the multi-agent environment API \cite{pettingzoo}, Melting Pot evaluates social dilemmas \cite{meltingpot}, and Hanabi and Overcooked target partially observable cooperation and human--AI coordination \cite{hanabi,overcooked}. Their tables, channels and budget rules are fixed per environment; none separates who detected an action from who read its content, and none audits solver error, reduction error and out-of-sample drift separately. Table 1 gives the column-by-column positioning.}
+
+\begin{table}[t]
+\centering
+\caption{\bi{基准对比矩阵。$+$ 支持，$\sim$ 部分支持，$--$ 不提供。「精确对拍」指随环境发布可执行的小规模全树参考解。}%
+{Benchmark comparison matrix. $+$: supported; $\sim$: partial; $--$: absent. ``Exact tree cross-check'' means an executable small full-tree reference solution ships with the environment.}}
+\label{tab:compare}
+\smallskip
+\begin{adjustbox}{max width=\linewidth}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccccccc@{}}\toprule
+ & \bi{有向图}{Directed} & \bi{仅知接触}{Contact-only} & \bi{三层噪声}{3-layer} & \bi{多维硬预算}{Multi-dim} & \bi{精确对拍}{Exact tree} & \bi{GPU 并行}{GPU} & \bi{OOS/约简审计}{OOS \& red.} \\
+ & \bi{}{Graph} & \bi{元数据}{Metadata} & \bi{}{Noise} & \bi{}{Hard budget} & \bi{}{Cross-check} & \bi{}{Parallel} & \bi{}{Audit} \\
+\midrule
+MEGUMI & $+$ & $+$ & $+$ & $+$ & $+$ & $+$ & $+$ \\
+OpenSpiel \cite{openspiel} & $\sim$ & $--$ & $\sim$ & $--$ & $+$ & $\sim$ & $--$ \\
+PettingZoo \cite{pettingzoo} & $\sim$ & $--$ & $--$ & $--$ & $--$ & $--$ & $--$ \\
+Melting Pot \cite{meltingpot} & $--$ & $--$ & $--$ & $\sim$ & $--$ & $--$ & $--$ \\
+Hanabi \cite{hanabi} & $--$ & $--$ & $\sim$ & $--$ & $\sim$ & $--$ & $--$ \\
+Overcooked \cite{overcooked} & $--$ & $--$ & $--$ & $\sim$ & $--$ & $--$ & $--$ \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\section{\bi{MEGUMI 基准套件}{The MEGUMI Benchmark Suite}}
+\label{sec:benchmark}
+
+\subsection{\bi{形式化环境规格}{Formal Environment Specification}}
+\label{sec:formal}
+
+\bi{设 $\mathcal N=\{1,\dots,N\}$，$t=0,\dots,T-1$。参与人 $i$ 在期初持有 $d_i$ 维资源 $b_{it}$，行动 $a_{it}\in\mathcal A_i$ 的成本为 $c_i(a)\in\mathbb R_+^{d_i}$，硬可行域为}%
+{Let $\mathcal N=\{1,\dots,N\}$ and $t=0,\dots,T-1$. Player $i$ holds a $d_i$-dimensional resource vector $b_{it}$ at the start of a period; action $a_{it}\in\mathcal A_i$ costs $c_i(a)\in\mathbb R_+^{d_i}$, so the hard feasibility set is}
+\[
+\mathcal A_i(b_{it})=\{a\in\mathcal A_i:\ c_i(a)\le b_{it}\}.
+\]
+\bi{不等式逐分量成立，复合行动按总成本计算。完整历史 $H_t$ 经筛选映射得到私人信息 $I_{it}=\Phi_{it}(H_t)$，行为策略满足 $\pi_{it}(\cdot\mid I_{it})\in\Delta(\mathcal A_i)$ 且只在可行行动上放正概率；多维结果为 $\mathbf J_i(\pi)=\mathbb E_\pi[\mathbf U_i(H_T)]$。}%
+{componentwise, with composite actions charged their total cost. A screening map of the full history $H_t$ yields private information $I_{it}=\Phi_{it}(H_t)$; a behavioral strategy satisfies $\pi_{it}(\cdot\mid I_{it})\in\Delta(\mathcal A_i)$ and puts positive probability only on feasible actions. Multidimensional outcomes are $\mathbf J_i(\pi)=\mathbb E_\pi[\mathbf U_i(H_T)]$.}
+
+\bi{对 $i$ 的一次行动，令 $D_{ij,t}=1$ 表示 $j$ 发现它，$p_{ij,t}(H_t,a_t)=\Pr(D_{ij,t}=1\mid H_t,a_t)$；$(D_{ij,t})_{j\ne i}$ 联合抽样，个体概率只是该联合律的边缘。若 $K$ 个可区分取值编号为 $1,\dots,K$，三层核对每个有序对 $(i,j)$ 与层 $k\in\{\mathrm{out},\mathrm{base},\mathrm{in}\}$ 行随机：}%
+{For an action by $i$, let $D_{ij,t}=1$ if $j$ detects it, with $p_{ij,t}(H_t,a_t)=\Pr(D_{ij,t}=1\mid H_t,a_t)$. The vector $(D_{ij,t})_{j\ne i}$ is drawn jointly, so individual probabilities are marginals of one law. With $K$ distinguishable values, the three kernels are row-stochastic for every ordered pair $(i,j)$ and layer $k\in\{\mathrm{out},\mathrm{base},\mathrm{in}\}$:}
+\[
+M^{ij}_{k,t}(u,v\mid H_t,a_t,\xi_t)\ge 0,\qquad \sum_{v=1}^{K}M^{ij}_{k,t}(u,v\mid H_t,a_t,\xi_t)=1 .
+\]
+\bi{发现时依次抽 $x_j\sim M^{ij}_{\rm out}(\mathbf V_{ij}(a_{it}),\cdot)$、$u_j\sim M^{ij}_{\rm base}(x_j,\cdot)$、$y_j\sim M^{ij}_{\rm in}(u_j,\cdot)$；未发现则 $y_j=\varnothing$。内容不可见时 $j$ 仍可留下「仅知接触」记录。$\xi_t$ 可同时改变多条路径的错误率，故共同误读不能由各边缘相乘得到。期末按 $b_{i,t+1}$ 结算资源，并把 $a_t$、发现、观测、结算与 $\xi_t$ 追加到 $H_{t+1}$。公理 1--3 与完整符号表见附录 A。}%
+{When detected, draw $x_j\sim M^{ij}_{\rm out}(\mathbf V_{ij}(a_{it}),\cdot)$, $u_j\sim M^{ij}_{\rm base}(x_j,\cdot)$ and $y_j\sim M^{ij}_{\rm in}(u_j,\cdot)$ in sequence; otherwise $y_j=\varnothing$. When content is hidden, $j$ may still record contact alone. A shock $\xi_t$ can change error rates on several paths at once, so joint misreading does not factor into marginals. Period-end settlement gives $b_{i,t+1}$, and $a_t$, detections, observations, settlement and $\xi_t$ are appended to $H_{t+1}$. Axioms 1--3 and the full notation table are in Appendix A.}
+
+\bi{同期内 $i$ 的表达可因接收者而异，$j$ 的解码可因发送者而异。公共广播中，输入与表达矩阵相同的接收者共用一次抽样；逐接收者表达则联合抽样，各边缘等于对应输入行，一种做法是用同一个均匀数抽各行的分位数。某一理解结果的概率等于发现概率乘以发现条件下的理解概率，漏看与听错因此有不同解释；观察窗口结束后缺失回复可能携带信息，但仅凭缺失记录不能判定对方有意沉默。}%
+{Within one period, expression by $i$ may vary across recipients and decoding by $j$ across senders. In a public broadcast, recipients sharing an input and expression matrix use one draw; recipient-specific expression draws jointly with matching marginals, for instance one uniform draw for the quantile of each row. The probability of a particular interpretation equals the detection probability times the conditional probability given detection, so a missed signal and a misunderstood signal have distinct explanations. An elapsed observation interval may make a missing response informative, but missing records alone cannot establish silence.}
+
+\megumifigure
+
+\subsection{\bi{两套标准拓扑}{Two Canonical Benchmark Topologies}}
+\label{sec:topologies}
+
+\bi{\textbf{Suite 1：平级竞争（MEGUMI-Comp，$N=8,T=8,K=4$）。}}{\textbf{Suite 1: peer competition (MEGUMI-Comp, $N=8,T=8,K=4$).}}
+\bi{角色为发起方 $A$、两名竞争者 $R_1,R_2$、目标方 $M$ 与四名旁观者 $D_{1..4}$；行动含主动联络、回应、暂缓与复合行动。四维结果为 $u_{\rm win},u_{\rm res},u_{\rm stab},u_{\rm distract}$。健康闸门要求 $u_{\rm win}\in[0.30,0.70]$、$u_{\rm distract}\in[0.15,0.55]$、$u_{\rm stab}\in[0.55,0.85]$、掩码绑定率 $\in[0.25,0.70]$、历史锁死率 $\in[0.25,0.75]$，防止锚点停在天花板或地板。}%
+{Roles are initiator $A$, rivals $R_1,R_2$, recipient $M$ and four observers $D_{1..4}$; actions include approach, response, waiting and a composite action. The four outcomes are $u_{\rm win},u_{\rm res},u_{\rm stab},u_{\rm distract}$. Health gates require $u_{\rm win}\in[0.30,0.70]$, $u_{\rm distract}\in[0.15,0.55]$, $u_{\rm stab}\in[0.55,0.85]$, mask-binding rate $\in[0.25,0.70]$ and lock-in rate $\in[0.25,0.75]$, keeping the anchor away from ceilings and floors.}
+
+\bi{\textbf{Suite 2：纵向科层（MEGUMI-Org，$N\in\{8,16,32\},T\in\{16,24\},K=4$）。}}{\textbf{Suite 2: multi-tier bureaucracy (MEGUMI-Org, $N\in\{8,16,32\},T\in\{16,24\},K=4$).}}
+\bi{四类岗位为一线、主管、高层与独立审计；常规上报沿层级上行，审计旁路可越级，主管能改写、压下或转报。5+1 维结果为 $u_{\rm merit\_promo},u_{\rm res},u_{\rm trust},u_{\rm escalation},u_{\rm conceal}$ 与 $fuse\_trigger\_rate$。健康闸门：$u_{\rm merit\_promo}\in[0.40,0.75]$、$u_{\rm res}\in[0.25,0.65]$、$u_{\rm trust}\in[0.55,0.85]$、$u_{\rm escalation},u_{\rm conceal}\in[0.15,0.55]$、$fuse\_trigger\_rate\in[0.15,0.45]$、掩码 $\in[0.25,0.65]$、锁死 $\in[0.25,0.75]$。}%
+{Four job classes are frontline, supervisor, executive and independent audit. Routine reports move up the line hierarchy, an audit bypass permits escalation, and a supervisor may rewrite, hold or forward. Outcomes are $u_{\rm merit\_promo},u_{\rm res},u_{\rm trust},u_{\rm escalation},u_{\rm conceal}$ plus $fuse\_trigger\_rate$. Health gates: $u_{\rm merit\_promo}\in[0.40,0.75]$, $u_{\rm res}\in[0.25,0.65]$, $u_{\rm trust}\in[0.55,0.85]$, $u_{\rm escalation},u_{\rm conceal}\in[0.15,0.55]$, $fuse\_trigger\_rate\in[0.15,0.45]$, mask $\in[0.25,0.65]$ and lock-in $\in[0.25,0.75]$.}
+
+\bi{两套件共用发现、三层核传递、合法行动掩码与资源结算代码；差异只在有向边、行动权限、策略分组和计分规则。}%
+{Both suites share detection, the three-kernel channel, legal-action masks and resource settlement. Only edges, action rights, strategy sharing and scoring rules differ.}
+
+\bi{同类岗位共享策略表；每期按资源余额重算合法行动掩码；每配置的参数张量进入批维，一次前向仿真可并行多个正交行。健康闸门在锚点校准阶段逐轮检查，未通过时调整场景参数，不放宽区间。}%
+{Players in the same role share a policy table; legal-action masks are recomputed each period from resource balances; per-configuration parameter tensors enter the batch dimension, so one forward simulation runs several orthogonal rows in parallel. Health gates are checked at every calibration round; a failure adjusts scenario parameters rather than widening the bands.}
+
+\section{\bi{核验、可识别性与审计协议}{Verification, Identifiability, and Auditing Protocol}}
+\label{sec:protocol}
+
+\subsection{\bi{求解器精确性与参数接线}{Solver Exactness and Wiring Verification}}
+\label{sec:exactness}
+
+\bi{小规模完美回忆博弈可枚举全树。在 $(N,T,K)=(3,3,3)$ 上，树含 1,093 节点、91 信息集、729 终局；全支撑轨迹实现与表格式 CFR+ 各跑 200 轮后，行为策略与四维效用最大绝对误差均为 0.0（容差 $10^{-3}$，表格式可利用度上界 $2.50\times10^{-16}$）。这一对拍检查路径计算，不证明大规模策略是均衡。}%
+{A small perfect-recall game can be enumerated. At $(N,T,K)=(3,3,3)$ the tree has 1,093 nodes, 91 information sets and 729 terminals. After 200 iterations, the full-support trajectory implementation and tabular CFR+ agree on the behavioral policy and four utility dimensions with maximum absolute error 0.0 (tolerance $10^{-3}$; tabular exploitability bound $2.50\times10^{-16}$). This checks path computation, not equilibrium at scale.}
+
+\bi{接线检查逐项拨动参数并核对预定记录或行为是否改变：MEGUMI-Comp 17/17 通过，MEGUMI-Org 29/29 通过；对存在真实交互屏蔽的因子，检查在其激活背景下进行。健康闸门自动校准把锚点拉进第 3.2 节的区间，避免策略退化。锚点归一化遗憾降幅在竞争与科层分别为 98.10\% 与 99.09\%；科层五初值下五项结果最大组间标准差 0.00090，未过分叉提示线，也不证明均衡唯一。}%
+{Wiring checks toggle each parameter and verify that the intended record or behavior changes: 17/17 pass for MEGUMI-Comp and 29/29 for MEGUMI-Org. Factors subject to genuine interaction masking are checked in their activation context. Health-gate calibration brings anchors into the bands of Section 3.2 and prevents degenerate policies. Normalized regret falls 98.10\% (competition) and 99.09\% (hierarchy). Across five initializations, the largest between-group standard deviation over five hierarchy outcomes is 0.00090, below the bifurcation alert line; this does not establish uniqueness.}
+
+\subsection{\bi{可识别性与保分布约简}{Identifiability and Distribution-Preserving Reduction}}
+\label{sec:ident}
+
+\bi{终局观测只给出端到端复合核 $C=M_{\rm out}M_{\rm base}M_{\rm in}$。三个行随机矩阵的乘积有无穷多种分解，三层各自的错误率不能由 $C$ 单独识别 \cite{rothenberg}；要分开它们，需要中间记录或有针对性的干预。同理，若建模者只收集「被发现的消息」，发现概率的分母会被遗漏，$\hat p$ 高于真实 $p$，而 $p$ 的边缘本身也不能确定 $(D_{ij,t})_{j\ne i}$ 的联合律。}%
+{Terminal records reveal only the composite kernel $C=M_{\rm out}M_{\rm base}M_{\rm in}$. The product of three row-stochastic matrices admits infinitely many decompositions, so layer-specific error rates are not identified from $C$ alone \cite{rothenberg}; separating them needs intermediate records or targeted interventions. Likewise, a modeler who collects only detected messages omits the detection denominator, so $\hat p$ exceeds the true $p$, while the marginals of $p$ do not determine the joint law of $(D_{ij,t})_{j\ne i}$.}
+
+\begin{proposition}\bi{（保分布约简充分条件）}{}
+\bi{在有限离散模型中固定所考察的策略组合，设 $Z_t=g_t(H_t)$、终局目标为 $Y$。若约简模型与完整模型具有相同的 $Z_0$ 分布；任意两个可达历史在保有相同记录时，$Z_{t+1}$ 的条件分布相同；且 $Y=f(Z_T)$，则 $Y$ 的分布可以仅用 $Z_t$ 传播。}%
+{In a finite discrete model, fix the strategy profiles under consideration, let $Z_t=g_t(H_t)$ and let $Y$ be the terminal target. The law of $Y$ can be propagated using $Z_t$ alone if the reduced model shares the initial law of $Z_0$, any two reachable histories with the same retained record induce identical conditional laws of $Z_{t+1}$, and $Y=f(Z_T)$ for some function $f$.}
+\end{proposition}
+
+\bi{证明与可识别性推导见附录 B。经验帕累托前沿按联合 KL、TVD、编码空间与单次模拟耗时筛选未被支配的表示；零样本差异不等于在所有可达历史上满足转移条件。}%
+{The proof and the identifiability derivation are in Appendix B. An empirical Pareto frontier ranks undominated representations by joint KL, total variation, code space and simulation time. Zero observed discrepancy on finitely many paths does not establish the transition condition on all reachable histories.}
+
+\subsection{\bi{正交设计与双口径样本外审计}{Orthogonal Design and Dual-Protocol OOS Auditing}}
+\label{sec:oos}
+
+\bi{设计采用分辨率 IV/V 正交列：IV 分离主效应与二阶交互，V 还分离不同二阶交互；每行配 10 组独立矩阵重复估计环境变异，路径在矩阵内估计条件结果。高减低效应为 $\widehat\Delta_j=(2/m)\sum_r x_{rj}\bar y_r$。效应族分别做 BH-FDR 校正，稀疏效应再用 Lenth 伪标准误；一级证据要求实际影响超过 $10^{-4}$ 门槛且常规、校正与 Lenth 三类 $p$ 值均低于 0.01，未通过不等于零效应。总平方和低于 $10^{-6}$ 时判为退化并停止报 F/p。}%
+{Designs use resolution IV/V orthogonal columns: IV separates main effects from two-factor interactions, V also separates distinct two-factor interactions. Ten independent matrix replicates per row estimate environmental variation; paths estimate conditional outcomes within a matrix. The high-minus-low contrast is $\widehat\Delta_j=(2/m)\sum_r x_{rj}\bar y_r$. Effect families receive separate BH-FDR adjustments, and sparse effects use Lenth's pseudo-standard error. Tier 1 requires an absolute effect above the $10^{-4}$ practical threshold plus conventional, adjusted and Lenth probabilities all below 0.01; failure does not establish a zero effect. Total sums of squares below $10^{-6}$ are flagged as degenerate and no F or p is reported.}
+
+\bi{样本外审计分两口径。全局 Dirichlet 漂移：局部档绝对正确率变化 0.005--0.02，压力档 0.03--0.08，每档 50 个环境；零扰动下独立重训与原策略的四维均值最大绝对差为 0.0，构成 Oracle 对齐。单边链路退化探针：只降低指定发送边的正确率 3--8 个百分点（$[-0.08,-0.03]$），10 个环境，以正确率平均变化为分母计算平均绝对弹性。固定策略与 Oracle 重训都报告，Oracle 是同预算重新训练的采样策略，不是每维上界。}%
+{Out-of-sample auditing has two protocols. Global Dirichlet shifts change absolute accuracy by 0.005--0.02 (local) and 0.03--0.08 (stress), with 50 environments per band; at zero shift, independent retraining and the original policy agree on all four means with maximum absolute difference 0.0, giving Oracle alignment. Unilateral degradation lowers accuracy on specified sender edges by 3--8 percentage points ($[-0.08,-0.03]$) across ten environments; the mean absolute elasticity divides the response by the mean accuracy change. Both fixed-policy and Oracle-retrained results are reported; the Oracle is a sampled strategy retrained at matched budget, not an upper bound.}
+
+\section{\bi{参考基线与诊断结果}{Reference Baselines and Diagnostic Results}}
+\label{sec:results}
+
+\subsection{\bi{基线求解器表现与计算伸缩}{Baseline Solver Performance and Compute Scaling}}
+\label{sec:baseline}
+
+\bi{基线为 GPU 并行 CFR+/MCCFR，评估每批 65,536 条轨迹，主种子 20261215。竞争锚点归一化遗憾降幅 98.10\%，科层五初值最大组间标准差 0.00090；全量运行 1884.1 s，显存峰值 2.99 GB（RTX 4070 Ti SUPER 16 GB）。表 2 把策略投影后的前向模拟代价合并报告：编码空间、单次模拟耗时或加速比、主要均值差与联合 KL/TVD。}%
+{Baselines are GPU-parallel CFR+/MCCFR with 65,536 trajectories per evaluation batch and master seed 20261215. The competition anchor reduces normalized regret by 98.10\%; the five-initialization hierarchy spread is at most 0.00090. The full run takes 1884.1 s with 2.99 GB peak allocation on an RTX 4070 Ti SUPER 16 GB. Table 2 merges the forward-simulation costs after policy projection: code space, time or speedup, primary mean difference and joint KL/TVD.}
+
+\begin{table}[t]
+\centering
+\caption{\bi{计算与约简代价。竞争套件为固定策略投影后的前向模拟（$N=8,T=8$），科层套件为约简模型减完整模型（$N=8,T=16$）。均值差列分别是 $u_{\rm win}$ 与 $u_{\rm merit\_promo}$；两项 KL 口径与分箱不同，不作跨套件比值比较。}%
+{Compute and reduction trade-offs. Competition rows are forward simulations after fixed-policy projection ($N=8,T=8$); hierarchy rows are reduced minus full models ($N=8,T=16$). The mean-difference column is $u_{\rm win}$ or $u_{\rm merit\_promo}$. KL binning differs between suites, so ratios across suites are not meaningful.}}
+\label{tab:compute}
+\smallskip
+\begin{adjustbox}{max width=\linewidth}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llrrrrrr@{}}\toprule
+\bi{套件}{Suite} & \bi{约简方式}{Reduction} & \bi{编码空间}{Codes} & \bi{耗时 ms}{Time (ms)} & \bi{加速}{Speedup} & \bi{均值差}{Mean $\Delta$} & KL & TVD \\
+\midrule
+\bi{竞争}{Comp} & \bi{完整模型}{Full model} & 17,280 & 26.52 & $--$ & 0 & 0 & $--$ \\
+\bi{竞争}{Comp} & \bi{删外围广播与接收}{Drop observer paths} & 17,280 & 29.58 & $--$ & $+0.000911$ & 0.026213 & $--$ \\
+\bi{竞争}{Comp} & \bi{合并同类统计量}{Pool same-role statistics} & 17,280 & 34.79 & $--$ & $+0.002337$ & 14.769460 & $--$ \\
+\bi{竞争}{Comp} & \bi{压缩历史编码}{Compress $Z_t$} & 960 & 29.33 & $--$ & $+0.002358$ & 0.364545 & $--$ \\
+\bi{竞争}{Comp} & \bi{三项同时}{All three} & 960 & 27.87 & $--$ & $+0.002337$ & 14.891439 & $--$ \\
+\midrule
+\bi{科层}{Org} & \bi{删除审计渠道}{Drop audit} & $--$ & $--$ & $1.420\times$ & $-0.000297$ & 0.181987 & 0.208697 \\
+\bi{科层}{Org} & \bi{折叠中层}{Fold middle tier} & $--$ & $--$ & $1.172\times$ & $+0.002573$ & 0.012145 & 0.055414 \\
+\bi{科层}{Org} & \bi{压缩历史编码}{Compress $Z_t$} & $--$ & $--$ & $1.018\times$ & $-0.019012$ & 0.126072 & 0.206759 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\tabnote{\bi{合并同类后 $u_{\rm win}$ 仅由 0.330996 变到 0.333333，联合 KL 却达 14.77；折叠中层四项均值变化都小于 0.003，TVD 仍达 0.0554。只压缩历史时记录数降为 1/18，耗时反而从 26.52 ms 升到 29.33 ms。}%
+{Pooling shifts $u_{\rm win}$ from 0.330996 to 0.333333 while joint KL reaches 14.77; folding the middle tier moves all four means by less than 0.003 yet TVD still reaches 0.0554. Compressing history alone cuts records to 1/18 but raises time from 26.52 ms to 29.33 ms.}}
+\end{table}
+
+\bi{在同一组八人八期实验内，完整模型与只压缩历史的模型各有优势：前者耗时短且分布偏差小，后者编码空间小得多。若目标换成耗时短且偏差小，完整模型在本组两项都领先。这些数字来自固定策略投影后的前向模拟，会随分箱、并列规则和硬件变化；联合 KL 以完整模型为参照，衡量终局联合分箱的差异。}%
+{Within the eight-player, eight-period experiment, the full model and history compression alone each have an advantage: the former is faster and closer in distribution, the latter uses far fewer codes. With time and distributional error as the two objectives, the full model leads on both. These numbers come from forward simulation after fixed-policy projection and vary with binning, tie-breaking and hardware; joint KL takes the full model as reference and measures the terminal joint bins.}
+
+\subsection{\bi{诊断一：均值—下尾分化与元数据效应}{Diagnostic 1: Mean--Tail Divergence and Metadata Effects}}
+\label{sec:diag1}
+
+\bi{表 3 汇总核心因子与元数据效应。所有高低水平都是大跨度消融：内容可见度从 0 到 0.90，虚警概率从 0 到 0.25。两端之差衡量制度差异，不能折算成微调一步的回报。}%
+{Table 3 collects core factor and metadata effects. All contrasts are wide ablations: content visibility 0 to 0.90, false-alarm probability 0 to 0.25. End-point differences measure regime distance, not the return to a small change.}
+
+\begin{table}[t]
+\centering
+\caption{\bi{核心因子与元数据诊断。均值差与下尾 CVaR-10\% 差均为高减低；下尾先在各矩阵内取最低一成，再跨矩阵平均。}%
+{Core factor and metadata diagnostics. Mean and lower-tail CVaR-10\% differences are high minus low; the lower tail averages the bottom tenth within each matrix, then across matrices.}}
+\label{tab:metadata}
+\smallskip
+\begin{adjustbox}{max width=\linewidth}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llllll@{}}\toprule
+\bi{套件}{Suite} & \bi{因子（低$\to$高）}{Factor (low $\to$ high)} & \bi{均值差}{Mean $\Delta$} & \bi{下尾差}{Tail $\Delta$} & \bi{一级证据}{Tier 1} & \bi{元数据或次要效应}{Metadata / secondary} \\
+\midrule
+\bi{竞争}{Comp} & content\_vis $0\to0.90$ & $+0.002832$ & $-0.084530$ & \bi{仅下尾}{tail only} & \bi{仅知接触 $0.845500\to0.103441$}{Contact-only $0.845500\to0.103441$} \\
+\bi{科层}{Org} & content\_vis $0\to0.90$ & $+0.062585$ & $-0.058380$ & \bi{两项}{both} & \bi{粉饰率 $-0.133$}{Concealment $-0.133$} \\
+\bi{竞争}{Comp} & M\_src\_attr $0\to0.30$ & $+0.139153$ & $-0.001939$ & \bi{仅均值}{mean only} & \bi{内容错归 $0\to0.217730$}{Wrong source $0\to0.217730$} \\
+\bi{竞争}{Comp} & prior\_bias\_A $0.20\to0.50$ & $+0.150019$ & $+0.138099$ & \bi{两项}{both} & \bi{低高两维同向}{Both dimensions rise} \\
+\bi{科层}{Org} & bypass\_meta\_vis $0.20\to0.85$ & \bi{越级率 $-0.0065$}{Escalation $-0.0065$} & $--$ & \bi{是}{yes} & \bi{仅知接触 $0.108310\to0.258682$}{Contact-only $0.108310\to0.258682$} \\
+\bi{科层}{Org} & meta\_fp $0\to0.25$ & \bi{越级率 $+0.0010$}{Escalation $+0.0010$} & $--$ & \bi{否}{no} & \bi{仅知接触 $+0.202$；受限 $+0.0101$}{Contact-only $+0.202$; restricted $+0.0101$} \\
+\bi{科层}{Org} & audit\_vis $0.20\to0.80$ & \bi{粉饰率 $-0.1858$}{Concealment $-0.1858$} & $--$ & \bi{是}{yes} & \bi{如实报告 $+0.156$；熔断 $+0.132$}{Honest $+0.156$; fuse $+0.132$} \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\bi{两套件里，全跨度透明化都抬高均值、压低下尾：竞争 $-0.0845$、科层 $-0.0584$，均值变化却分别是 $+0.0028$ 和 $+0.0626$。只看均值会漏掉处境最差一组的变化。接触线索与来源错归还有独立作用：关闭内容时，来源错归从 0 到 0.30 把 $A$ 的平均份额由 0.335908 抬到 0.464714，下尾却从 0.258140 降到 0.241577；科层里主管察觉越级的概率提高，记录增多而实际越级率下降。}%
+{Full-span transparency raises the mean and lowers the tail in both suites: $-0.0845$ and $-0.0584$ for the tail, with mean changes $+0.0028$ and $+0.0626$. Means alone miss the worst-off group. Contact cues and source misattribution act independently: with content off, misattribution from 0 to 0.30 raises $A$'s mean share from 0.335908 to 0.464714 while the tail falls from 0.258140 to 0.241577; in the hierarchy, better supervisor detection of escalation produces more records but a lower escalation rate.}
+
+\subsection{\bi{诊断二：问责、时序与模型误设}{Diagnostic 2: Accountability, Timing, and Misspecification}}
+\label{sec:diag2}
+
+\bi{独立审计与事后问责作用相反。审计可见度从 0.20 到 0.80 使粉饰率下降 18.6 个百分点、熔断触发率上升 13.2 个百分点；问责系数 $\lambda$ 从 0.15 到 1.20 同样使粉饰率下降 2.22 个百分点，却让熔断率下降 7.18 个百分点。25 个 $(\lambda,v)$ 格点上粉饰率始终高于如实报告率，最接近时仍领先 5.06 个百分点，网格内触发率介于 37.8\% 与 46.5\%。}%
+{Independent auditing and ex-post accountability pull in opposite directions. Raising audit visibility from 0.20 to 0.80 cuts concealment by 18.6 points and raises fuse triggers by 13.2 points. Raising the accountability coefficient $\lambda$ from 0.15 to 1.20 also cuts concealment by 2.22 points but lowers fuse triggers by 7.18 points. Across 25 $(\lambda,v)$ grid cells concealment always exceeds honest reporting, by at least 5.06 points; trigger rates stay between 37.8\% and 46.5\%.}
+
+\bi{行动时序与吸收式退出改变的是可行的后续路径。分层顺序决策把竞争失配率从 0.337399 降到 0.327831，代价是资源余量 $-0.011357$、分心 $+0.007894$；科层基准失配率从 0.441704 降到 0.427711，晋升指标 $+0.006598$、资源 $-0.004958$。开放退出把竞争接触率从 0.832565 降到 0.589833、稳定度提高约 1.44 个百分点，但这是低信任路径提前截短，不是关系修复。}%
+{Timing and absorbing exit change the feasible continuation. Staggered peer action cuts miscoordination from 0.337399 to 0.327831 at a cost of $-0.011357$ resources and $+0.007894$ distraction; hierarchical sequencing cuts hierarchy miscoordination from 0.441704 to 0.427711 with $+0.006598$ promotion and $-0.004958$ resources. Open exit lowers the competition contact rate from 0.832565 to 0.589833 and raises stability by about 1.44 points, but this truncates low-trust paths rather than repairing them.}
+
+\bi{校准误设的代价藏在非目标维度。把发现概率高估 35\%，竞争资源余量相对参照策略的差从 $-6.50$ 变为 $-6.83$ 个百分点，稳定度差却从 $-8.46$ 收窄到 $-7.67$；科层里资源余量参照差减少约 1.80 个百分点，晋升指标参照差仅增加 0.00072，未达一级证据。三层失真分配改为 0.70/0.15/0.15 并加 0.25 定向偏斜时，晋升指标差增加约 0.011，两项改动只能识别合效应。}%
+{Misspecification hides in non-target dimensions. Overestimating detection by 35\% moves the competition resource gap from $-6.50$ to $-6.83$ points while the stability gap narrows from $-8.46$ to $-7.67$; in the hierarchy the resource reference gap shrinks by about 1.80 points while the promotion reference gap rises only 0.00072, below Tier 1. Changing the three-layer allocation to 0.70/0.15/0.15 with 0.25 directional skew raises the promotion gap by about 0.011; the design identifies only the joint effect.}
+
+\bi{沉默与记忆也改变可行路径。把没有内容的记录从中性缺失改记为负向信号，竞争稳定度提高约 1.71 个百分点，该因素解释约 42.4\% 的稳定度变异。目标方记忆窗口从最近一期改为全历史充分统计量，稳定度下降约 4.78 个百分点；发起方作同样改变，稳定度上升约 0.41 个百分点、分心增加约 2.24 个百分点。稳定度阈值从 0.705 提到 0.740 时，熔断触发率从 36.5\% 升到 52.6\%，线性插值的半数触发点约为 0.734；阈值同时改变处罚范围和行动激励，这只是局部边界。}%
+{Silence and memory also change feasible paths. Recoding a content-free record from neutral missing to a negative signal raises competition stability by about 1.71 points, accounting for about 42.4\% of stability variation. Moving the recipient's memory window from the last period to a full-history sufficient statistic lowers stability by about 4.78 points; the same change for the initiator raises stability by 0.41 points and distraction by 2.24 points. Raising the stability threshold from 0.705 to 0.740 moves the fuse rate from 36.5\% to 52.6\%, with an interpolated half-trigger point near 0.734; the threshold also changes the penalty range and action incentives, so this is only a local boundary.}
+
+\subsection{\bi{诊断三：跨拓扑样本外泛化}{Diagnostic 3: Cross-Topology OOS Generalization}}
+\label{sec:diag3}
+
+\bi{表 4 把两档全局漂移与单边退化放在同一张表里。竞争场景在单边退化下十组份额全部微升（平均 $+0.0061$，弹性 $0.110$），科层十组晋升指标全部下降（$-0.0080$ 至 $-0.0171$，弹性 $0.239$）。}%
+{Table 4 places the two global bands and the unilateral probes side by side. Under unilateral degradation the competition share rises in all ten cases (mean $+0.0061$, elasticity $0.110$), while hierarchy promotion falls in all ten ($-0.0080$ to $-0.0171$, elasticity $0.239$).}
+
+\begin{table}[t]
+\centering
+\caption{\bi{跨拓扑全局漂移与单边链路退化。弹性分母为正确率平均变化；零扰动 Oracle 对齐为独立重训与原策略的四维均值最大绝对差。}%
+{Global drift and unilateral degradation across topologies. Elasticity divides the response by the mean accuracy change; Oracle alignment is the maximum absolute difference of four means between independent retraining and the original policy at zero shift.}}
+\label{tab:oos}
+\smallskip
+\begin{adjustbox}{max width=\linewidth}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lll@{}}\toprule
+\bi{探针量}{Quantity} & \bi{平级竞争}{Peer competition} & \bi{纵向科层}{Hierarchy} \\
+\midrule
+\bi{零扰动 Oracle 对齐}{Zero-shift Oracle alignment} & 0.0 & 0.0 \\
+\bi{局部档 / 压力档}{Local / stress band} & $0.005$--$0.02$ / $0.03$--$0.08$ & $0.005$--$0.02$ / $0.03$--$0.08$ \\
+\bi{压力档绝对斜率（主指标）}{Stress $|$slope$|$ (primary)} & 0.019025 & 0.260238 \\
+\bi{压力档相关系数}{Stress $r$} & $+0.392318$ & $+0.997143$ \\
+\bi{压力档平均绝对响应}{Stress mean $|$response$|$} & 0.00103528 & 0.0141613 \\
+\bi{单边退化区间}{Unilateral band} & $[-0.08,-0.03]$ & $[-0.08,-0.03]$ \\
+\bi{单边有符号变化}{Unilateral signed change} & $+0.006053$ (10/10 \bi{升}{up}) & $-0.0080$ \bi{至}{to} $-0.0171$ (10/10 \bi{降}{down}) \\
+\bi{单边平均绝对弹性}{Unilateral $|$elasticity$|$} & 0.109738 & 0.239112 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+\bi{竞争场景的微升有具体机制：目标方把四档内容由低到高线性记分，对称四档噪声在输入偏低时更容易把低档向上错听，加分可能超过高档向下错听的损失。这是对称噪声与线性计分耦合的结果，只在本组信道与记账规则下成立，不能推断含混表达普遍有利。两场景使用不同分箱与结算方式，竞争份额必须在三方之间分配，科层两条上报线可同时记功，方向差异也不能单独归给层级数量。}%
+{The small rise in competition has a concrete mechanism: the recipient scores four content levels linearly from low to high, so symmetric four-level noise at a low-mean input can read a low signal upward more often than it reads a high signal downward. This is a coupling of symmetric noise with linear scoring, holds only for the channel and accounting rules used here, and does not imply that ambiguity pays in general. The suites use different bins and settlement rules: peer shares must split a fixed total, whereas two reporting lines can both earn credit. The sign difference therefore cannot be attributed to tier count alone.}
+
+\section{\bi{局限、伦理与结论}{Limitations, Ethics, and Conclusion}}
+\label{sec:conclusion}
+
+\bi{\textbf{局限。}}{\textbf{Limitations.}}
+\bi{(1) 合成参数未做真人标定，三层矩阵不是由真实沟通或上报记录估计；(2) 大规模结果是离散压缩状态下的近似策略，同类参与人共享策略表，没有闭式均衡，也未计算完整可利用度，小规模全支撑一致性只核验计算实现；(3) 部分因子是 0/1 大跨度消融，端点差不能替代局部斜率；(4) 拓扑与关系期限预先给定，参与人可停止互动但不能新建联系或重组部门。}%
+{(1) Synthetic parameters are not calibrated on human data; the three matrices are not estimated from linked records of real interaction. (2) Large-scale results are approximate policies over compressed discrete records with shared policy tables, not a closed-form equilibrium, and full exploitability is not computed; the full-support check covers the implementation only. (3) Several factors are wide 0/1 ablations, so end-point differences do not identify local slopes. (4) Networks and horizons are fixed: players may stop interacting but cannot form new ties or reorganize departments.}
+
+\bi{\textbf{更广泛影响与伦理。}}{\textbf{Broader impact and ethics.}}
+\bi{全部数据由合成仿真生成，没有真人受试者、个人数据或隐私风险；开源基准与审计协议用于让多方交互研究的比较更透明、更可复核。}%
+{All data are synthetic. There are no human subjects, personal data or privacy risks. The open benchmark and audit protocol exist to make comparisons in multi-agent interaction research transparent and reproducible.}
+
+\bi{\textbf{结论。}}{\textbf{Conclusion.}}
+\bi{MEGUMI 把接触可见性、三层失真与硬资源约束放进同一 GPU 内核，并把求解器误差、约简误差与样本外漂移拆成可分别复核的审计步骤。作为开源基准与审计协议，它的长期价值在于让后来的方法在同一信息条件和预算下接受检验。}%
+{MEGUMI puts contact visibility, three-layer distortion and hard resource constraints into one GPU kernel, and separates solver error, reduction error and out-of-sample drift into independently checkable audit stages. As an open benchmark and audit protocol, its lasting value is that later methods can be tested under the same information conditions and budgets.}
+
+\typeout{BODY_END_PAGE=\thepage}
+
+\clearpage
+\begin{thebibliography}{99}
+\small\setlength{\itemsep}{2pt}
+\bibitem{spence} Spence, M. (1973). Job Market Signaling. \emph{Quarterly Journal of Economics}, 87(3), 355--374.
+\bibitem{crawford} Crawford, V. P. \& Sobel, J. (1982). Strategic Information Transmission. \emph{Econometrica}, 50(6), 1431--1451.
+\bibitem{persuasion} Kamenica, E. \& Gentzkow, M. (2011). Bayesian Persuasion. \emph{American Economic Review}, 101(6), 2590--2615.
+\bibitem{shannon} Shannon, C. E. (1948). A Mathematical Theory of Communication. \emph{Bell System Technical Journal}, 27, 379--423, 623--656.
+\bibitem{blume} Blume, A., Board, O. J. \& Kawamura, K. (2007). Noisy Talk. \emph{Theoretical Economics}, 2(4), 395--440.
+\bibitem{nelson} Nelson, P. (1970). Information and Consumer Behavior. \emph{Journal of Political Economy}, 78(2), 311--329.
+\bibitem{jovanovic} Jovanovic, B. (1979). Job Matching and the Theory of Turnover. \emph{Journal of Political Economy}, 87(5), 972--990.
+\bibitem{emotion} Salovey, P. \& Mayer, J. D. (1990). Emotional Intelligence. \emph{Imagination, Cognition and Personality}, 9(3), 185--211.
+\bibitem{noise} Kahneman, D., Sibony, O. \& Sunstein, C. R. (2021). \emph{Noise: A Flaw in Human Judgment}. Little, Brown Spark.
+\bibitem{qre} McKelvey, R. D. \& Palfrey, T. R. (1995). Quantal Response Equilibria for Normal Form Games. \emph{Games and Economic Behavior}, 10(1), 6--38.
+\bibitem{sims} Sims, C. A. (2003). Implications of Rational Inattention. \emph{Journal of Monetary Economics}, 50(3), 665--690.
+\bibitem{bala} Bala, V. \& Goyal, S. (1998). Learning from Neighbours. \emph{Review of Economic Studies}, 65(3), 595--621.
+\bibitem{mailath} Mailath, G. J. \& Morris, S. (2002). Repeated Games with Almost-Public Monitoring. \emph{Journal of Economic Theory}, 102(1), 189--228.
+\bibitem{sugaya} Sugaya, T. \& Wolitzky, A. (2018). Bounding Payoffs in Repeated Games with Private Monitoring: n-Player Games. \emph{Journal of Economic Theory}, 175, 58--87.
+\bibitem{garicano} Garicano, L. (2000). Hierarchies and the Organization of Knowledge in Production. \emph{Journal of Political Economy}, 108(5), 874--904.
+\bibitem{dessein} Dessein, W. (2002). Authority and Communication in Organizations. \emph{Review of Economic Studies}, 69(4), 811--838.
+\bibitem{alonso} Alonso, R., Dessein, W. \& Matouschek, N. (2008). When Does Coordination Require Centralization? \emph{American Economic Review}, 98(1), 145--179.
+\bibitem{prendergast} Prendergast, C. (1993). A Theory of ``Yes Men''. \emph{American Economic Review}, 83(4), 757--770.
+\bibitem{kovarik} Kova\v{r}\'{i}k, V., Schmid, M., Burch, N., Bowling, M. \& Lis\'{y}, V. (2022). Rethinking Formal Models of Partially Observable Multiagent Decision Making. \emph{Artificial Intelligence}, 303, 103645.
+\bibitem{cfr} Zinkevich, M., Johanson, M., Bowling, M. \& Piccione, C. (2007). Regret Minimization in Games with Incomplete Information. \emph{Advances in Neural Information Processing Systems}, 20.
+\bibitem{mc} Lanctot, M., Waugh, K., Zinkevich, M. \& Bowling, M. (2009). Monte Carlo Sampling for Regret Minimization in Extensive Games. \emph{Advances in Neural Information Processing Systems}, 22.
+\bibitem{plus} Tammelin, O. (2014). Solving Large Imperfect Information Games Using CFR+. \emph{arXiv}:1407.5042.
+\bibitem{rothenberg} Rothenberg, T. J. (1971). Identification in Parametric Models. \emph{Econometrica}, 39(3), 577--591.
+\bibitem{givan} Givan, R., Dean, T. \& Greig, M. (2003). Equivalence Notions and Model Minimization in Markov Decision Processes. \emph{Artificial Intelligence}, 147(1--2), 163--223.
+\bibitem{bh} Benjamini, Y. \& Hochberg, Y. (1995). Controlling the False Discovery Rate: A Practical and Powerful Approach to Multiple Testing. \emph{Journal of the Royal Statistical Society, Series B}, 57(1), 289--300.
+\bibitem{lenth} Lenth, R. V. (1989). Quick and Easy Analysis of Unreplicated Factorials. \emph{Technometrics}, 31(4), 469--473.
+\bibitem{cawley} Cawley, G. C. \& Talbot, N. L. C. (2010). On Over-fitting in Model Selection and Subsequent Selection Bias in Performance Evaluation. \emph{Journal of Machine Learning Research}, 11, 2079--2107.
+\bibitem{openspiel} Lanctot, M. et al. (2019). OpenSpiel: A Framework for Reinforcement Learning in Games. \emph{arXiv}:1908.09453.
+\bibitem{pettingzoo} Terry, J. et al. (2021). PettingZoo: Gym for Multi-Agent Reinforcement Learning. \emph{Advances in Neural Information Processing Systems}, 34, Datasets and Benchmarks Track.
+\bibitem{meltingpot} Leibo, J. Z. et al. (2021). Scalable Evaluation of Multi-Agent Reinforcement Learning with Melting Pot. \emph{Proceedings of ICML}, 38.
+\bibitem{hanabi} Bard, N. et al. (2020). The Hanabi Challenge: A New Frontier for AI Research. \emph{Artificial Intelligence}, 280, 103216.
+\bibitem{overcooked} Carroll, M. et al. (2019). On the Utility of Learning about Humans for Human-AI Coordination. \emph{Advances in Neural Information Processing Systems}, 32.
+\end{thebibliography}
+
+\clearpage
+\appendix
+
+\section{\bi{完整公理与符号表}{Axioms and Full Notation}}
+\label{app:axioms}
+
+\begin{axiom}[\bi{有限资源与行动选择}{Finite resources and action choice}]
+\bi{有限群体中的参与人按可用信息选择行动。资源有限，支出不得超过可用余额。}%
+{Each player in a finite population chooses actions using available information. Resources are finite and expenditure cannot exceed available balances.}
+\end{axiom}
+\begin{axiom}[\bi{交互与广播}{Interaction and broadcast}]
+\bi{一次行动可以影响多人；可见性与收到的信息可因人而异。}%
+{An action may affect multiple people. Visibility and information received may differ across people.}
+\end{axiom}
+\begin{axiom}[\bi{三层通信噪声}{Three layers of communication noise}]
+\bi{噪声分别作用于个人表达、环境传播与个人解码。}%
+{Noise affects personal expression, environmental transmission and personal decoding.}
+\end{axiom}
+\bi{适用范围：允许无限透支或零资源成本无限行动的过程不在模型内。}%
+{Scope: processes permitting unlimited overdrafts or unlimited activity at no resource cost fall outside the model.}
+
+\smallskip
+\begin{adjustbox}{max width=\linewidth}
+\footnotesize
+\begin{tabular}{@{}p{.30\linewidth}p{.66\linewidth}@{}}\toprule
+\bi{符号}{Symbol} & \bi{含义}{Meaning} \\ \midrule
+$\mathcal N,\ t$ & \bi{参与人集合与当前决策期}{Set of players and current decision period} \\
+$\mathcal A_i,\ a_{it}$ & \bi{$i$ 的行动空间与本期所选行动}{Action space of $i$ and action selected this period} \\
+$b_{it}$ & \bi{期初持有的资源}{Resources held by $i$ at the beginning of the period} \\
+$c_i(a),\ \mathbf V_{ij}(a)$ & \bi{资源成本与给 $j$ 的价值向量}{Resource costs and the value vector for recipient $j$} \\
+$\mathbf U_i$ & \bi{由终局历史评价多维结果的函数}{Function evaluating multidimensional outcomes from the terminal history} \\
+$H_t,\ I_{it}$ & \bi{决策前记录与 $i$ 可见的部分}{Record before the decision and the part available to $i$} \\
+$\pi_{it}$ & \bi{按可用信息选行动的规则}{Rule used by $i$ to select an action given available information} \\
+$\xi_t$ & \bi{本期不可控的内生或外生冲击}{Uncontrolled endogenous or exogenous shocks in period $t$} \\
+$p_{ij,t}$ & \bi{$j$ 发现 $i$ 行动的概率}{Probability that $j$ detects the action of $i$} \\
+$M^{ij}_{\mathrm{out},t}$ & \bi{表达：行动价值到表达价值}{Expression: from action value for $j$ to expressed value} \\
+$M^{ij}_{\mathrm{base},t}$ & \bi{传播：表达价值到收到价值}{Transmission: from expressed to received value} \\
+$M^{ij}_{\mathrm{in},t}$ & \bi{解码：收到价值到理解价值}{Decoding: from received to interpreted value} \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+
+\section{\bi{命题 1 证明与可识别性推导}{Proof of Proposition 1 and Identifiability}}
+\label{app:proof}
+
+\bi{\textbf{命题 1 的证明。}}{\textbf{Proof of Proposition 1.}}
+\bi{固定策略组合。第二个条件保证每个可达记录 $z$ 上有唯一的转移核 $Q_t(z'\mid z)$：若两条历史同记录却给出不同条件分布，约简模型无法同时与两者一致。由全概率公式}%
+{Fix the strategy profile. The second condition defines a unique transition kernel $Q_t(z'\mid z)$ at each reachable record: two histories with the same record but different conditional laws could not both be matched by one reduced model. Total probability gives}
+\[
+\Pr(Z_{t+1}=z')=\sum_z Q_t(z'\mid z)\Pr(Z_t=z).
+\]
+\bi{从相同的 $Z_0$ 分布出发逐期归纳，两模型在每一期的 $Z_t$ 分布相同。对任意终局事件 $B$，由 $Y=f(Z_T)$ 得两模型都赋予 $\Pr(Z_T\in f^{-1}(B))$，故 $Y$ 的分布相同。$\square$}%
+{Induction from the common law of $Z_0$ gives equal laws of $Z_t$ at every date. For any terminal event $B$, $Y=f(Z_T)$ implies that both models assign $\Pr(Z_T\in f^{-1}(B))$ to $Y\in B$, so the law of $Y$ agrees. $\square$}
+
+\bi{\textbf{可识别性推导。}}{\textbf{Identifiability derivation.}}
+\bi{令 $M_{\rm out},M_{\rm base},M_{\rm in}$ 为 $K\times K$ 行随机矩阵，$C=M_{\rm out}M_{\rm base}M_{\rm in}$。给定 $C$，取任意可逆且与行随机结构相容的 $T$（例如接近单位的对角占优扰动），$M'_{\rm out}=M_{\rm out}T$、$M'_{\rm base}=T^{-1}M_{\rm base}$ 仍给出同一 $C$；只要扰动足够小，两者都保持非负且行和为 1。因此观测 $C$ 只识别乘积，不识别分层。}%
+{Let $M_{\rm out},M_{\rm base},M_{\rm in}$ be $K\times K$ row-stochastic and $C=M_{\rm out}M_{\rm base}M_{\rm in}$. Given $C$, take any invertible diagonally dominant perturbation $T$ near the identity: $M'_{\rm out}=M_{\rm out}T$ and $M'_{\rm base}=T^{-1}M_{\rm base}$ give the same $C$, and both remain nonnegative with unit row sums for small enough perturbations. Observing $C$ therefore identifies the product, not the layers.}
+
+\bi{发现概率的分母问题：若只记录被发现的消息，估计量使用 $\hat p_{ij,t}=\#\{\text{记录到的行动}\}/\#\{\text{记录到的机会}\}$，而真实 $p_{ij,t}$ 的分母包含未发现的行动，故 $\hat p_{ij,t}\ge p_{ij,t}$，偏差随之进入策略训练。即使各边缘 $p_{ij,t}$ 已知，$(D_{ij,t})_{j\ne i}$ 的联合律仍未被确定；Fr\'{e}chet 上下界给出可行区间，MEGUMI 用锁定边缘 $(0.55,0.625)$ 的 Fr\'{e}chet copula 做对照，16 行最大边缘误差为 0。}%
+{Detection-denominator problem: with detected messages only, $\hat p_{ij,t}=\#\{\text{logged actions}\}/\#\{\text{logged opportunities}\}$, while the true denominator also contains undetected actions, so $\hat p_{ij,t}\ge p_{ij,t}$ and the bias enters policy training. Even known marginals $p_{ij,t}$ leave the joint law of $(D_{ij,t})_{j\ne i}$ undetermined; Fr\'{e}chet bounds give the feasible range. MEGUMI uses a Fr\'{e}chet copula with margins locked at $(0.55,0.625)$, with maximum marginal error 0 across 16 rows.}
+
+\bi{保分布约简的失败例：公平二元变量 $X$ 下，向量 $(X,X)$ 与 $(X,1-X)$ 边缘相同，但同时为 $(0,0)$ 的概率分别为 $1/2$ 与 0。两段信道折叠 $C^{\rm fold}_{A_jE}=C_{A_jM_j}C_{M_jE}$ 只保留给定输入的内容分布，不保留主管按私人记录决定是否转发的后续记录，因而不自动满足命题 1 的转移条件。}%
+{A failure case: for a fair binary $X$, $(X,X)$ and $(X,1-X)$ have identical marginals but probabilities $1/2$ and 0 of simultaneous zeros. Folding two channel legs with $C^{\rm fold}_{A_jE}=C_{A_jM_j}C_{M_jE}$ retains only the content distribution given an input, not the supervisor's private decision to forward, so it does not automatically satisfy the transition condition of Proposition 1.}
+
+\section{\bi{实验补充表格与技术附录}{Supplementary Tables and Technical Appendices}}
+\label{app:tables}
+
+\bi{以下表格收录原第 4、5 章未放入正文的全部表格。表头按列数与分组重写，避免错位、挤压与左上角斜线。}%
+{The tables below collect all tables from the original Sections 4 and 5 that are not in the main text. Headers are rewritten with explicit column counts and groups so that no header is misaligned, squeezed or diagonal.}
+
+\subsection{\bi{表 4-3：行动时序与协调结果}{Table 4-3: Action timing and coordination}}
+\begin{adjustbox}{max width=\linewidth}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+ & \bi{碰撞率}{Collision} & \bi{协调失配率}{Miscoord.} & \bi{获选份额差}{$\Delta$ share} & \bi{资源余量差}{$\Delta$ resource} & \bi{稳定度差}{$\Delta$ stability} & \bi{分心差}{$\Delta$ distraction} \\
+\midrule
+\bi{同时决策}{Simultaneous} & 0.035435 & 0.337399 & 0 & 0 & 0 & 0 \\
+\bi{目标方后行动}{Recipient last} & 0.033065 & 0.340292 & $-0.000052$ & $+0.002482$ & $-0.003640$ & $-0.000411$ \\
+\bi{同级分批行动}{Peer staggered} & 0.007482 & 0.327831 & $-0.000188$ & $-0.011357$ & $+0.002484$ & $+0.007894$ \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\tabnote{\bi{前两列为实际频率，后四列为相对同时决策的差。碰撞率的计数规则在分批组另有要求，全部降幅不能都算作错开行动的收益。}%
+{The first two columns are observed frequencies; the last four are differences from simultaneous play. Collision counting differs for the staggered row, so the full drop is not attributable to staggering.}}
+
+\subsection{\bi{表 4-4：时间偏好与吸收式退出}{Table 4-4: Time preference and absorbing exit}}
+\begin{adjustbox}{max width=\linewidth}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrrr@{}}\toprule
+\bi{收益时序}{Payoff timing} & \bi{关系条件}{Relation} & \bi{接触率}{Contact} & \bi{获选份额}{Share} & \bi{资源余量}{Resource} & \bi{稳定度}{Stability} & \bi{分心}{Distraction} \\
+\midrule
+\bi{仅期末}{Terminal only} & \bi{持续绑定}{Bound} & 0.832565 & 0.427112 & 0.222314 & 0.725701 & 0.323548 \\
+\bi{仅期末}{Terminal only} & \bi{可退出}{Exit} & 0.589833 & 0.422865 & 0.425359 & 0.740114 & 0.256105 \\
+\bi{计入折扣过程收益}{Discounted flow} & \bi{持续绑定}{Bound} & 0.839752 & 0.427590 & 0.269534 & 0.745036 & 0.318019 \\
+\bi{计入折扣过程收益}{Discounted flow} & \bi{可退出}{Exit} & 0.599800 & 0.423965 & 0.446802 & 0.747665 & 0.256014 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+
+\subsection{\bi{表 5-1：越级接触可见度与内容可见度交叉对照}{Table 5-1: Contact and content visibility cells}}
+\begin{adjustbox}{max width=\linewidth}
+\footnotesize\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}ccrrrrrr@{}}\toprule
+\bi{内容可见度}{Content vis.} & \bi{越级接触可见度}{Contact vis.} & \bi{仅知接触}{Contact only} & \bi{越级率}{Escalation} & \bi{粉饰率}{Concealment} & \bi{晋升均值}{Promotion mean} & \bi{晋升下尾}{Promotion CVaR-10\%} \\
+\midrule
+0 & 0.20 & 0.108310 & 0.235722 & 0.507588 & 0.500000 & 0.500000 \\
+0 & 0.85 & 0.258682 & 0.231929 & 0.508018 & 0.500000 & 0.500000 \\
+0.90 & 0.20 & 0.069781 & 0.201913 & 0.375528 & 0.564966 & 0.442052 \\
+0.90 & 0.85 & 0.088415 & 0.192773 & 0.374076 & 0.560203 & 0.441189 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\tabnote{\bi{列头使用两行短标签与明确单位，避免长词挤压；下尾先在各矩阵内计算再跨矩阵比较。}%
+{Two-line short labels with explicit units keep the header from being squeezed; the lower tail is computed within each matrix before comparison.}}
+
+\subsection{\bi{表 5-2：问责系数与越级接触可见度下的报告频率差 $D$}{Table 5-2: Report-frequency gap $D(\lambda,v)$}}
+\begin{adjustbox}{max width=\linewidth}
+\footnotesize\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+\bi{行：问责系数 $\lambda$；列：接触可见度 $v$}{Rows: $\lambda$; columns: $v$} & 0.1500 & 0.3375 & 0.5250 & 0.7125 & 0.9000 \\
+\midrule
+0.1500 & $-0.07919$ & $-0.07624$ & $-0.07734$ & $-0.06941$ & $-0.07618$ \\
+0.4125 & $-0.06187$ & $-0.07121$ & $-0.07142$ & $-0.07085$ & $-0.06370$ \\
+0.6750 & $-0.06325$ & $-0.06454$ & $-0.06028$ & $-0.06130$ & $-0.06752$ \\
+0.9375 & $-0.05705$ & $-0.06281$ & $-0.06160$ & $-0.05602$ & $-0.05062$ \\
+1.2000 & $-0.05527$ & $-0.05508$ & $-0.05737$ & $-0.05775$ & $-0.10181$ \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\tabnote{\bi{$D=r_{\rm honest}-r_{\rm conceal}$。左上角改为文字说明行列含义，不再使用斜线表头。25 个格点上 $D$ 全为负，未过零。}%
+{$D=r_{\rm honest}-r_{\rm conceal}$. The top-left cell states row and column meanings instead of a diagonal header. All 25 cells are negative; $D$ never crosses zero.}}
+
+\subsection{\bi{表 5-3：有限期绑定与开放退出}{Table 5-3: Bounded horizon and open exit}}
+\begin{adjustbox}{max width=\linewidth}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrrr@{}}\toprule
+\bi{收益时序}{Payoff timing} & \bi{关系条件}{Relation} & \bi{退出占比}{Exit share} & \bi{熔断率}{Fuse rate} & \bi{资源余量}{Resource} & \bi{越级率}{Escalation} & \bi{粉饰率}{Concealment} \\
+\midrule
+\bi{仅期末}{Terminal only} & \bi{持续绑定}{Bound} & 0 & 0.413319 & 0.414760 & 0.211514 & 0.379879 \\
+\bi{仅期末}{Terminal only} & \bi{可退出}{Exit} & 0.003657 & 0.413489 & 0.419810 & 0.208598 & 0.373801 \\
+\bi{计入折扣过程收益}{Discounted flow} & \bi{持续绑定}{Bound} & 0 & 0.425893 & 0.417493 & 0.214021 & 0.399675 \\
+\bi{计入折扣过程收益}{Discounted flow} & \bi{可退出}{Exit} & 0.004357 & 0.420735 & 0.420254 & 0.210864 & 0.394607 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+
+\subsection{\bi{表 5-4：层级顺序决策相对同时决策}{Table 5-4: Hierarchical sequencing versus simultaneous play}}
+\begin{adjustbox}{max width=\linewidth}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+\bi{环境}{Environment} & \bi{晋升差}{$\Delta$ promotion} & \bi{资源差}{$\Delta$ resource} & \bi{信任差}{$\Delta$ trust} & \bi{越级差}{$\Delta$ escalation} & \bi{同时失配}{Simul. miscoord.} & \bi{顺序失配}{Seq. miscoord.} \\
+\midrule
+\bi{基准}{Baseline} & $+0.006598$ & $-0.004958$ & $-0.003654$ & $-0.007484$ & 0.441704 & 0.427711 \\
+\bi{高拥挤、强惩戒、紧预算}{Crowded, strict, tight} & $+0.006638$ & $-0.006483$ & $-0.005233$ & $-0.012379$ & 0.340516 & 0.329006 \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+
+\subsection{\bi{技术附录 A：统计判据}{Technical Appendix A: Statistical criteria}}
+\bi{主种子 20261215；每行 10 组独立矩阵重复。$m$ 个平衡角点行的高减低对比为 $\widehat\Delta_j=(2/m)\sum_r x_{rj}\bar y_r$。分辨率 IV 分离主效应与二阶交互，V 还分离不同二阶交互。总平方和低于 $10^{-6}$ 判退化，绝对效应低于 $10^{-4}$ 判可忽略。扩展设计用行内矩阵变异、均值与下尾两个效应族分别 BH-FDR 校正、Lenth 伪标准误处理稀疏效应。一级证据要求实际影响成立且常规、校正与 Lenth 三类 $p$ 值均低于 0.01；未通过不证明零效应。联合检测检验在锁定边缘 0.55 与 0.625 的 Fr\'{e}chet 上下界间移动，16 行最大边缘误差为 0。}%
+{Master seed 20261215; ten independent matrix replicates per row. For $m$ balanced corner rows the high-minus-low contrast is $\widehat\Delta_j=(2/m)\sum_r x_{rj}\bar y_r$. Resolution IV separates main effects from two-factor interactions; resolution V also separates distinct pairs. Total sums of squares below $10^{-6}$ are degenerate and absolute effects below $10^{-4}$ negligible. Extended designs use within-row matrix variation, BH-FDR separately for mean and lower-tail families, and Lenth's pseudo-standard error for sparse effects. Tier 1 requires practical relevance plus conventional, adjusted and Lenth probabilities all below 0.01; failure does not establish a zero effect. Joint detection moves between Fr\'{e}chet bounds at margins 0.55 and 0.625, with maximum marginal error 0 across 16 rows.}
+
+\subsection{\bi{技术附录 B：约简与迁移口径}{Technical Appendix B: Reduction and transfer conventions}}
+\bi{表 4-5 按胜者身份与其余四维各四档分箱，每箱加 $10^{-9}$；表 5-5 每维四档，每格加 0.5。KL 方向为完整到约简，总变差为 $\frac12\sum_b|P_b-\widetilde P_b|$。两档全局漂移各 50 个环境，正确率绝对变化 0.005--0.02 与 0.03--0.08；绝对斜率以绝对结果变化之和除以绝对正确率变化之和。单边探针 10 个环境，降幅 3--8 个百分点。两处校准设计各交叉四个二值因子；竞争用估计策略减参照策略，科层反向相减，都在真实环境评估 \cite{cawley}。}%
+{Table 4-5 bins winner identity and four levels per remaining dimension with $10^{-9}$ per bin; Table 5-5 uses four bins per outcome with 0.5 per cell. KL runs from full to reduced; total variation is $\frac12\sum_b|P_b-\widetilde P_b|$. Each global band has 50 environments with absolute accuracy changes 0.005--0.02 and 0.03--0.08; the absolute slope divides summed absolute outcome changes by summed absolute accuracy shifts. Unilateral probes use ten environments with 3--8 point drops. Both calibration designs cross four binary factors; competition subtracts the reference from the estimated policy, hierarchy reverses the order, and both evaluate in the true environment \cite{cawley}.}
+
+\subsection{\bi{技术附录 C：数据与 SHA-256 清单}{Technical Appendix C: Data and SHA-256 manifests}}
+\bi{三份清单：\texttt{results/megumi\_n8\_t8/audit\_manifest.json}（15 项引擎与脚本源码哈希）、\texttt{results/megumi\_n8\_t8\_ext/audit\_manifest.json}（89 项产物 + 55 项源码）、\texttt{results/bureaucracy\_n8\_t16/audit\_manifest.json}（157 项产物 + 55 项源码）。示例前缀：\texttt{core/channel.py} = \texttt{eed4c7af804d2f97\dots}，\texttt{core/efg\_compiler.py} = \texttt{be3aea1394252f76\dots}，\texttt{solvers/batched\_cfr.py} = \texttt{9faa1d0fd312c1b9\dots}。清单记录实验当时的源码哈希；后续审计修复改动了部分脚本，历史值原样保留、不覆盖，因此与当前工作树不完全一致。}%
+{Three manifests: \texttt{results/megumi\_n8\_t8/audit\_manifest.json} (15 engine and script source hashes), \texttt{results/megumi\_n8\_t8\_ext/audit\_manifest.json} (89 artifacts + 55 sources) and \texttt{results/bureaucracy\_n8\_t16/audit\_manifest.json} (157 artifacts + 55 sources). Example prefixes: \texttt{core/channel.py} = \texttt{eed4c7af804d2f97\dots}, \texttt{core/efg\_compiler.py} = \texttt{be3aea1394252f76\dots}, \texttt{solvers/batched\_cfr.py} = \texttt{9faa1d0fd312c1b9\dots}. Manifests record source hashes at experiment time; later audit fixes changed some scripts, so historical values are kept unchanged and do not fully match the current worktree.}
+
+\section{\bi{NeurIPS D\&B Checklist 与 Datasheet}{NeurIPS D\&B Checklist and Datasheet}}
+\label{app:datasheet}
+
+\bi{\textbf{Dataset / Benchmark Documentation.}}{\textbf{Dataset / Benchmark Documentation.}}
+\bi{MEGUMI 发布两套可复现的合成基准：MEGUMI-Comp（$N=8,T=8,K=4$）与 MEGUMI-Org（$N\in\{8,16,32\},T\in\{16,24\},K=4$）。数据由仿真生成，无真人受试者或个人信息；记录形式为正交设计行、独立矩阵重复、轨迹汇总、ANOVA 与审计 JSON。指标定义、健康闸门与因子语义随代码发布。}%
+{MEGUMI releases two reproducible synthetic benchmarks: MEGUMI-Comp ($N=8,T=8,K=4$) and MEGUMI-Org ($N\in\{8,16,32\},T\in\{16,24\},K=4$). All data are simulated, with no human subjects or personal information. Records are orthogonal design rows, independent matrix replicates, trajectory summaries, ANOVA tables and audit JSON files. Metric definitions, health gates and factor semantics ship with the code.}
+
+\bi{\textbf{Reproducibility.}}{\textbf{Reproducibility.}}
+\bi{主种子 20261215 固定；每评估批 65,536 条轨迹；\texttt{REPRODUCE.md} 给出全树对拍、\texttt{--fast} 冒烟与全量命令；SHA-256 清单见附录 C。}%
+{Master seed 20261215 is fixed; each evaluation batch uses 65,536 trajectories; \texttt{REPRODUCE.md} lists the exact-tree cross-check, \texttt{--fast} smoke test and full-run commands; SHA-256 manifests are in Appendix C.}
+
+\bi{\textbf{Code and License.}}{\textbf{Code and License.}}
+\bi{代码按 MIT 许可（仓库 \texttt{LICENSE}），论文与文档按 CC-BY-4.0；依赖 PyTorch、NumPy 与 NeurIPS LaTeX 模板，各自遵循原许可。}%
+{Code is under MIT (repository \texttt{LICENSE}); paper and documentation under CC-BY-4.0. Dependencies are PyTorch, NumPy and the NeurIPS LaTeX style, each under its own license.}
+
+\bi{\textbf{Compute Resources.}}{\textbf{Compute Resources.}}
+\bi{单卡 RTX 4070 Ti SUPER 16 GB（CUDA，fp64）；N8 全量 1884.1 s、峰值 2.99 GB；晨起总审计 418.1 s、峰值 534.7 MiB；单次前向模拟基线 26.52 ms。}%
+{One RTX 4070 Ti SUPER 16 GB (CUDA, fp64); the N8 full run takes 1884.1 s with 2.99 GB peak; the morning audit takes 418.1 s with 534.7 MiB peak; one baseline forward simulation takes 26.52 ms.}
+
+\bi{\textbf{Maintenance Plan.}}{\textbf{Maintenance Plan.}}
+\bi{仓库 \url{https://github.com/qy-777/megumi} 由作者维护；问题通过 GitHub Issues 跟踪，脚本与清单随版本更新，历史清单不覆盖；重大接口变更在 \texttt{ENGINE.md} 与 \texttt{REPRODUCE.md} 记录。}%
+{The repository \url{https://github.com/qy-777/megumi} is maintained by the author; issues are tracked on GitHub Issues, scripts and manifests are versioned while historical manifests are never overwritten, and interface changes are recorded in \texttt{ENGINE.md} and \texttt{REPRODUCE.md}.}
+
+\clearpage
+\input{neurips_checklist_filled.tex}
+
+

@@ -1,0 +1,28 @@
+\documentclass{article}
+\newif\ifChinese
+\Chinesefalse
+\PassOptionsToPackage{numbers,compress}{natbib}
+\usepackage[preprint,eandd]{neurips_2026}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,array,multirow,adjustbox,graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{xcolor,url,microtype,caption,enumitem,fontspec}
+\setmainfont{Times New Roman}
+\usepackage[unicode,colorlinks]{hyperref}
+\input{neurips_common.tex}
+
+\title{\papertitle}
+\author{Sun Wu \\
+  \texttt{sbyes5892@gmail.com}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\bi{现有不完美信息多智能体基准（如 OpenSpiel、Melting Pot）通常把「行动是否被发现」与「内容失真」混为一谈，缺少「仅知接触而不知内容」的元数据观测与动态多维资源约束，也普遍没有把求解器数值误差与样本外漂移分开复核的标准化审计协议。本文开源 MEGUMI：一个 GPU 加速的模块化多方动态博弈基准与审计套件。它在任意有限有向网络上统一建模联合发现、接触元数据、表达—传播—解码三层失真与硬资源可行域，并由同一内核驱动两大标准测试场景（平级多方竞争与纵向多级科层，覆盖 $N\in\{8,16,32\},T\in\{8,16,24\}$）。MEGUMI 内置四级可复核审计流水线：小规模全树精确对拍（最大绝对误差 0.0）、参数接线与健康闸门校准、正交设计与 BH-FDR/Lenth 一级证据过滤，以及零扰动 Oracle 对齐的双口径样本外与保分布约简评估。基于 CFR+/MCCFR 基线的诊断评估揭示了标准近似求解器在均值—下尾（CVaR-10\%）分化、状态约简联合分布失真（KL 达 14.77）及跨拓扑单边信道退化反向响应上的脆弱性，证明该基准具有区分度与研究价值。}%
+{Existing benchmarks for multi-agent games with imperfect information, such as OpenSpiel and Melting Pot, usually conflate whether an action was detected with how its content was distorted. They rarely expose contact-only metadata, the observation that an exchange occurred without its content, or dynamic multidimensional resource constraints. Standard protocols for auditing solver error and out-of-sample drift are also missing. We release MEGUMI, a GPU-accelerated modular benchmark and auditing suite for multi-agent dynamic games. On any finite directed network it models joint detection, contact metadata, three-layer expression--transmission--decoding distortion and hard resource feasibility sets. The same kernel drives two canonical scenario suites, peer competition and multi-tier bureaucracy, covering $N\in\{8,16,32\}$ and $T\in\{8,16,24\}$. MEGUMI ships a four-stage reproducible audit pipeline: exact full-tree cross-checking on a small game (maximum absolute error 0.0), parameter-wiring and health-gate calibration, orthogonal designs with BH-FDR/Lenth tier-1 evidence filtering, and zero-shift Oracle-aligned dual-protocol out-of-sample and distribution-preserving reduction evaluation. Baseline diagnostics with CFR+/MCCFR show where standard approximate solvers fail: mean versus lower-tail (CVaR-10\%) divergence, joint distribution distortion under state reduction (KL up to 14.77), and reversed responses to unilateral channel degradation across topologies. These results establish the discriminative power of the benchmark and its value for studying multi-agent interaction.}
+\end{abstract}
+
+\input{neurips_body.tex}
+\end{document}

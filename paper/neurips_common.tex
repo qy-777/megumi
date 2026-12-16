@@ -1,0 +1,70 @@
+% Shared macros for the bilingual NeurIPS Datasets & Benchmarks submissions.
+\providecommand{\bi}[2]{\ifChinese#1\else#2\fi}
+\newcommand{\papertitle}{\bi{MEGUMI：三层噪声下的有限群体人类交互博弈}%
+{MEGUMI: Modeling Encounters as Games Under Multilayer Interference}}
+\newcommand{\justification}[1]{\emph{#1}}
+\definecolor{ink}{HTML}{2C3E50}
+\definecolor{papergray}{HTML}{F5F6F6}
+\hypersetup{colorlinks=true,allcolors=ink,pdfauthor={Sun Wu},pdftitle={MEGUMI}}
+\newcommand{\tabnote}[1]{\par\vspace{2pt}{\footnotesize #1\par}}
+\newcommand{\squish}{\setlength{\parskip}{1pt plus .5pt}\setlength{\itemsep}{1pt}}
+\newtheorem{proposition}{\bi{命题}{Proposition}}
+\newtheorem{axiom}{\bi{公理}{Axiom}}
+
+\tikzset{mbox/.style={draw=ink!60,fill=papergray,rounded corners=1pt,
+  minimum height=6mm,align=center,font=\scriptsize,inner sep=2pt},
+  mflow/.style={-{Stealth[length=1.5mm]},line width=.5pt,draw=ink},
+  mtrace/.style={mflow,dashed},
+  mtag/.style={font=\tiny,fill=white,inner sep=.5pt}}
+
+% Figure 1: three-state observation / three-layer noise chain above,
+% the two canonical topologies below. Kept below 0.35 page.
+\newcommand{\megumifigure}{%
+\begin{figure}[t]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}c@{}}
+\begin{tikzpicture}
+\node[mbox] (s) at (0,0) {\bi{行动}{Action}};
+\node[mbox] (d) at (2.6,0) {\bi{联合发现 $D_{ij,t}$}{Joint detection $D_{ij,t}$}};
+\node[mbox] (m) at (6.0,0) {\bi{内容可见？}{Content?}};
+\node[mbox] (o) at (9.5,0) {\bi{仅知接触}{Contact only}};
+\node[mbox] (n) at (2.6,-1.35) {\bi{空观测}{No observation} $\varnothing$};
+\node[mbox] (a) at (6.2,-1.35) {\bi{表达 $M_{\rm out}$}{Expression $M_{\rm out}$}};
+\node[mbox] (b) at (9.3,-1.35) {\bi{传播 $M_{\rm base}$}{Transmission $M_{\rm base}$}};
+\node[mbox] (c) at (12.5,-1.35) {\bi{解码 $M_{\rm in}$}{Decoding $M_{\rm in}$}};
+\draw[mflow](s)--(d);\draw[mflow](d)--node[mtag,above]{\bi{是}{yes}}(m);
+\draw[mtrace](d)--node[mtag,right]{\bi{否}{no}}(n);
+\draw[mtrace](m)--node[mtag,above]{\bi{否}{no}}(o);
+\draw[mflow](m)--node[mtag,right]{\bi{是}{yes}}(a);
+\draw[mflow](a)--(b);\draw[mflow](b)--(c);
+\node[mtag] at (6.3,.72) {\bi{(a) 三态观测与三层失真链路}{(a) Three observation states and three noise layers}};
+\end{tikzpicture}\\
+\begin{tabular}{@{}c@{\quad}c@{}}
+\begin{tikzpicture}
+\node[mbox] (a) at (0,0) {\bi{发起方 A}{Initiator A}};
+\node[mbox] (r) at (2.4,1.0) {\bi{竞争者 $R_1$}{Rival $R_1$}};
+\node[mbox] (q) at (4.8,1.0) {\bi{竞争者 $R_2$}{Rival $R_2$}};
+\node[mbox] (m) at (2.4,-1.0) {\bi{目标方 M}{Recipient M}};
+\node[mbox] (w) at (5.4,-1.0) {\bi{旁观者 $D_{1..4}$}{Observers $D_{1..4}$}};
+\draw[mflow](a)--(m);\draw[mflow](r)--(m);\draw[mflow](q)--(m);
+\draw[mtrace](m)--node[mtag,below]{\bi{接触线索}{contact cues}}(w);
+\draw[mtrace](w)--(q);
+\node[mtag] at (2.7,1.8) {\bi{(b) 平级竞争}{(b) Peer competition}};
+\end{tikzpicture}
+&
+\begin{tikzpicture}
+\node[mbox] (f) at (0,0) {\bi{一线岗位}{Frontline}};
+\node[mbox] (s) at (2.6,0) {\bi{主管}{Supervisor}};
+\node[mbox] (e) at (5.4,0) {\bi{高层}{Executive}};
+\node[mbox] (u) at (2.6,-1.15) {\bi{独立审计}{Audit pool}};
+\draw[mflow](f)--(s);\draw[mflow](s)--(e);
+\draw[mtrace](f)--(u);\draw[mtrace](u)--(e);
+\node[mtag] at (2.7,.8) {\bi{(c) 纵向科层}{(c) Multi-tier bureaucracy}};
+\end{tikzpicture}
+\end{tabular}
+\end{tabular}}
+\caption{\bi{观测链路与两套基准拓扑。实线为主要交互或上报路径，虚线为接触线索与审计旁路；一次行动可在不同接收者处留下不同记录。}%
+{Observation chain and the two canonical topologies. Solid arrows are primary interaction or reporting routes; dashed arrows are contact cues and the audit bypass. One action can leave different records at different receivers.}}
+\label{fig:benchmark}
+\end{figure}}

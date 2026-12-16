@@ -3,6 +3,33 @@
 三层噪声下的有限群体人类交互博弈<br>
 Modeling Encounters as Games Under Multilayer Interference
 
+## NeurIPS Datasets & Benchmarks 投稿版 · December 2026
+
+**[English PDF](paper/MEGUMI_neurips_en.pdf) · [中文 PDF](paper/MEGUMI_neurips_zh.pdf) · [English LaTeX](paper/MEGUMI_neurips_en.tex) · [中文 LaTeX](paper/MEGUMI_neurips_zh.tex)**
+
+两版使用标准 NeurIPS 10pt 单栏模板，章节结构完全一致：6 章正文、4 张核心表、1 张图、附录 A–D 与 NeurIPS Paper Checklist。英文正文到第 6 章结束为 7 页（限 9 页）。[共享正文](paper/neurips_body.tex)、[双语宏与图](paper/neurips_common.tex)、[Checklist 填答生成脚本](paper/build_checklist.py)。
+
+Both editions use the standard NeurIPS single-column template and share the same six-section structure, four core tables, one figure, Appendices A–D and the NeurIPS Paper Checklist. The English main text ends on page 7 (limit 9).
+
+```sh
+cd paper
+tectonic MEGUMI_neurips_en.tex
+tectonic MEGUMI_neurips_zh.tex
+```
+
+### 复现 · Reproduce
+
+在仓库根目录执行（Windows 用 `.venv\Scripts\python.exe`，Linux/macOS 用 `.venv/bin/python`）。完整说明见 [REPRODUCE.md](REPRODUCE.md)。
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python -m experiments.n8_crosscheck                        # 小规模全树精确核验
+.venv/bin/python -m experiments.run_megumi_n8_t8 --device cuda --fast  # 快速烟雾测试
+.venv/bin/python -m experiments.run_megumi_n8_t8 --device cuda          # 全量复现
+```
+
 ## 新版论文 · December 2026
 
 **[中文 PDF](paper/MEGUMI_zh.pdf) · [English PDF](paper/MEGUMI_en.pdf)**
