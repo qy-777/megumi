@@ -5,7 +5,7 @@ Modeling Encounters as Games Under Multilayer Interference
 
 ## 研究价值重构版 · December 2026
 
-**[中文 PDF](paper/reframe/MEGUMI_reframed_zh.pdf) · [English PDF](paper/reframe/MEGUMI_reframed_en.pdf)**
+**[中文 PDF](https://github.com/qy-777/megumi/blob/main/paper/reframe/MEGUMI_reframed_zh.pdf) · [English PDF](https://github.com/qy-777/megumi/blob/main/paper/reframe/MEGUMI_reframed_en.pdf)**
 
 以「事件层与私人记录层可分离、且记录驱动反馈闭合」为研究主线重写的完整双语论文，按科学问题而非执行顺序组织：现象、核心概念、统一形式化模型、识别与约简边界、机制驱动的实验、局限与结论。两版共用一份双语 LaTeX 主体与 5 张矢量图。
 
@@ -28,7 +28,7 @@ python3 -m venv .venv
 
 ## 新版论文 · December 2026
 
-**[中文 PDF](paper/MEGUMI_zh.pdf) · [English PDF](paper/MEGUMI_en.pdf)**
+**[中文 PDF](https://github.com/qy-777/megumi/blob/main/paper/MEGUMI_zh.pdf) · [English PDF](https://github.com/qy-777/megumi/blob/main/paper/MEGUMI_en.pdf)**
 
 两版共用六章结构、三幅矢量图、实验数值表与参考文献。原始记录见[审计汇总](results/MORNING_AUDIT_SUMMARY.md)、[平级竞争](results/megumi_n8_t8_ext/)与[科层组织](results/bureaucracy_n8_t16/)。封存清单记录实验当时的源码哈希。
 
@@ -60,8 +60,8 @@ python paper/build_edition.py
 
 | Manuscript | PDF | LaTeX |
 |---|---|---|
-| 中文论文 | [阅读](paper/main_zh.pdf) | [源文件](paper/main_zh.tex) |
-| English paper | [Read](paper/main.pdf) | [Source](paper/main.tex) |
+| 中文论文 | [阅读](https://github.com/qy-777/megumi/blob/main/paper/main_zh.pdf) | [源文件](paper/main_zh.tex) |
+| English paper | [Read](https://github.com/qy-777/megumi/blob/main/paper/main.pdf) | [Source](paper/main.tex) |
 
 [论文历史版本](paper/history/README.md) · [旧版代码与实验](https://github.com/qy-777/megumi/tree/36328f5) · [MIT](LICENSE)
 
