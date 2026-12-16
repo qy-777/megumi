@@ -4,11 +4,11 @@
 \newcommand{\papertitle}{MEGUMI: Visibility, Signal Distortion and Resource Constraints in Multiplayer Interaction}
 \input{preprint.tex}
 \begin{document}\frontmatterpage\begin{abstract}
-In the MEGUMI prototype, several initiators seek recognition from an inconspicuous recipient who gives little explicit feedback. An observer may know only that two people met, yet a report of their meeting can change the competition.
+A message goes unanswered. Meanwhile, a bystander learns that the two parties have been in touch and intervenes before the recipient replies. Traditional bilateral models struggle to explain such everyday frictions in cooperation and competition.
 
-On any finite directed network, the framework specifies who notices an action together, who observes contact alone, and how expression, transmission and decoding distort meaning. Time, effort and other resources evolve with action. Players may follow habits, commitments or bounded judgments without sharing an objective or maximizing payoffs. A common computational core accommodates short encounters and nearly permanent commitments, peer competition and hierarchical reporting.
+We introduce MEGUMI, a framework for simulating dynamic games on any finite directed network. It tracks who notices an action at the same time, who learns of a contact without knowing its content, how meaning changes during expression, transmission and decoding, and how each action draws on limited resources such as time and effort. Players need neither share an objective nor strictly maximize payoffs. Their choices may reflect bounded rationality, habits or commitments. The same computational core supports interactions ranging from a fixed number of rounds to nearly permanent ties, both in competition among peers and in organizations with several levels of authority.
 
-We characterize what end-to-end observations identify and give sufficient conditions for reducing histories while preserving a target distribution. Exact full-tree checks on small games complement parallel GPU trajectory calculations, orthogonal designs and global and unilateral out-of-sample tests. Across the two applications, greater access to content can separate average performance from lower-tail outcomes. The direction of the response to local degradation also varies with the rules for assigning credit.
+We establish which features of distortion can be inferred from final outcomes alone and give sufficient conditions for simplifying histories while preserving the distribution of outcomes of interest. We first check the computation against exact results for small games that can be enumerated in full. We then simulate larger networks in parallel on GPUs, using orthogonal experiments and out-of-sample perturbations to make the attribution of effects to mechanisms reproducible. Across settings, greater disclosure often improves average performance yet can worsen outcomes in the bottom decile. The same deterioration in communication can even move payoffs in opposite directions in peer competition and hierarchical reporting.
 
 
 \end{abstract}\vspace{5mm}\tableofcontents
@@ -16,7 +16,7 @@ We characterize what end-to-end observations identify and give sufficient condit
 
 \Needspace{6\baselineskip}\subsection{Four frictions in the MEGUMI prototype}
 
-Several people seek recognition from the same person. The recipient rarely attracts attention and gives little explicit feedback.\footnote{The name MEGUMI and the recipient\textquotesingle s design draw on two traits of the fictional character Megumi Kato, low salience and weak feedback.} An initiator has already invested substantial time, while rivals keep making themselves visible. Observers see a meeting and begin to say that the choice has been made. The initiator is still waiting for an answer when a rival acts on the rumor.
+Several people seek the approval of the same person. This person tends to go unnoticed and rarely gives a clear response to overtures. We call this pattern of interaction around a pivotal but inconspicuous person who offers little feedback the MEGUMI prototype.\footnote{The name MEGUMI and the recipient\textquotesingle s design draw on two traits of the fictional character Megumi Kato, low salience and weak feedback.} One contender has already invested considerable time in the opportunity, while rivals continue to make frequent appearances. Bystanders see only that the two have been in touch, yet word spreads that the choice has already been made. While the contender waits for an answer, a rival hears the rumor and acts first.
 
 \textbf{Detection and response.} Someone who attracts little attention may still notice others. The initiator\textquotesingle s approach may have gone unnoticed, or the initiator may have missed a quiet reply.
 
@@ -32,15 +32,15 @@ Section 2 separates the stages of an encounter. Section 3 explains how to compar
 
 \Needspace{6\baselineskip}\subsection{Related work}
 
-\textbf{Why might several people misunderstand the same message together?} Work on signaling costs, conflicting interests and information design explains message selection \cite{spence,crawford,persuasion}. Communication theory and work on noisy talk examine departures from the intended message \cite{shannon,blume}. A shared ambiguous expression can produce joint mistakes. We separate this mechanism from private interpretation.
+\textbf{Strategic communication, signaling and noisy channels.} Information economics offers complementary accounts of the incentives and constraints that shape communication. Spence explains how differences in the cost of an action make signaling possible \cite{spence}. Crawford and Sobel show how divergent interests limit the precision of cheap talk \cite{crawford}. Kamenica and Gentzkow study how a sender can persuade by designing the information structure in advance \cite{persuasion}. Shannon laid the probabilistic foundations for modeling channel distortion \cite{shannon}, and Blume and colleagues show that noise in strategic communication can alter equilibrium welfare under certain conditions \cite{blume}. Much of this work studies noise on one side of an exchange or takes its joint distribution as given. The distinction between a single ambiguous utterance heard by many and independent errors of interpretation has received less attention. We assign separate conditional transition matrices to expression by the sender, transmission through the environment and decoding by each recipient. This lets us compare the joint distributions of observations that the two sources of error generate.
 
-\textbf{What can be checked in advance?} The distinction between search and experience, and learning within a match, explain why some evidence takes time to acquire \cite{nelson,jovanovic}. Recognizing emotion, judging the same evidence and choosing an action can each introduce variation \cite{emotion,noise,qre}. We distinguish interpretation, action and the resources spent verifying a claim.
+\textbf{Information acquisition, learning over time and judgment noise.} Nelson distinguishes search goods, whose quality can be assessed before purchase, from experience goods \cite{nelson}. Jovanovic models how workers and firms learn about match quality as employment continues \cite{jovanovic}. Together these accounts highlight the time required to acquire information and the role of continued interaction. Individuals differ systematically in their ability to express and interpret emotions \cite{emotion}, and even the same person's judgments can vary substantially across situations \cite{noise}. Quantal response equilibrium (QRE) models departures from full rationality through probabilistic choice \cite{qre}. We distinguish randomness in choice from distortion in observation by placing action selection, the three stages of signal distortion and resource accounting at distinct points in each round. We can thus trace which actions become infeasible later because verification has consumed scarce resources.
 
-\textbf{What can an observer learn without hearing the content?} Attention and network learning shape how people use their neighbors\textquotesingle{} experience \cite{sims,bala}. In repeated interactions even small differences in private observations can change expectations of future responses \cite{mailath,sugaya}. A contact-only observation allows us to compare hiding content with concealing the encounter.
+\textbf{Limited attention, network learning and private monitoring.} Sims relates the effects of rational inattention on decisions to limits on information processing \cite{sims}. Bala and Goyal study how network structure shapes learning from neighbors' experience \cite{bala}. In repeated games, even small differences in private signals can reshape equilibrium expectations when monitoring is almost public \cite{mailath,sugaya}. Network models often represent confidentiality by removing a link, which also erases evidence that contact occurred. We hold the directed network fixed and distinguish the visibility of contact from the visibility of content. Observers can therefore receive metadata about an exchange without learning what was said. This distinction lets us compare institutions that conceal the message with those that conceal the contact itself.
 
-\textbf{Whose choices change when a message passes through another person?} Specialization, delegation and coordination shape organizational communication \cite{garicano,dessein,alonso}. Subordinates may also conform to a superior\textquotesingle s beliefs \cite{prendergast}. Allowing a supervisor to relay, recode or withhold a report lets us test whether others switch routes.
+\textbf{Information transmission and strategic distortion in hierarchies.} Research on the division of knowledge \cite{garicano}, delegation of authority \cite{dessein} and coordination across divisions \cite{alonso} sheds light on how information is lost as reports move up an organization. Prendergast shows why subordinates may have incentives to tailor reports to their superiors' expectations \cite{prendergast}. Many analytical models represent middle managers as one-way filters or assign them fixed reporting rules. In our directed game, each manager can forward, revise or hold a report. A separate audit channel allows frontline staff to bypass their supervisors. We examine how strategic screening by managers induces such bypasses and whether collapsing the middle tier changes the joint distribution of terminal outcomes.
 
-\textbf{How can we check what a calculation leaves out?} Prior work relates models in which different players observe different information and develops methods for comparing alternatives and sampling paths \cite{kovarik,cfr,mc,plus}. We test numerical error within a game separately from the effects of changing which histories players can distinguish.
+\textbf{Solving games of imperfect information and reducing models.} Partially observable stochastic games (POSGs) provide a common formalism for private information and the timing of interactions among multiple players \cite{kovarik}. Counterfactual regret minimization (CFR) \cite{cfr}, its Monte Carlo sampling variant (MCCFR) \cite{mc} and the improved CFR+ algorithm \cite{plus} are widely used to solve large games of imperfect information. As networks grow, compressing histories and merging states become unavoidable. Numerical errors in the solver can then be difficult to distinguish from changes in outcome distributions caused by merging information sets. We quantify the two separately by checking small games against exact full-tree calculations and testing whether reductions preserve distributions in large games.
 
 \Needspace{6\baselineskip}\subsection{Contributions}
 
@@ -348,8 +348,8 @@ Raising the budget from 0.55 to 1.05 times the maximum-cost benchmark increased 
 
 \par\medskip\noindent\begin{minipage}{\linewidth}\centering
 {\small\bfseries Table 4-3. Event rates and outcome changes relative to simultaneous play\par}\smallskip
-\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.19}
-\begin{adjustbox}{max width=\linewidth}\begin{tabular}{@{}lrrrrrr@{}}\toprule
+\footnotesize\setlength{\tabcolsep}{5pt}\renewcommand{\arraystretch}{1.3}
+\begin{adjustbox}{max width=\linewidth}\begin{tabular}{@{}lcccccc@{}}\toprule
 Timing & Collision & Mismatch & $\Delta$ share & $\Delta$ balance & $\Delta$ stability & $\Delta$ distraction\\
 \midrule
 Simultaneous & $0.035435$ & $0.337399$ & $0$ & $0$ & $0$ & $0$\\
@@ -408,9 +408,11 @@ The anchor and independently retrained Oracle agree exactly in all four dimensio
 
 \par\medskip\noindent\begin{minipage}{\linewidth}\centering
 {\small\bfseries Table 4-6. Global drift under a fixed policy\par}\smallskip
-\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.19}
-\begin{adjustbox}{max width=\linewidth}\begin{tabular}{@{}lrrrrr@{}}\toprule
-Outcome & Local slope & Stress slope & Stress r & Mean absolute change & 2 \ensuremath{\times} paired SE\\
+\footnotesize\setlength{\tabcolsep}{5pt}\renewcommand{\arraystretch}{1.3}
+\begin{adjustbox}{max width=\linewidth}\begin{tabular}{@{}lccccc@{}}\toprule
+ & Local & \multicolumn{4}{c}{Stress}\\
+\cmidrule(lr){2-2}\cmidrule(l){3-6}
+Outcome & Abs. slope & Abs. slope & $r$ & Mean absolute change & 2 \ensuremath{\times} paired SE\\
 \midrule
 Share & $0.026780$ & $0.019025$ & $+0.392318$ & $0.00103528$ & $0.00004075$\\
 Balance & $0.025739$ & $0.025444$ & $+0.994525$ & $0.00138455$ & $0.00002864$\\
@@ -643,7 +645,7 @@ Different paths of distortion can produce the same final understanding. Distingu
 Changing routes, decision rights and settlement rules within one computational core generates contrasting outcomes. Peer shares must sum to one. Both reporting lines can earn credit at once.
 
 \par\medskip\noindent\begin{minipage}{\linewidth}\centering
-{\small\bfseries Table 6-1. Contrasts across institutional settings\par}\smallskip
+{\small\bfseries Table 6-1. Three contrasts between institutional settings\par}\smallskip
 \small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.19}
 \begin{adjustbox}{max width=\linewidth}\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.18\linewidth}>{\raggedright\arraybackslash}p{.374\linewidth}>{\raggedright\arraybackslash}p{.374\linewidth}@{}}\toprule
 Dimension & Peer competition & Hierarchy\\

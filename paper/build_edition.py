@@ -84,13 +84,24 @@ def grid(raw, cap):
     n=len(rows[0])
     left=2 if name in ("4-1","4-4","5-3") else 0 if name in ("4-2","5-1","5-2") else 1
     spec="l"*left+"r"*(n-left)
+    compact = name in ("4-3", "4-6")
+    if compact:
+        spec = "l" + "c" * (n - 1)
     if name=="6-1":
         spec="p{.18\\linewidth}p{.374\\linewidth}p{.374\\linewidth}"
         spec=spec.replace("p{",r">{\raggedright\arraybackslash}p{")
     out=[r"\par\medskip\noindent\begin{minipage}{\linewidth}\centering",
          r"{\small\bfseries "+cap+r"\par}\smallskip",
+         r"\footnotesize\setlength{\tabcolsep}{5pt}\renewcommand{\arraystretch}{1.3}" if compact else
          r"\small\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.19}",
          r"\begin{adjustbox}{max width=\linewidth}\begin{tabular}{@{}"+spec+r"@{}}\toprule"]
+    if name == "4-6":
+        zh = cap.startswith("表")
+        local, stress = ("局部档", "压力档") if zh else ("Local", "Stress")
+        out.append(r" & " + local + r" & \multicolumn{4}{c}{" + stress + r"}\\")
+        out.append(r"\cmidrule(lr){2-2}\cmidrule(l){3-6}")
+        rows[0] = ([rows[0][0], "绝对斜率", "绝对斜率", "相关系数", "平均绝对响应", "两倍配对均值标准误"]
+                   if zh else [rows[0][0], "Abs. slope", "Abs. slope", "$r$", "Mean absolute change", rows[0][-1]])
     for i,row in enumerate(rows):
         assert len(row)==n,(row,n)
         cells=[]
