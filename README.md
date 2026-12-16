@@ -50,6 +50,12 @@ python3 -m venv .venv
 .venv/bin/python -m experiments.run_megumi_n8_t8 --device cuda          # A–F 全量复现
 ```
 
+## MEGUMI-Market
+
+[市场信息摩擦场景与复现说明](MARKET.md) · [P1 全量精简对比报告](results/market_n8_t16_p1/FULL_COMPARISON.md) · [P1 归档与 SHA-256 清单](results/market_n8_t16_p1/) · [P0 历史产物（只读）](results/market_n8_t16/)
+
+P1 采用 κ = 1.25 与 `risk_alert_rate`，统一预算为每配置每轮 3,276 条路径 × 360 轮。完整双语设计、25 格监管网格、约简审计、全局/单边 OOS 与 Oracle 均在该预算下完成。
+
 ## Python 引擎
 
 从完整历史编译有限博弈树。成对信道分别描述行动的发现、表达、传播和解码。给定行为策略可直接计算多维结果，也可在指定收益下使用批量 CFR+ 或 DCFR。轨迹求解器通过场景协议加载有向图、策略分组和结算规则。

@@ -30,6 +30,12 @@ def check(ok,why):
 
 
 class Study:
+    # Legacy studies keep their archived batch budgets.
+    paths_per_config = None
+
+    def training_paths(self, configs):
+        return self.train if self.paths_per_config is None else self.paths_per_config * configs
+
     def __init__(self,spec,fast=False):
         self.spec=spec
         self.fast=fast
@@ -45,9 +51,14 @@ class Study:
 
     def fit(self,rows,mats,anchor=False,initial=None,seed=SEED):
         g=GraphCFR(self.spec,rows,mats,seed)
-        pi,tr=g.fit(self.train,self.anchor_steps if anchor else self.steps,initial)
+        total=self.training_paths(len(rows))
+        track=self.paths_per_config is not None
+        pi,tr=g.fit(total,self.anchor_steps if anchor else self.steps,initial,track_configs=track)
         drop=1-tr[-1]/tr[0]
         self.traces.append(dict(seed=seed,initial=initial,drop=drop,configs=len(rows),trace=tr))
+        if track:
+            self.traces[-1].update(paths_per_config=self.paths_per_config, paths_per_iteration=total,
+                                   config_drop=g.config_drop)
         return pi
 
     def evaluate(self,rows,mats,policies,seed=SEED+999,n=None):
@@ -78,7 +89,9 @@ class Study:
         pi=self.fit(rows,mats,anchor,initial)
         records=self.evaluate(rows,mats,pi)
         drop=self.traces[-1]["drop"]
-        for r in records:r["nr_drop"]=drop
+        drops=self.traces[-1].get("config_drop",[drop]*len(records))
+        for r,value in zip(records,drops,strict=True):
+            r["nr_drop"]=value
         return records,pi
 
     def numerical(self,records):
