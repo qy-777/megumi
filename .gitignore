@@ -12,3 +12,10 @@ __pycache__
 .venv/
 
 /reruns/
+
+/paper/*.aux
+/paper/*.toc
+/paper/*.out
+/paper/*.log
+/paper/*.xdv
+/paper/*.synctex.gz

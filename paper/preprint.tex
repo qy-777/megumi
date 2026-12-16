@@ -1,0 +1,56 @@
+% Shared single-column layout. All fonts are distributed with TeX Live.
+\usepackage[a4paper,top=25mm,bottom=25mm,left=26mm,right=26mm,headheight=15pt]{geometry}
+\usepackage{amsmath,amssymb,amsthm,fontspec}
+\ifChinese
+\usepackage{xeCJK}
+\setCJKmainfont[BoldFont=FandolSong-Bold.otf,ItalicFont=FandolKai-Regular.otf]{FandolSong-Regular.otf}
+\setCJKsansfont[BoldFont=FandolHei-Bold.otf]{FandolHei-Regular.otf}
+\setCJKmonofont{FandolFang-Regular.otf}
+\renewcommand{\abstractname}{摘要}
+\renewcommand{\contentsname}{目录}
+\renewcommand{\refname}{参考文献}
+\renewcommand{\tablename}{表}
+\renewcommand{\figurename}{图}
+\fi
+\usepackage{array,booktabs,graphicx,adjustbox,fancyhdr,enumitem,caption,needspace,tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage[unicode,colorlinks,bookmarksnumbered]{hyperref}
+\definecolor{ink}{HTML}{2C3E50}
+\definecolor{papergray}{HTML}{F5F6F6}
+\hypersetup{bookmarksdepth=3,allcolors=ink,pdfauthor={Sun Wu},pdftitle={\papertitle},pdfsubject={MEGUMI / sbyes5892@gmail.com}}
+\newcommand{\bi}[2]{\ifChinese#1\else#2\fi}
+\linespread{1.18}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\textsc{Megumi}}
+\fancyhead[R]{\small Sun Wu}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.25pt}
+\setlength{\parindent}{1.5em}
+\setlength{\parskip}{2pt plus 1pt}
+\setlength{\emergencystretch}{3em}
+\setlist{leftmargin=1.7em,itemsep=2pt,topsep=4pt}
+\providecommand{\tightlist}{}
+\raggedbottom
+\clubpenalty=10000 \widowpenalty=10000
+\setcounter{tocdepth}{1}
+\setcounter{secnumdepth}{3}
+\makeatletter
+\renewcommand{\section}{\@startsection{section}{1}{0pt}{-3.0ex plus -.3ex}{1.1ex}{\large\bfseries\color{ink}}}
+\renewcommand{\subsection}{\@startsection{subsection}{2}{0pt}{-2.6ex}{.85ex}{\normalsize\bfseries\color{ink}}}
+\renewcommand{\subsubsection}{\@startsection{subsubsection}{3}{0pt}{-2.3ex}{.7ex}{\normalsize\bfseries\color{ink}}}
+\makeatother
+\newtheorem{axiom}{\bi{公理}{Axiom}}
+\captionsetup{hypcap=false,font=small,labelfont=bf,labelsep=quad,skip=5pt}
+\newcommand{\frontmatterpage}{
+\thispagestyle{plain}
+\begin{center}
+{\LARGE\bfseries\color{ink}\papertitle\par}
+\vspace{9pt}
+{\large Sun Wu}\par
+\href{mailto:sbyes5892@gmail.com}{\small\texttt{sbyes5892@gmail.com}}
+\end{center}}
+\newcommand{\guide}[1]{\par\medskip\noindent
+\hbox{\color{ink!65}\vrule width .8pt\color{black}%
+\setlength{\fboxsep}{9pt}\colorbox{papergray}{\begin{minipage}{\dimexpr\linewidth-18.8pt\relax}
+\small\setlength{\parskip}{3pt}#1\end{minipage}}}\par\medskip}
+\input{figures.tex}

@@ -7,11 +7,31 @@ Modeling Encounters as Games Under Multilayer Interference
 
 **[中文 PDF](paper/MEGUMI_zh.pdf) · [English PDF](paper/MEGUMI_en.pdf)**
 
-两版包含第 1–6 节与 11 张实证表。英文版按相同章节精编，两版共用数值表。原始记录见[审计汇总](results/MORNING_AUDIT_SUMMARY.md)、[平级竞争](results/megumi_n8_t8_ext/)与[科层组织](results/bureaucracy_n8_t16/)。封存清单记录实验当时的源码哈希，后续模板更新独立于封存结果。
+两版共用六章结构、三幅矢量图、实验数值表与参考文献。原始记录见[审计汇总](results/MORNING_AUDIT_SUMMARY.md)、[平级竞争](results/megumi_n8_t8_ext/)与[科层组织](results/bureaucracy_n8_t16/)。封存清单记录实验当时的源码哈希。
 
-The English edition follows the same six sections in condensed form. Both editions use the same numerical tables. [Build script](paper/build_edition.py) · [English manuscript](paper/edition_en.md) · [Chinese introduction](paper/intro_zh_review.md)
+Both editions share six sections, three diagrams, numerical tables and references. [中文 LaTeX](paper/MEGUMI_zh.tex) · [English LaTeX](paper/MEGUMI_en.tex) · [Layout](paper/preprint.tex) · [TikZ](paper/figures.tex) · [References](paper/references.md)
 
-使用 Times New Roman、SimSun、Microsoft YaHei 字体。安装 `pypandoc_binary==1.17` 和 `typst==0.15.2` 后执行 `python paper/build_edition.py`。公式和公理取自以下原版源文件。
+### 编译 · Build
+
+在仓库根目录运行以下命令。直接编译现有 LaTeX 文件只需 Tectonic。
+
+Run from the repository root with Tectonic installed.
+
+```sh
+cd paper
+tectonic MEGUMI_zh.tex
+tectonic MEGUMI_en.tex
+cd ..
+```
+
+从[中文引言](paper/intro_zh_review.md)等分章稿、[英文稿](paper/edition_en.md)和原版第 2 节重新生成两版源文件与 PDF，可用[构建脚本](paper/build_edition.py)。
+
+To regenerate both LaTeX sources and PDFs from the manuscripts and the original model definitions, run
+
+```sh
+python -m pip install pypandoc_binary==1.17
+python paper/build_edition.py
+```
 
 ## 原版论文 · Previous edition
 

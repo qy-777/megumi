@@ -1,46 +1,54 @@
-# Visibility, Signal Distortion and Resource Constraints in Multiplayer Interaction
+# MEGUMI: Visibility, Signal Distortion and Resource Constraints in Multiplayer Interaction
 
 ## Abstract
 
-An unanswered proposal may have gone unnoticed. A third party may have noticed the contact without learning its content. Repeated attempts to clarify the proposal can exhaust the resources needed to fulfil it, and trust built over many rounds can collapse after a single adverse signal. Intuition about interpersonal skill offers little guidance in separating these mechanisms. A bilateral model with reliable delivery obscures the decisions of observers. We develop a dynamic game on finite directed networks that separates joint detection from distortion in expression, transmission and decoding. Each player may observe nothing, contact alone or decoded content. Private records guide choices under several resource constraints, with relationships ranging from brief encounters to binding commitments over the observation horizon. We characterize what final observations identify and give sufficient conditions for compressing histories while preserving the distribution of a specified outcome. Full-tree calculations provide a numerical check on a trajectory solver, which uses parallel GPU simulation at larger scales. Orthogonal designs and paired interventions distinguish changes in access, interpretation and strategic response. Applications to peer competition and hierarchical reporting show how the same computational framework can locate changes in collective behavior and measure what is lost when networks are simplified.
+In the MEGUMI prototype, several initiators seek recognition from an inconspicuous recipient who gives little explicit feedback. An observer may know only that two people met, yet a report of their meeting can change the competition.
+
+On any finite directed network, the framework specifies who notices an action together, who observes contact alone, and how expression, transmission and decoding distort meaning. Time, effort and other resources evolve with action. Players may follow habits, commitments or bounded judgments without sharing an objective or maximizing payoffs. A common computational core accommodates short encounters and nearly permanent commitments, peer competition and hierarchical reporting.
+
+We characterize what end-to-end observations identify and give sufficient conditions for reducing histories while preserving a target distribution. Exact full-tree checks on small games complement parallel GPU trajectory calculations, orthogonal designs and global and unilateral out-of-sample tests. Across the two applications, greater access to content can separate average performance from lower-tail outcomes. The direction of the response to local degradation also varies with the rules for assigning credit.
 
 # 1 Introduction and related work
 
-## 1.1 The ambiguity of silence
+## 1.1 Four frictions in the MEGUMI prototype
 
-An initiator who has received no response can wait, explain the proposal again or approach someone else. A reminder can help when the recipient missed the proposal. If the recipient is already weighing a commitment, another inquiry consumes time on both sides. The same private record can therefore call for opposite decisions.
+Several people seek recognition from the same person. The recipient rarely attracts attention and gives little explicit feedback.[^origin] An initiator has already invested substantial time, while rivals keep making themselves visible. Observers see a meeting and begin to say that the choice has been made. The initiator is still waiting for an answer when a rival acts on the rumor.
 
-An observer who cannot read the proposal may infer a prospective agreement from the frequency of contact. A rival may then act earlier. A reminder changes both the recipient's opportunity to notice the proposal and the rival's timing. Knowing each person's probability of detection leaves open which people will notice the same event together.
+[^origin]: The name MEGUMI and the recipient's design draw on two traits of the fictional character Megumi Kato, low salience and weak feedback.
 
-Verification also changes the feasible actions available tomorrow. Public clarification can attract new observers and delay delivery. If trust takes several successful deliveries to restore but one failure can end cooperation, the order of errors matters even when their frequency is fixed. We ask how the joint distribution of outcomes changes when we vary who detects an action, how recipients understand it and how long they retain its record. Holding behavior fixed isolates propagation through existing rules. Solving again allows strategic adaptation.
+**Detection and response.** Someone who attracts little attention may still notice others. The initiator's approach may have gone unnoticed, or the initiator may have missed a quiet reply.
 
-## 1.2 A running example
+**Expression and interpretation.** An offer to take responsibility for a task becomes “I can help.” An intermediary omits the schedule. The recipient hears a courtesy. Rephrasing, shortening the route and asking for confirmation target different stages.
 
-In the MEGUMI prototype, the prospective partner $M$ attracts little attention and offers weak feedback.[^origin] Initiator $A$ has limited time and energy. Rival $R$ makes frequent public approaches. Observer $D$ can detect some contacts and intervene.
+**Contact and attribution.** An observer infers agreement from a meeting. A rival mistakes that inference for the recipient's promise. The meeting was real, but the promise may never have been made.
 
-[^origin]: The name and the specification of $M$ draw on two traits of the fictional character Megumi Kato, low salience and weak feedback.
+**Verification and delivery.** Another meeting clarifies the commitment but delays delivery. The delay itself becomes evidence of reliability.
 
-**Detection and feedback.** The probability that others notice $M$ is distinct from the probability that $M$ notices $A$. An unanswered proposal may reflect a missed approach, a missed reply or deliberate silence.
+Some participants want the position, others value trust, and still others act from habit or keep a promise. The framework accommodates different objectives, bounded judgment and behavior that does not maximize payoffs. All participants face the same rules of information transmission and resource settlement.
 
-**Expression and interpretation.** An offer to take responsibility for a task may be expressed as a vague willingness to help. An intermediary may omit conditions. The recipient may read the result as a courtesy. Rewriting, shortening the route and asking for confirmation target different stages.
+Section 2 separates the stages of an encounter. Section 3 explains how to compare strategies and test reductions. Section 4 examines peer competition in MEGUMI. Section 5 applies the same computational core to hierarchical reporting. Section 6 discusses what the comparisons establish, their limits and future tests.
 
-**Contact and content.** If $D$ reports an agreement after observing contact alone, $R$ may act on an inference attributed to $M$. Identical message records would conceal the distinction between the observer's conjecture and the recipient's commitment.
+## 1.2 Related work
 
-**Verification and delivery.** Time spent clarifying intent may delay performance. The delay itself becomes evidence about reliability. In the notation of Section 2, $p_{ij,t}$ concerns detection by $j$ of an action by $i$. The observation partition $\mathcal O_{it}$ distinguishes events observable to player $i$, while $\Phi_{it}$ determines which records remain available for decisions.
+**Why might several people misunderstand the same message together?** Work on signaling costs, conflicting interests and information design explains message selection \cite{spence,crawford,persuasion}. Communication theory and work on noisy talk examine departures from the intended message \cite{shannon,blume}. A shared ambiguous expression can produce joint mistakes. We separate this mechanism from private interpretation.
 
-## 1.3 Related work
+**What can be checked in advance?** The distinction between search and experience, and learning within a match, explain why some evidence takes time to acquire \cite{nelson,jovanovic}. Recognizing emotion, judging the same evidence and choosing an action can each introduce variation \cite{emotion,noise,qre}. We distinguish interpretation, action and the resources spent verifying a claim.
 
-**Signaling and persuasion.** Spence (1973) relates informative signals to differences in signaling costs. Crawford and Sobel (1982) examine communication under divergent preferences. [Kamenica and Gentzkow (2011)](https://www.aeaweb.org/articles?id=10.1257%2Faer.101.6.2590) study commitment to information structures. [Blume, Board and Kawamura (2007)](https://www.econtheory.org/ojs/index.php/te/article/viewArticle/20070395) analyze noisy communication. Our comparison holds individual accuracy fixed while allowing a shared expression error and independent decoding errors to produce different joint observations.
+**What can an observer learn without hearing the content?** Attention and network learning shape how people use their neighbors' experience \cite{sims,bala}. In repeated interactions even small differences in private observations can change expectations of future responses \cite{mailath,sugaya}. A contact-only observation allows us to compare hiding content with concealing the encounter.
 
-**Attention and networks.** [Sims (2003)](https://www.sciencedirect.com/science/article/pii/S0304393203000291) studies information-processing constraints. [Bala and Goyal (1998)](https://academic.oup.com/restud/article-abstract/65/3/595/1565396) relate social learning to network structure. Deleting an edge to represent privacy also removes evidence of its use. Separate observation rules allow a direct comparison of hiding content and concealing contact.
+**Whose choices change when a message passes through another person?** Specialization, delegation and coordination shape organizational communication \cite{garicano,dessein,alonso}. Subordinates may also conform to a superior's beliefs \cite{prendergast}. Allowing a supervisor to relay, recode or withhold a report lets us test whether others switch routes.
 
-**Extensive games.** [Zinkevich et al. (2007)](https://proceedings.neurips.cc/paper_files/paper/2007/hash/08d98638c6fcd194a4b1e6992063e944-Abstract.html) decompose counterfactual regret at information sets. [Lanctot et al. (2009)](https://proceedings.neurips.cc/paper/2009/hash/00411460f7c92d2124a67ea0f4cb5f85-Abstract.html) develop sampling methods for these updates. Joint detection, private interpretations and resource balances enlarge the history space. Compressing it can change the distinctions a player can make. Numerical error within a given game and distributional changes from replacing its information structure require separate tests.
+**How can we check what a calculation leaves out?** Prior work relates models in which different players observe different information and develops methods for comparing alternatives and sampling paths \cite{kovarik,cfr,mc,plus}. We test numerical error within a game separately from the effects of changing which histories players can distinguish.
 
-## 1.4 Contributions
+## 1.3 Contributions
 
-We specify joint detection, noisy directed communication, observation and settlement within one game. We separate identification of the channel from preservation of a target distribution under compression. We combine numerical replication with orthogonal designs, independent matrix replicates and paired out-of-sample tests. Finally, we use a common computational core for peer competition and hierarchical reporting, where the intermediary can decide what to forward.
+1. **A common model.** Detection, interpretation, responses and expenditure share one timeline.
+2. **Identification and reduction.** We ask what a final response identifies and which records preserve a target distribution.
+3. **Auditable comparisons.** We check activation, reproduce the baseline under independent zero-shift retraining and compare each outcome in new environments.
+4. **Institutional comparisons.** We trace how disclosure, contact evidence and intermediary choices affect means and adverse outcomes.
 
 [MODEL]
+
 
 # 3 Equilibrium computation, identification and distribution-preserving reduction
 
@@ -103,6 +111,8 @@ Unvisited keys receive no new gain. The policy average uses visits and iteration
 
 ## 3.3 Calibration and partial identification
 
+Identification asks whether different parameters imply the same observable distribution \cite{rothenberg}.
+
 If $d$ out of $n$ independently recorded actions are detected under comparable conditions, the empirical detection probability is $d/n$. Recording only detected actions loses the denominator. Marginal detection frequencies also lose joint occurrence unless observations are linked to the same underlying action.
 
 At fixed history, action, shock and directed pair, the conditional content channel is
@@ -116,6 +126,8 @@ For any nonidentity stochastic $C$, the triples $(C,I,I)$, $(I,C,I)$ and $(I,I,C
 With unobserved shocks the detected sample identifies an average product conditional on detection. Correlated layers need not yield the product of their means. Estimating a particular layer requires intermediate labels or an intervention isolating it. Rows without input support remain unknown. Before calibration we check whether a parameter can affect an active path. Policy comparisons under drift use matched training and aggregation, including an independent zero-shift check.
 
 ## 3.4 Distribution-preserving reduction
+
+State equivalence asks which transitions survive aggregation \cite{givan}. We specify the terminal target to be retained.
 
 Let $Z_t=g_t(H_t)$ and let $Y$ be the terminal target. Joint adverse events require a joint target.
 
@@ -133,23 +145,19 @@ Two histories with equal contact counts may differ in whether a misunderstanding
 
 For common bins, total variation is $\frac12\sum_b|P_b-\widetilde P_b|$ and relative entropy is $\sum_bP_b\log(P_b/\widetilde P_b)$. We report reference direction, smoothing and bins. Keeping key count and each error separate yields an empirical Pareto frontier of undominated representations. Zero observed discrepancy on finitely many paths does not establish the transition condition on every reachable history.
 
-# 4 Peer competition and the distribution of outcomes
+# 4 Information and opportunity in peer competition
 
-Three initiators compete for one recipient's response, with four peripheral actors. The eight players interact for eight periods using four content symbols. We follow initiator $A$'s selection share, resource balance, stability and distraction. Higher distraction represents greater diversion of attention. The symmetric and source-attribution models use different settlement rules, so comparisons are made within designs.
+**What is being simulated?** Initiator A has limited time and energy to earn the recognition of decision maker M. Two rivals seek the same scarce opportunity. Four colleagues or acquaintances may pass on a rumor or intervene after seeing contact alone. Over eight rounds, A can approach M, respond or save resources for delivery.
 
-## 4.1 Computational audit
+[PEER]
 
-All 17 activation checks passed in the extended model. Normalized regret fell by 98.10% at the anchor. Matrix replicates measure environmental variation. The peer archive lacks the five-initialization comparison available for the hierarchy.
+**Four outcomes.** Selection share measures how much recognition A receives. Balance is the fraction of time and energy left. Stability describes the relationship. Distraction measures effort diverted to other contacts and demands. Share is a weight rather than a binary win.
 
-For a balanced design with $m$ corner rows and coded levels $x_{rj}\in\{-1,1\}$, the high-minus-low effect is
+## 4.1 Reading the results in Sections 4 and 5
 
-$$
-\widehat\Delta_j=\frac{2}{m}\sum_{r=1}^m x_{rj}\bar y_r.
-$$
+[GUIDE]
 
-Resolution IV separates main effects from two-factor interactions. Resolution V additionally separates pairs of two-factor interactions. The attribution design has 64 corner rows and four center rows. The cognition design has 16 resolution V rows. Each row has ten matrix replicates. Center rows assess curvature. Paths within a matrix estimate conditional outcomes.
-
-A total sum of squares below $10^{-6}$ flags degeneracy. Absolute effects below $10^{-4}$ are negligible. The original analysis reports variance shares and confidence intervals. Extended analyses apply Benjamini–Hochberg adjustment separately to mean and tail families and use Lenth's pseudo-standard error as a sparse-effects check. Tier 1 requires practical relevance and conventional, adjusted and Lenth probabilities all below 0.01. Lower-tail CVaR averages the bottom tenth within each matrix before comparing matrices. This tail represents low distraction for the distraction measure.
+The symmetric and attribution models use different settlement rules. Each contrast is made within its own design. All 17 activation checks passed in the extended model. Normalized regret fell by 98.10% at the anchor. This measures local changes in incentives. The peer archive lacks the five-initialization comparison available for the hierarchy and does not establish uniqueness.
 
 ## 4.2 Who gains from more information?
 
@@ -277,15 +285,31 @@ END]
 
 Distraction has the largest absolute stress response. Its local correlation is −0.989279, consistent with the stress sign. The paired error measures path noise within the sampled environments. Stress retention of share averages 0.999789. Oracle minus fixed policy averages −0.000053 for share, +0.003627 for resources, +0.001619 for stability and +0.001811 for distraction.
 
-Only the $A\to M$ channel changes in the unilateral probe. For ten shifts between −0.08 and −0.03, mean absolute elasticity is 0.109738. Share rises in all ten environments, by 0.003589 to 0.007935, averaging 0.006053. Accuracy measures agreement with input, whereas evaluation depends on the decoded symbol. A low-value input can be misread upward. Input frequencies, attribution and subsequent choices determine the net effect. Global Dirichlet drift and unilateral movement along a symmetric matrix family differ in direction as well as scope. Their gap cannot be assigned entirely to cancellation.
+Only the $A\to M$ channel changes in the unilateral probe. For ten shifts between −0.08 and −0.03, mean absolute elasticity is 0.109738. Share rises in all ten environments, by 0.003589 to 0.007935, averaging 0.006053. Accuracy measures agreement with input, whereas evaluation depends on the decoded symbol. Under symmetric distortion the signal is retained with some probability and otherwise replaced by a uniform draw from four grades. Normalized grades have midpoint 0.5. If low grades are frequent enough to bring the input mean below 0.5, more uniform replacement raises the expected recorded grade. The archive does not decompose the increase by input grade, so this mechanism explains a possible sign rather than a measured contribution. Input frequencies, attribution and subsequent choices determine the net effect. Global Dirichlet drift and unilateral movement along a symmetric matrix family differ in direction as well as scope. Their gap cannot be assigned entirely to cancellation.
 
-# 5 Hierarchical reporting on a different network
+## 4.6 Lessons for everyday competition
 
-A supervisor can learn that a subordinate contacted a higher office without learning what was said. A senior decision maker may receive a complete report yet have to determine who filtered it and who deserves credit. Observing a contact now gives one party an opportunity to restrict another's future actions.
+**Ask who else saw the message.** Clearer communication can help everyone without changing average chances much. Once content can be compared, the least favorable situations may become harder.
 
-## 5.1 Reporting routes, private records and accountability
+**Visibility and recognition differ.** First impressions shape later evaluations. Before counting appearances, check who received credit for each part of the work.
 
-Two frontline officers $A_1,A_2$ report to supervisors $M_1,M_2$. Both routes reach executive $E$. Three auditors provide alternative channels and independent checks. The eight players share policy tables within four roles and use private records over 16 periods with four content symbols. The audit channel intersects the three ranks of the line hierarchy.
+**Leave room for several explanations of silence.** A recipient may have missed an approach or the sender may have overlooked a quiet reply. Check whether a response was possible before interpreting its absence as unwillingness.
+
+**Budget for waiting and checking.** Staggering approaches can reduce conflicts while extending the time spent coordinating. What matters is how much capacity remains for delivery.
+
+**When relationships look more stable, ask who left.** Exit can truncate difficult encounters. Less friction among those who remain does not show that earlier misunderstandings were resolved.
+
+# 5 Reporting and accountability in hierarchies
+
+**What is being simulated?** Two employees who discover a hazard can report to a supervisor who may edit, suppress or delay the report. They can conceal the problem or bypass the supervisor through an independent audit channel at the risk of retaliation. An executive assigns credit and accountability from the reports received.
+
+[ORG]
+
+**Six outcomes.** Promotion tracks recorded merit, balance measures time and energy left, and trust measures the reliability of frontline relationships. Bypass and concealment rates record how often staff circumvent supervisors or hide problems. Penalty incidence is the fraction of posts below the trust threshold at the end.
+
+## 5.1 Reporting rules and baseline
+
+Two supervisors each manage one post and report to one executive. Three auditors offer independent checks and alternative routes. Credit depends on decoded format and attributed source. Checking a report against the underlying hazard requires a separate event record.
 
 Each post faces a hazard with probability 0.30 per period. The regular route is $A_j\to M_j\to E$. A local hazard or lateral witness can make bypass available. Each link has its own detection probability and expression, transmission and decoding matrices. The supervisor may forward, recode or withhold a decoded report. A bypass travels through an audit post and can leave contact evidence with the supervisor.
 
@@ -341,7 +365,12 @@ Section 4 varied the threshold. Here it remains at 0.667499. For given trust, in
 
 ### 5.3.2 Testing for a boundary
 
-At bypass visibility $v$, define $D(\lambda,v)$ as the frequency of truthful or dual reporting minus the frequency of concealment. Opposite signs at adjacent grid points would permit interpolation of an equal-frequency boundary. Crossing one half in penalty incidence is a separate criterion.
+At bypass visibility $v$, subtract the frequency of concealment from that of truthful or dual reporting.
+
+$$
+D(\lambda,v)=r_{\mathrm{honest}}(\lambda,v)-r_{\mathrm{conceal}}(\lambda,v).
+$$
+ Opposite signs at adjacent grid points would permit interpolation of an equal-frequency boundary. Crossing one half in penalty incidence is a separate criterion.
 
 **Table 5-2. Reporting frequency difference by penalty coefficient and bypass visibility**
 
@@ -438,15 +467,77 @@ The unilateral probe degrades the four edges of the regular and bypass routes fo
 
 One report can provide evidence to an executive, reveal a bypass to a supervisor and allow an auditor to check conduct. These consequences require different information. Contact alone may restrict the officer's next action while the executive still awards neutral credit. Separate records of contact, content and attribution locate the party who obtained information, the party who changed feasibility and the party who bore the loss.
 
-# 6 Conclusion
+## 5.6 Lessons for organizations
 
-Communication can change incentives before content reaches its recipient. The framework follows these changes through joint detection, three stages of distortion, private records and constrained action. A common improvement in communication can leave expected competitive shares almost unchanged while raising credited performance on several reporting lines simultaneously. Interpreting an intervention requires specifying the affected links, the players who can act on new observations and the settlement rule.
+**Check how incidents were recorded.** Supervisors may simply see more bypass attempts or mistake another contact for bypass. Compare actual reports with the signals supervisors received.
 
-The same distinctions determine what can be reduced. A model that preserves average outcomes may lose identities and joint losses. Proposition 1 places the relevant test on conditional transitions at reachable histories. The simulations compare distributional error and computational savings for finite samples. Recording attempted contacts, joint detection and intermediate revisions would allow separate empirical tests of mechanisms that agree on final observations.
+**Trace the source as well as the content.** Better access lets executives reward good reports. People previously given neutral credit can also lose out when words or names change in transit. Follow low-scoring reports back through the chain.
 
-## Technical appendix and replication index
+**Inspection and punishment need different measures.** More scrutiny uncovers previously hidden events. Higher penalties can change earlier choices. Both may reduce concealment while recorded punishments move in opposite directions.
 
-- [Engine and solvers](../ENGINE.md) · [Design and statistical protocol](../EXPERIMENT_TEMPLATE.md)
-- [Factor activation](../results/megumi_n8_t8/factor_wiring_check.json) · [Orthogonality and ANOVA](../results/megumi_n8_t8/suite_a_anova.md) · [Full support](../results/megumi_n8_t8/crosscheck_details.json)
-- [Section 4 data notes](../paper/section4_zh_review.md) · [Section 5 data notes](../paper/section5_zh_review.md) · [Tier 1 and audit report](../results/MORNING_AUDIT_SUMMARY.md)
-- SHA-256 manifests for the [benchmark](../results/megumi_n8_t8/audit_manifest.json), [extension](../results/megumi_n8_t8_ext/audit_manifest.json) and [hierarchy](../results/bureaucracy_n8_t16/audit_manifest.json).
+**Keep a record of supervisory decisions.** Supervisors wait, filter and rewrite. Staff anticipate these choices. Transit time alone cannot explain a later switch to an alternative channel.
+
+**Separate continued employment from accountability.** Someone may remain in a post and still incur a terminal penalty. Low exit alone says little about the pressure on those who stay.
+
+# 6 Conclusions, limitations and future research
+
+## 6.1 A common framework for different institutions
+
+MEGUMI starts from the possibility of overlooking a quiet response. Directed links separate who notices an action, who sees contact alone, who learns content and who can restrict subsequent choices. Periodic settlement lets verification produce information and narrow the next set of feasible actions at the same time.
+
+Different paths of distortion can produce the same final understanding. Distinguishing them requires intermediate observations or targeted interventions. Proposition 1 specifies sufficient conditions for retaining a target distribution. Full-tree checks test path calculations. Independent zero-shift retraining tests comparability of policies. Replicated environments and two forms of out-of-sample intervention track the mean and lower tail of each outcome.
+
+Changing routes, decision rights and settlement rules within one computational core generates contrasting outcomes. Peer shares must sum to one. Both reporting lines can earn credit at once.
+
+**Table 6-1. Contrasts across institutional settings**
+
+|Dimension|Peer competition|Hierarchy|
+|:---|:---|:---|
+|Content access|Mean share +0.002832, below Tier 1. Lower tail −0.084530.|Mean promotion +0.062585 and lower tail −0.058380, both Tier 1.|
+|Reduction|Pooling shifts mean share from 0.330996 to 0.333333. Joint KL is 14.769460.|Folding changes promotion by +0.002573. Joint KL is 0.012145 and total variation is 0.055414.|
+|Unilateral degradation|Share rises in all ten cases. Mean change +0.006053, absolute elasticity 0.109738.|Promotion falls in all ten cases. Absolute elasticity 0.239112.|
+
+Both content contrasts run from zero to 90%. Different bins and settlement rules preclude comparing reduction difficulty by the ratio of KL values. Interpreting the direction of unilateral effects requires tracing interpretation, attribution and responses.
+
+## 6.2 Limitations
+
+1. **Synthetic calibration.** The three channels have yet to be estimated from linked records of real interactions or reports. Simulated frequencies cannot be read as workplace prevalence.
+2. **Approximate strategies.** Discrete records merge histories and players in the same role share policy tables. Local deviation estimates and finite training do not yield a closed-form perfect Bayesian equilibrium or guarantee sequential optimality. The full-support check covers the enumerated fixture.
+3. **Wide contrasts.** Binary ablations and nearly full-range changes in content access measure regime differences. Local elasticities and turning points require denser designs and independent tests.
+4. **Fixed networks and horizons.** Players can cease activity but cannot form new ties, reorganize departments or choose new long-term partners. Reputational recovery and relationship replacement beyond the horizon remain unobserved.
+
+## 6.3 Future research
+
+**Link successive versions of a message.** With informed consent and data minimization, record intent, expression, delivery, paraphrase and missed attempts. Randomize relay and restatement tasks to estimate layer errors, then test prediction of joint mistakes in held-out groups.
+
+**Introduce natural language.** Let humans and large language models (LLMs) alternate as sender, intermediary and recipient under matched information and time budgets. Vary omissions, politeness and context. Independent ratings of intent, interpretation and attribution can test the discrete model.
+
+**Allow ties to evolve.** In crisis communication, let audiences switch sources and examine whether corrections catch up with rumors. In long-lived families or organizations with high exit costs, permit alternative contacts, temporary disconnection and renewed ties.
+
+**Build a reproducible benchmark.** Share enumerable games, standardized shifts and joint outcome measures. Match anchor and retrained policies at zero shift, then change the entire network or a specific route. Compare means, tails, distributional distances and computation under common information and budgets.
+
+# Technical appendix
+
+## A Designs and evidence
+
+The master seed is 20261215. Ten independent matrices per design row estimate environmental variation. Paths estimate conditional outcomes within each matrix. The peer attribution and main hierarchy designs each use 64 corner and four center rows. Center rows assess curvature. The five-factor peer cognition design has 16 resolution V rows. The four-factor hierarchy contact design is fully crossed.
+
+For $m$ balanced corner rows, the high-minus-low contrast is $\widehat\Delta_j=(2/m)\sum_r x_{rj}\bar y_r$ with signed unit levels. Resolution IV separates main effects from two-factor interactions. Resolution V also separates distinct two-factor interactions. Earlier designs report variance shares and intervals.
+
+Total sums of squares below $10^{-6}$ indicate degeneracy and absolute effects below $10^{-4}$ are negligible. Extended designs use within-row matrix variation, Benjamini–Hochberg adjustment separately for mean and lower-tail families \cite{bh} and Lenth's pseudo-standard error for sparse effects \cite{lenth}. Tier 1 requires practical relevance and conventional, adjusted and Lenth probabilities all below 0.01. Failure to qualify does not establish a zero effect.
+
+The peer joint detection test moves between Fréchet bounds at fixed margins 0.55 and 0.625. Maximum marginal error was zero across 16 rows. Terminal penalties use posts and exit occupancy uses post-periods.
+
+## B Reduction and transfer
+
+Table 4-5 bins winner identity and four levels per remaining dimension, adding $10^{-9}$ per bin. Table 5-5 uses four bins per outcome and adds 0.5 per cell. KL runs from full to reduced. Total variation is half the sum of absolute cell differences.
+
+Both calibration designs cross four binary factors. Peer comparisons subtract the reference outcome from the estimated-policy outcome, hierarchy comparisons reverse that order. Both use the true simulated environment. Selection and evaluation are separated to control selection bias \cite{cawley}.
+
+Global shifts use 50 environments per band, with absolute accuracy changes 0.005–0.02 and 0.03–0.08. The absolute slope divides summed absolute outcome changes by summed absolute accuracy shifts. Unilateral probes use ten environments with drops of 3–8 percentage points and average absolute ratios. Signed changes establish direction. Zero-shift training matches budgets, aggregation and random streams.
+
+## C Data and code
+
+- [Exact check](../results/megumi_n8_t8/crosscheck_details.json) · [Activation](../results/megumi_n8_t8/factor_wiring_check.json) · [Design and ANOVA](../results/megumi_n8_t8/suite_a_anova.md)
+- [Peer data notes](../paper/section4_zh_review.md) · [Hierarchy data notes](../paper/section5_zh_review.md) · [Audit and Tier 1 results](../results/MORNING_AUDIT_SUMMARY.md)
+- [Baseline](../results/megumi_n8_t8/audit_manifest.json) · [Peer extension](../results/megumi_n8_t8_ext/audit_manifest.json) · [Hierarchy](../results/bureaucracy_n8_t16/audit_manifest.json) · [Engine](../ENGINE.md)

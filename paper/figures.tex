@@ -1,0 +1,43 @@
+% Horizontal measurements are in centimetres. Each diagram and caption stay together.
+\tikzset{box/.style={draw=ink!62,fill=papergray,rounded corners=1pt,minimum height=8mm,align=center,font=\small,inner sep=3pt},
+flow/.style={-{Stealth[length=1.8mm]},line width=.55pt,draw=ink},
+trace/.style={flow,dashed},tag/.style={font=\footnotesize,fill=white,inner sep=1pt}}
+\newcommand{\diagram}[3]{\par\medskip\noindent\begin{minipage}{\linewidth}\centering
+\begin{tikzpicture}#2\end{tikzpicture}
+\par\smallskip{\small\textbf{\figurename~#1}\quad #3\par}\end{minipage}\par\medskip}
+\newcommand{\channelplot}{\diagram{2-1}{
+\node[box] (s) at (0,0) {\bi{行动}{Action}};
+\node[box] (d) at (3,0) {\bi{是否察觉}{Detected?}};
+\node[box] (m) at (7,0) {\bi{能否获知内容}{Content available?}};
+\node[box] (o) at (11.5,0) {\bi{仅知接触}{Contact only}};
+\node[box] (n) at (3,-1.7) {\bi{空观测}{No observation} $\varnothing$};
+\node[box] (a) at (7,-1.7) {\bi{表达}{Expression}};
+\node[box] (b) at (9.9,-1.7) {\bi{传播}{Transmission}};
+\node[box] (c) at (12.9,-1.7) {\bi{解码}{Decoding}};
+\draw[flow](s)--(d);\draw[flow](d)--node[tag,above]{\bi{是}{Yes}}(m);
+\draw[trace](d)--node[tag,right]{\bi{否}{No}}(n);
+\draw[trace](m)--node[tag,above]{\bi{否}{No}}(o);
+\draw[flow](m)--node[tag,right]{\bi{是}{Yes}}(a);
+\draw[flow](a)--(b);\draw[flow](b)--(c);
+}{\bi{同一行动可以给不同的人留下不同记录。未发现时直接输出空观测。}{One action can leave different records. Undetected events end at the empty observation.}}}
+\newcommand{\peerplot}{\diagram{4-1}{
+\node[box] (a) at (0,0) {\bi{发起方}{Initiator} A};
+\node[box] (r) at (4.2,0) {\bi{竞争者一}{Rival 1}};
+\node[box] (q) at (8.4,0) {\bi{竞争者二}{Rival 2}};
+\node[box] (m) at (4.2,-1.8) {\bi{目标方}{Recipient} M};
+\node[box] (w) at (11.6,-1.8) {\bi{四名旁观者}{Four observers}};
+\draw[flow](a)--(m);\draw[flow](r)--(m);\draw[flow](q)--(m);
+\draw[trace] (m)--node[tag,above]{\bi{联络线索}{Contact cues}}(w);
+\draw[trace] (w) |- (q);
+}{\bi{实线表示争取回应的路径，虚线举例说明旁观者可以据联络线索介入。}{Solid arrows show approaches. Dashed arrows illustrate how an observer can intervene.}}}
+\newcommand{\orgplot}{\diagram{5-1}{
+\node[box] (a) at (0,0) {\bi{一线岗位一}{Frontline 1}};
+\node[box] (b) at (0,-2.6) {\bi{一线岗位二}{Frontline 2}};
+\node[box] (m) at (5.6,0) {\bi{主管一}{Supervisor 1}};
+\node[box] (n) at (5.6,-2.6) {\bi{主管二}{Supervisor 2}};
+\node[box] (u) at (5.6,-1.3) {\bi{审计旁路（三人）}{Audit pool (3)}};
+\node[box] (e) at (11.5,-1.3) {\bi{高层}{Executive}};
+\draw[flow](a)--(m);\draw[flow](b)--(n);
+\draw[flow](m)--(e);\draw[flow](n)--(e);
+\draw[trace](a)--(u);\draw[trace](b)--(u);\draw[trace](u)--(e);
+}{\bi{实线为常规上报，虚线为越级路径。主管可能只察觉联络。}{Solid arrows follow the line hierarchy. Dashed routes can leave contact cues with supervisors.}}}
