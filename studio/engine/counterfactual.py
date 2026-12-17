@@ -109,7 +109,7 @@ class CounterfactualRunner:
         last = self.base_history[-1] if self.base_history else None
         return Timeline(bindings=self.bindings, history=self.base_history,
                         budgets=dict(last.budgets) if last else {},
-                        rng=CoordinateRNG(self.seed, self.episode_id),
+                        rng=CoordinateRNG(self.seed, self.episode_id,self.bindings.meta.get("stable_ids",())),
                         world_state=(last.world_state if last else None) or WorldState())
 
     def branch(self) -> Timeline:

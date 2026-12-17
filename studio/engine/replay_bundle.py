@@ -112,6 +112,15 @@ class ReplayBundle:
         if raw.get('version')==2:
             fields=('version','initial','settings','overrides','fingerprint')
             extension={k:raw.get(k) for k in fields}
+            if 'rng_version' in raw:
+                if raw['rng_version']!=2:
+                    raise ValueError('unsupported coordinates')
+                extension['rng_version']=2
+            if 'analysis' in raw:
+                from pydantic import TypeAdapter, ConfigDict
+                attachment=TypeAdapter(list[tuple[int,int,dict[str,tuple[str,float|list[float]|None,float|None]]]],
+                                       config=ConfigDict(allow_inf_nan=False)).validate_python(raw['analysis'])
+                extension['analysis']=attachment
             if not re.fullmatch('[0-9a-f]{32}',str(extension['fingerprint'])):
                 raise ValueError('invalid fingerprint')
             for k in fields[1:-1]:
@@ -140,7 +149,7 @@ class ReplayBundle:
         acts = raw["actions"]
         if not isinstance(acts, (list, tuple)):
             raise ValueError("ReplayBundle.actions must be a list")
-        if len(acts) > 24 * 12:
+        if len(acts) > 24 * 12 * 12:
             raise ValueError("too many action rows")
         coords = set()
         parsed = []
@@ -151,7 +160,7 @@ class ReplayBundle:
             if not isinstance(ids, (list, tuple)):
                 raise ValueError("action ids must be a list")
             if (type(t) is not int or type(actor) is not int or t < 0 or actor < 0
-                    or (t, actor) in coords or len(ids) > 12
+                    or (t, actor) in coords
                     or any(type(a) not in (str, int) for a in ids)):
                 raise ValueError("invalid action coordinate or bundle")
             coords.add((t, actor))
@@ -256,8 +265,13 @@ def replay_bundle(bundle: ReplayBundle, bindings, *, config_hash: str | None = N
     if set(initial)-allowed:
         raise ValueError('undeclared initial state')
     b = scripted_bindings(bindings, bundle.action_map())
-    history = kernel_run(b, seed=bundle.master_seed, episode_id=bundle.episode_id,
-                         interventions=ops, guard=guard,world_state=WorldState(state=initial))
+    from .timeline import Timeline
+    from .rng import for_world
+    if not (bundle.extension or {}).get('rng_version'):
+        b=b.replace_meta(stable_ids=())
+    line=Timeline.start(b,rng=for_world(b,bundle.master_seed,bundle.episode_id))
+    history=_dc_replace(line,world_state=WorldState(state=initial)).run(
+        b.rounds,interventions=ops,guard=guard).history
     if bundle.extension and history_fingerprint(history)!=bundle.extension['fingerprint']:
         raise ValueError('replay divergence')
     observed = {(r.t, i): tuple(ev.action_id for ev in events)

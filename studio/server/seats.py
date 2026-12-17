@@ -40,6 +40,7 @@ class Move(BaseModel):
     session_id: str
     command: Literal['step','auto','pause','abort']='step'
     actions: dict[int,list[str]]={}
+    beliefs: dict[int,dict]={}
     texts: dict[int,str]={}
     credentials: dict[int,Options]={}
 
@@ -133,7 +134,7 @@ def install(app,resolve,limits,public):
             raise HTTPException(403,'sandbox disallows credentials')
         async def stream():
             from contextlib import aclosing
-            events=game.stream(req.actions,{i:o.config() for i,o in req.credentials.items()},req.command=='auto',req.texts)
+            events=game.stream(req.actions,{i:o.config() for i,o in req.credentials.items()},req.command=='auto',req.texts,req.beliefs)
             try:
                 async with aclosing(events):
                     async for row in events:

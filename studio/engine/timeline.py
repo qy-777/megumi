@@ -113,6 +113,8 @@ class Timeline:
         if not 0 <= from_step <= len(self.history):
             raise ValueError(f"from_step {from_step} outside [0, {len(self.history)}]")
         eid = self.rng.episode_id if episode_id is None else episode_id
+        if self.rng.actor_ids:
+            return self.fork(from_step,interventions=interventions,guard=guard,episode_id=eid)
         _, full = kernel_replay(self.bindings, self.rng.master_seed, self.history,
                                 from_step=from_step, interventions=interventions,
                                 guard=guard, episode_id=eid,

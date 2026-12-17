@@ -17,7 +17,7 @@ differentiated symbols, contact-only records or misreads.
 """
 from __future__ import annotations
 
-from itertools import combinations
+from decimal import Decimal
 from typing import Any, Dict, Hashable, Iterable, Mapping, Sequence, Tuple
 
 from .guards import ContractViolation, locate
@@ -86,23 +86,26 @@ def check_bundle(b, events: Sequence[ActionEvent], budget: ResourceVec,
     where = f"bundle.actor[{actor}].t[{t}]"
     loc = locate(getattr(model, "bundle_policy", None) or b.policy,
                  f"bundle_policy[{actor}]", t)
-    cost = bundle_cost(events, len(budget.values) or b.resource_dim)
-    over = [k for k, (c, available) in enumerate(zip(cost.values, budget.values))
-            if c > available + tol]
+    idle_ids=b.meta.get('idle_ids',('idle',))
+    for e in events:
+        values=e.cost.values
+        if len(values)!=len(budget.values) or any(not (0<=v<float('inf')) for v in values):
+            raise ContractViolation('invalid_cost',where,actor=actor,t=t)
+        if not any(values) and (len(events)!=1 or
+                (e.action_id not in idle_ids and ('idle_ids' in b.meta or b.meta.get('action_model')))):
+            raise ContractViolation('invalid_cost',where,actor=actor,t=t)
+    cost = ResourceVec(tuple(sum(Decimal(str(e.cost.values[k])) for e in events)
+                             for k in range(len(budget.values))))
+    over = [k for k, (c, available) in enumerate(zip(cost.values,budget.values))
+            if c>Decimal(str(available))]
     if over:
         raise ContractViolation(
             "bundle_over_budget",
             f"{where}: bundle cost {tuple(cost.values)} exceeds budget "
             f"{tuple(budget.values)} at components {over}",
             where=where, loc=loc, actor=actor, t=t,
-            cost=list(cost.values), budget=list(budget.values),
+            cost=list(map(float,cost.values)), budget=list(budget.values),
             components=over, actions=[str(ev.action_id) for ev in events])
-    if len(events) > model.max_bundle:
-        raise ContractViolation(
-            "bundle_too_large",
-            f"{where}: {len(events)} events exceed max_bundle={model.max_bundle}",
-            where=where, loc=loc, actor=actor, t=t, size=len(events),
-            limit=model.max_bundle)
     clash = mutex_violation(events, model)
     if clash:
         raise ContractViolation(
@@ -114,31 +117,56 @@ def check_bundle(b, events: Sequence[ActionEvent], budget: ResourceVec,
 
 
 def legal_bundles(b, budget: ResourceVec, actor: int, t: int,
-                  model: ActionModel, legal_mask: Mapping[Hashable, bool] | None = None
+                  model: ActionModel, legal_mask: Mapping[Hashable, bool] | None = None, history=()
                   ) -> Tuple[Tuple[Hashable, ...], ...]:
     """All budget-feasible, mutex-consistent bundles (including the empty one).
 
     ``legal_mask`` is the dynamic feasible region A_i(W_t, H_t, b_it) produced
     by ``FeasibleActionsFn``; when supplied it is intersected with the static
     cost/budget mask so cooldowns and prerequisites can never be bypassed by
-    a bundle policy. Ordering is deterministic (action order then bundle size).
+    a bundle policy. Ordering follows the declared action order.
     """
-    mask = {a: (all(v >= 0 for v in b.cost(a, (), actor, t).values)
-                and b.cost(a, (), actor, t) <= budget) for a in b.actions}
+    mask = {a: (all(v >= 0 for v in b.cost(a, history, actor, t).values)
+                and b.cost(a, history, actor, t) <= budget) for a in b.actions}
     if legal_mask is not None:
         mask = {a: (ok and bool(legal_mask.get(a, False))) for a, ok in mask.items()}
     legal = [a for a, ok in mask.items() if ok]
     from .sandbox import check_deadline
     out: list = [()]
-    for size in range(1, min(model.max_bundle, len(legal)) + 1):
-        for combo in combinations(legal, size):
+    idle_ids=b.meta.get('idle_ids',('idle',))
+    # Each multiset has exactly one canonical order. Silence represents no work.
+    axes = tuple(Decimal(str(x)) for x in budget.values)
+    paid = []
+    for a in legal:
+        cost = tuple(Decimal(str(x)) for x in b.cost(a, history, actor, t).values)
+        if len(cost)!=len(axes) or any(not x.is_finite() or x<0 for x in cost):
+            raise ContractViolation('invalid_cost',str(a),actor=actor,t=t)
+        if a in idle_ids and not any(cost):
+            out.append((a,))
+        elif not any(cost) or a in idle_ids:
+            raise ContractViolation('invalid_cost',str(a),actor=actor,t=t)
+        else:
+            paid.append((a,cost))
+    stack = [((),axes,0)]
+    menu_bytes=0
+    while stack:
+        prefix,left,start = stack.pop()
+        for j in range(start,len(paid)):
             check_deadline()
-            if any(len(set(g) & set(combo)) > 1 for g in model.mutex):
+            a,cost = paid[j]
+            remaining = tuple(x-y for x,y in zip(left,cost))
+            if min(remaining)<0 or any(a in g and any(x!=a and x in g for x in prefix)
+                                       for g in model.mutex):
                 continue
-            cost = sum((b.cost(a, (), actor, t) for a in combo),
-                       ResourceVec.zeros(len(budget.values) or b.resource_dim))
-            if cost <= budget:
-                out.append(combo)
+            if remaining==left:
+                raise ValueError('resource precision exhausted')
+            combo=prefix+(a,)
+            # Refuse an unmaterializable UI/policy menu, never silently prune actions.
+            menu_bytes+=64+8*len(combo)
+            if menu_bytes>32*1024*1024:
+                raise ValueError('legal menu exceeds materialization memory; use coarser resource units')
+            out.append(combo)
+            stack.append((combo,remaining,j))
     return tuple(out)
 
 
@@ -167,7 +195,7 @@ def normalize_events(value: Any, actor: int, *, t: int, b, H_t: History,
             payload = item.payload_dict
             scope = item.scope
             targets = item.targets
-            cost = item.cost
+            cost = item.cost if item.cost.values else None
             relay = item.relay_from
         elif isinstance(item, Mapping):
             action_id = item.get("action_id", item.get("action", item.get("id")))
@@ -200,13 +228,18 @@ def normalize_events(value: Any, actor: int, *, t: int, b, H_t: History,
                 targets = tuple(default_targets)
             elif scope in ("broadcast", "ambient"):
                 targets = ()
+        number=event_idx_base+idx
+        if event_idx_base>=0 and b.meta.get('stable_ids'):
+            from .rng import stable_id
+            occurrence=sum(ev.action_id==action_id for ev in out)
+            number=stable_id(f"{action_id}:{occurrence}") & ((1<<53)-1)
         out.append(ActionEvent(
             actor=actor, action_id=action_id, payload=payload,
-            cost=cost if cost is not None else b.cost(action_id, H_t, actor, t),
+            cost=cost if cost is not None and "idle_ids" not in b.meta else b.cost(action_id, H_t, actor, t),
             scope=scope, targets=tuple(targets),
             relay_from=(EventRef(*relay) if isinstance(relay, (tuple, list)) else relay)
             if relay is not None and model.relay else None,
-            event_idx=event_idx_base + idx, t=t,
+            event_idx=number, t=t,
         ))
     return tuple(out)
 

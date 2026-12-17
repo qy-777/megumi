@@ -18,6 +18,14 @@ PRESETS = dict(ollama=('http://localhost:11434/v1','qwen2.5:7b'),
 class CallBudget:
     calls: int = 64
     tokens: int = 64000
+    limiter: object = None
+    usage: int = 0
+    requests: int = 0
+    reported: int = 0
+
+    @property
+    def known(self):
+        return self.reported == self.requests
 
     def reserve(self, messages):
         # Conservative byte envelope for tokenizers without a local counter.
@@ -46,6 +54,9 @@ async def decide_async(info, legal, config, transport=None, budget=None):
                                    fallback=True,action_probs={},latency_ms=0)
     headers={'Authorization':'Bearer '+key} if key else {}
     prompt=dict(private=info,legal_actions=legal,output={'actions':legal[0],'rationale':'一句简短的决策说明'})
+    if info.get('probes'):
+        prompt['output']['belief']={k:([1/n]*n if isinstance(n,int) else 0.5)
+                                    for k,n in info['probes'].items()}
     if config.get('dialogue'):
         prompt['output']['utterance']='可选公开台词'
     usage=0
@@ -66,20 +77,30 @@ async def decide_async(info, legal, config, transport=None, budget=None):
             if not budget.reserve(messages):
                 n=max(0,n-1)
                 return result(legal[0],'本局模型预算已用尽',True)
+            if budget.limiter is not None:
+                await budget.limiter.acquire()
+            budget.requests+=1
             async with httpx.AsyncClient(transport=transport,timeout=4,follow_redirects=False,trust_env=False) as client:
                 r=await client.post(url+'/chat/completions',headers=headers,json=dict(
                     model=config.get('model') or model,max_tokens=96,response_format={'type':'json_object'},
                     messages=messages))
                 r.raise_for_status()
+                count=(r.json().get('usage') or {}).get('total_tokens')
+                if type(count) is int and count>=0:
+                    budget.reported+=1
+                    budget.usage+=count
+                    usage+=count
                 data=json.loads(r.json()['choices'][0]['message']['content'])
-                usage+=int((r.json().get('usage') or {}).get('total_tokens',0))
                 acts,reason=data['actions'],data.get('rationale',data.get('thought'))
                 text=data.get('utterance') if config.get('dialogue') else None
                 if text is not None and (not isinstance(text,str) or len(text)>500 or (key and key in text)):
                     raise ValueError('invalid text')
                 if (isinstance(acts,list) and tuple(acts) in legal and isinstance(reason,str)
                         and reason.strip() and not (key and key in reason)):
-                    return result(acts,reason[:240],False,text)
+                    selected,meta=result(acts,reason[:240],False,text)
+                    if info.get('probes'):
+                        meta['belief']=data.get('belief')
+                    return selected,meta
         except httpx.HTTPStatusError as exc:
             msg='密钥无效或无权限' if exc.response.status_code in (401,403) else '请检查模型名称与服务地址'
             break

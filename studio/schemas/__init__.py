@@ -31,9 +31,18 @@ Symbol = Literal['∅','⊥','0','1']
 Amount = Annotated[int, Field(ge=0, le=200)]
 
 
+Resources = Annotated[dict[Key, Annotated[float, Field(ge=0,allow_inf_nan=False)]], Field(min_length=1)]
+
+
 class Action(Model):
     id: Key
-    cost: tuple[Amount,Amount]
+    cost: tuple[Amount,Amount] | Resources
+    idle: bool = False
+
+    @property
+    def silent(self):
+        values=self.cost.values() if isinstance(self.cost,dict) else self.cost
+        return not any(values) and self.signal is None and not self.verify
     signal: Literal[0,1] | None
     verify: bool = False
 
@@ -50,15 +59,24 @@ class Theory(Model):
     time_weight: Prob = 0             # 计分中的时间/精力代价权重（教学版均衡求解器）
 
 
+class Goal(Model):
+    id: Key
+    prompt: str = Field(max_length=1000)
+    payoff_state: Key | None = None
+
+
 class Actor(Model):
+    stable_actor_id: Key | None = None
+    scoring_role: Literal['player','observer','environment']='player'
+    hidden_objectives: list[Goal] = Field(default_factory=list,max_length=64)
     persona: str = Field(default='', max_length=800)
     policy: dict[Symbol,dict[Key,Prob]] = Field(default_factory=dict)
     # A_i: either a subset of canonical action ids, or new Action definitions.
     actions: list[Key | Action] | None = None
-    budget: Budget
-    send: Prob
+    budget: Amount | Resources
+    send: Prob = 0
     distortion: Prob = 0
-    attention: Budget | None = None
+    attention: Amount | None = None
     verify_scale: Prob = 1
     expression: Prob | None = None
     decoding: Prob | None = None
@@ -96,7 +114,24 @@ class Controls(Model):
     suspicion: Prob = 0
 
 
+class Phase(Model):
+    id: Key
+    active: list[Key] = Field(min_length=1)
+
+
+class Probe(Model):
+    metric: Literal['brier','log_loss','mae']
+    state: Key
+    classes: int = Field(default=2,ge=2,le=64)
+
+
 class RuntimeOptions(Model):
+    mutex: list[list[Key]] = Field(default_factory=list)
+    memory_window: int | None = Field(default=None,ge=0,le=24)
+    summary: Literal['counts'] | None = None
+    execution_noise: Prob = 0
+    phases: list[Phase] = Field(default_factory=list,max_length=12)
+    belief_probe: dict[Key,Probe] = Field(default_factory=dict,max_length=16)
     dialogue: bool = False
     parser: Literal['passthrough','rules','hook','model'] = 'passthrough'
     rules: dict[str,Key] = Field(default_factory=dict,max_length=64)
@@ -111,7 +146,7 @@ class RuntimeOptions(Model):
 
 class ScenarioTemplate(Model):
     runtime: RuntimeOptions | None = None
-    actions: list[Action] = Field(default_factory=list,max_length=12)
+    actions: list[Action] = Field(default_factory=list,max_length=13)
 
     def repertoire(self):
         return self.actions or [
@@ -142,7 +177,7 @@ class ScenarioTemplate(Model):
     rounds: int = Field(ge=1, le=24)
     actors: dict[Key, Actor] = Field(min_length=2, max_length=12)
     edges: list[Edge] = Field(min_length=1, max_length=32)
-    focus: tuple[Key, Key]
+    focus: tuple[Key, Key] | None = None
     noise: tuple[Prob, Prob, Prob]
     controls: Controls
     check_cost: Budget = 2
@@ -152,10 +187,38 @@ class ScenarioTemplate(Model):
 
     @model_validator(mode='after')
     def graph(self):
-        actions=self.repertoire()
+        stable=[a.stable_actor_id or n for n,a in self.actors.items()]
+        if len(set(stable))!=len(stable):
+            raise ValueError('duplicate stable_actor_id')
+        phases=self.runtime.phases if self.runtime else []
+        if len({p.id for p in phases})!=len(phases) or any(
+                set(p.active)-self.actors.keys() or len(set(p.active))!=len(p.active) for p in phases):
+            raise ValueError('invalid phases')
         pool=self.action_pool()
+        named=any(isinstance(a.budget,dict) for a in self.actors.values()) or any(
+            isinstance(a.cost,dict) for a in pool)
+        if named and self.runtime is None:
+            self.runtime=RuntimeOptions()
+        for a in pool:
+            values=a.cost.values() if isinstance(a.cost,dict) else a.cost
+            if a.idle and not a.silent:
+                raise ValueError(f'{a.id}: idle must be silent and free')
+            if not any(values) and not (a.silent and (a.id=='idle' or a.idle or not named)):
+                raise ValueError(f'{a.id}: positive resource cost required except explicit idle')
+        free=next((a.id for a in pool if a.silent),None)
+        if free is None:
+            free='idle'
+            while any(a.id==free for a in pool):
+                free+='_'
+            self.actions.append(Action(id=free,cost=(0,0),signal=None))
+            pool=self.action_pool()
+        for who,actor in self.actors.items():
+            if actor.actions is not None and not any(a.id in self.actor_actions(who)
+                    and a.silent for a in pool):
+                actor.actions.append(free)
+        actions=self.repertoire()
         ids={x.id for x in pool}
-        if len(ids)!=len(pool) or not any(x.cost==(0,0) and x.signal is None for x in pool):
+        if len(ids)!=len(pool) or not any(x.silent for x in pool):
             raise ValueError('actions need unique ids and a free silent action')
         if len(actions)!=len({x.id for x in actions}):
             raise ValueError('duplicate action id')
@@ -163,13 +226,13 @@ class ScenarioTemplate(Model):
             own=set(self.actor_actions(who))
             if own-ids:
                 raise ValueError(f'actors.{who}.actions: unknown action id')
-            if not any(a.id in own and a.cost==(0,0) and a.signal is None for a in pool):
+            if not any(a.id in own and a.silent for a in pool):
                 raise ValueError(f'actors.{who}.actions needs a free silent action')
             for symbol, weights in actor.policy.items():
                 if weights.keys()-own or abs(sum(weights.values())-1)>1e-6:
                     raise ValueError(f'actors.{who}.policy.{symbol}: use actions in A_i and probabilities summing to 1')
         pairs = {(e.source, e.target) for e in self.edges}
-        if len(pairs) != len(self.edges) or self.focus not in pairs or any(
+        if len(pairs) != len(self.edges) or (self.focus is not None and self.focus not in pairs) or any(
             a == b or {a,b} - self.actors.keys() for a,b in pairs
         ):
             raise ValueError('edges must be unique directed actor pairs including focus')

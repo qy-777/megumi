@@ -560,11 +560,14 @@ def _replay_context(req=None, world_id=None, data_only=False, settings=None, ove
         # Resolved action IDs suffice for a parser-only Mod. Never import the parser.
         s.runtime=s.runtime.model_copy(update={'parser':'passthrough'})
         docs['folder']=None
-    s.controls=Controls.model_validate({**s.controls.model_dump(),**overrides})
+    from runtime.world import apply_overrides
+    apply_overrides(s,overrides)
     b, seq = call_with_timeout(build_runtime, s, docs['manifest'], docs['folder'],
                                sandbox=True if data_only else sandbox_mode, sandbox_mode=sandbox_mode, legacy=legacy)
     b=b.replace_meta(settings=settings,overrides=overrides,
         initial_state=(extension or {}).get('initial',b.meta.get('initial_state',{})))
+    if not (extension or {}).get('rng_version'):
+        b=b.replace_meta(stable_ids=()) if data_only or req is not None else b
     cfg = worlds.ui_config(docs['manifest'].get('name', '') or
                            (world_id or (req.template if req else 'unknown')))
     return dict(s=s, bindings=b, ops=list(seq.ops),

@@ -30,6 +30,26 @@ class StudioPreference:
         return sum(scores)/max(1,len(scores))
 
 
+def resource_layout(s):
+    """Compile keyed vectors on one deterministic axis set. Missing components are zero."""
+    axes=set()
+    for a in s.actors.values():
+        axes.update(a.budget if isinstance(a.budget,dict) else ('time','attention'))
+    for a in s.action_pool():
+        if isinstance(a.cost,dict):
+            axes.update(a.cost)
+        elif any(a.cost):
+            axes.update(('time','attention'))
+    names=tuple(sorted(axes,key=lambda x:(x not in ('time','attention'),x!='time',x)))
+    def vector(x):
+        data=x if isinstance(x,dict) else dict(zip(('time','attention'),x))
+        return tuple(data.get(n,0) for n in names)
+    budgets={i:vector(a.budget if isinstance(a.budget,dict) else
+                      (a.budget,a.attention if a.attention is not None else (3*s.rounds if a.budget else 0)))
+             for i,a in enumerate(s.actors.values())}
+    return names,budgets,{a.id:vector(a.cost) for a in s.action_pool()}
+
+
 def scripted_choice(s,i,legal,history,draw,verify):
     """Sample a declared conditional row on the legal subset; default to behavioral controls."""
     from schemas.policies import SYMBOLS
@@ -45,7 +65,7 @@ def scripted_choice(s,i,legal,history,draw,verify):
     pool=[a for a in s.action_pool() if (a.id,) in legal]
     if not pool:
         return legal[0]
-    idle=next((a for a in pool if a.cost==(0,0) and a.signal is None),pool[0])
+    idle=next((a for a in pool if a.silent),pool[0])
     if row:
         target=draw*sum(row.get(a.id,0) for a in pool)
         for action in pool:
@@ -82,8 +102,7 @@ class WorldCompiler:
         pairs=[(names.index(e.source),names.index(e.target)) for e in s.edges]
         return cls(names,{k:channel(s,e,controls or s.controls) for k,e in zip(pairs,s.edges)},
             {k:e.detection*s.actors[e.source].presence for k,e in zip(pairs,s.edges)},
-            {i:(a.budget,a.attention if a.attention is not None else 3*s.rounds)
-             for i,a in enumerate(s.actors.values())},
+            resource_layout(s)[1],
             {i:tuple(s.actor_actions(n)) for i,n in enumerate(names)})
 
     def channel(self,u,H,actions,shock,i,j,layer,rng):
@@ -110,6 +129,13 @@ class WorldCompiler:
                   personas={i:a.persona for i,a in enumerate(s.actors.values())})
         if 'initial_budget' not in decl:
             meta['actor_budgets']=self.budgets
+        else:
+            import math
+            raw=decl['initial_budget']
+            vector=raw if isinstance(raw,(list,tuple)) else [raw]*b.resource_dim
+            if len(vector)!=b.resource_dim or any(type(v) not in (float,int) or
+                    not math.isfinite(v) or v<0 for v in vector):
+                raise ValueError('invalid initial resource vector')
         if options:
             meta["initial_state"]=dict(options.initial_state)
             if set(options.channels)-set(b.actions) or set(options.rules.values())-set(b.actions):
@@ -125,7 +151,7 @@ class WorldCompiler:
                         if not any(i in groups[n] for n in names):
                             self.spaces[i]=tuple(x for x in space if x!=a)
                 for allowed in self.spaces.values():
-                    if not any(a.id in allowed and a.cost==(0,0) and a.signal is None for a in s.action_pool()):
+                    if not any(a.id in allowed and a.silent for a in s.action_pool()):
                         raise ValueError('group masks require an unrestricted silent action')
                 meta['action_model']=replace(model,groups={**model.groups,**groups},
                     scopes={**model.scopes,**dict.fromkeys(options.channels,'group')})
@@ -136,6 +162,25 @@ class WorldCompiler:
                 meta['parser']=parser
             if hooks and 'objective' in options.observation:
                 meta['observe_objective']=getattr(hooks,'observe_objective',None)
+        from engine.rng import stable_id
+        meta['stable_ids']=tuple(stable_id(a.stable_actor_id or n) for n,a in s.actors.items())
+        if options and options.phases:
+            schedule=tuple(tuple(self.names.index(n) for n in p.active) for p in options.phases)
+            changes['active_actors']=lambda ctx:schedule[ctx.t%len(schedule)]
+            changes['rounds']=s.rounds*len(schedule)
+        from dataclasses import replace
+        model=meta.get('action_model',b.meta.get('action_model'))
+        named=any(isinstance(a.budget,dict) for a in s.actors.values()) or any(
+            isinstance(a.cost,dict) for a in s.action_pool())
+        if model or named or (options and options.mutex):
+            model=model or ActionModel()
+            mutex=tuple(tuple(g) for g in options.mutex) if options else ()
+            if any(set(g)-set(b.actions) for g in mutex):
+                raise ValueError('unknown mutex action')
+            meta['action_model']=replace(model,mutex=tuple(model.mutex)+mutex)
+        meta.update(resource_names=resource_layout(s)[0],
+                    idle_ids=tuple(a.id for a in s.action_pool() if a.silent),
+                    phase_width=(len(options.phases) or 1) if options else 1)
         return b.replace(**changes).replace_meta(**meta)
 
 
@@ -143,6 +188,17 @@ def private_filter(history,i,t):
     return InfoSet(actor=i,t=t,observations=tuple((rec.t,k[0],v)
         for rec in history for k,v in rec.event_observations.items()
         if k[1]==i and v!=ABSENT))
+
+
+def apply_overrides(s, overrides):
+    """Global fidelity overrides precede actor and edge-specific declarations."""
+    from schemas import Controls
+    values=dict(overrides)
+    layers=tuple(values.pop(f'noise_{name}',v) for name,v in zip(('out','base','in'),s.noise))
+    if not all(0<=x<=1 for x in layers):
+        raise ValueError('layer fidelity outside [0,1]')
+    s.noise=layers
+    s.controls=Controls.model_validate({**s.controls.model_dump(),**values})
 
 
 def tune(s,u,settings):

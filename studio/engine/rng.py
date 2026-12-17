@@ -32,6 +32,20 @@ STAGE_BUNDLE = 8    # sampling an action bundle (simultaneous multi-action)
 STAGE_RELAY = 9     # optional relay/forwarding draws
 
 
+STAGE_VERIFY = 10
+STAGE_EXECUTION = 11
+STAGE_OBJECTIVE = 12
+
+
+def stable_id(name):
+    from hashlib import blake2b
+    return int.from_bytes(blake2b(name.encode(),digest_size=8,person=b"studio-id").digest(),"big")
+
+
+def for_world(b,seed,episode=0):
+    return CoordinateRNG(seed,episode,b.meta.get("stable_ids",()))
+
+
 def _derive_seed(master_seed: int, episode_id: int, t: int, stage: int,
                  actor_i: int, target_j: int, event_idx: int = -1) -> int:
     """Derive a 64-bit seed from a coordinate via a collision-resistant hash.
@@ -60,6 +74,7 @@ class CoordinateRNG:
 
     master_seed: int = 20261215
     episode_id: int = 0
+    actor_ids: tuple = ()
 
     def __post_init__(self) -> None:
         if not (0 <= self.master_seed < 2**64):
@@ -69,6 +84,11 @@ class CoordinateRNG:
 
     def seed_for(self, t: int, stage: int, actor_i: int = -1, target_j: int = -1,
                  event_idx: int = -1) -> int:
+        if self.actor_ids:
+            if actor_i>=0:
+                actor_i=self.actor_ids[actor_i]
+            if target_j>=0:
+                target_j=self.actor_ids[target_j]
         return _derive_seed(self.master_seed, self.episode_id, t, stage,
                             actor_i, target_j, event_idx)
 
@@ -101,7 +121,7 @@ class CoordinateRNG:
         return self if event_idx < 0 else EventRNG(self, event_idx)
 
     def replace_episode(self, episode_id: int) -> "CoordinateRNG":
-        return CoordinateRNG(self.master_seed, episode_id)
+        return CoordinateRNG(self.master_seed, episode_id,self.actor_ids)
 
 
 @dataclass(frozen=True)
@@ -158,4 +178,4 @@ def stream_cache(rng: CoordinateRNG, coordinates) -> Dict[tuple, np.random.Gener
 
 __all__ = ["CoordinateRNG", "EventRNG", "STAGE_SHOCK", "STAGE_LEGAL",
            "STAGE_ACTION", "STAGE_DISCOVERY", "STAGE_OUT", "STAGE_BASE",
-           "STAGE_IN", "STAGE_BUNDLE", "STAGE_RELAY", "stream_cache"]
+           "STAGE_IN", "STAGE_BUNDLE", "STAGE_RELAY", "STAGE_VERIFY", "STAGE_EXECUTION", "STAGE_OBJECTIVE", "stream_cache"]

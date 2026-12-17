@@ -82,7 +82,7 @@ export default function Play({docs,params,onTune,onActive,studioRoot}){
     <button onClick={()=>setCustom(!customMode)}>{customMode?'切回默认体验界面':'启用自定义界面'}</button>
   </div>
   const seatProps={name:docs.name,roles:Object.keys(s.actors).map(k=>u.roles[k]),labels:u.actions,u,s,values:params.overrides}
-  if((s.runtime||u.narrative||u.relationships||u.endings?.length)&&!customMode)return <div className="lobby">
+  if((s.runtime||!s.focus||Object.values(s.actors).some(a=>!a.budget||typeof a.budget==='object'||a.hidden_objectives?.length)||u.narrative||u.relationships||u.endings?.length)&&!customMode)return <div className="lobby">
     <h1>{u.title}</h1><p>{u.narrative?.background||u.intro}</p>
     <SeatBox primary {...seatProps}/>{uiSwitch}</div>
   if(customMode)return <div className="match">

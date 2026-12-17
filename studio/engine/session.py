@@ -11,15 +11,28 @@ from .events import legal_bundles
 from .kernel import prepare_step, apply_interventions, terminal_preference
 from .replay_bundle import scripted_bindings, export_bundle
 from .timeline import Timeline
-from .rng import CoordinateRNG
+from .rng import for_world, STAGE_ACTION, STAGE_VERIFY
+from runtime.contracts import assign_goals, execute, score_beliefs
 from .seats import HumanSeat, SolverSeat, LLMSeat
 from .telemetry import telemetry_report
 
 
 class Session:
-    def __init__(self, bindings, seats, seed, ops=(), tags=None):
-        self.line=Timeline.start(bindings,rng=CoordinateRNG(seed))
-        self.seats,self.seed,self.ops,self.tags=seats,seed,ops,tags
+    def __init__(self, bindings, seats, seed, ops=(), tags=None, *, active_actors=None,
+                 execution=None, episode=0):
+        if set(seats)!=set(bindings.actors):
+            raise ValueError('seat roster mismatch')
+        if active_actors is not None or execution is not None:
+            from .sandbox import effective, SandboxLimitError
+            if effective(False):
+                raise SandboxLimitError('external_hook','sandbox forbids runtime hooks',status=403)
+        if active_actors is not None:
+            bindings=bindings.replace(active_actors=active_actors)
+        self.execution=execution
+        self.line=Timeline.start(bindings,rng=for_world(bindings,seed,episode))
+        self.goals=assign_goals(bindings,self.line.rng)
+        self.estimates={}
+        self.seats,self.seed,self.ops,self.tags=seats,seed,ops,tags or bindings.meta.get("action_tags")
         self.state='IDLE'
         self.lock=Lock()
         self.pending={}
@@ -31,6 +44,47 @@ class Session:
         self.initial=dict(bindings.meta.get('initial_state',{}))
         self.line=replace(self.line,world_state=self.line.world_state.patch(self.initial))
 
+    @classmethod
+    def resume(cls,replay,at_step,seats,*,bindings=None,ops=(),config_hash=None,**kwargs):
+        from .replay_bundle import import_bundle,replay_bundle,ReplayBundle
+        bundle=replay if isinstance(replay,ReplayBundle) else import_bundle(replay)
+        ext=bundle.extension or {}
+        if bindings is None:
+            from benchmark.environment import load
+            _,bindings,ops,config_hash=load(bundle.world_id,settings=ext.get('settings'),
+                                            overrides=ext.get('overrides'))
+        if config_hash is None:
+            raise ValueError('resume requires the source configuration hash')
+        if not ext:
+            bindings=bindings.meta.get('legacy_bindings',bindings)
+        if not ext.get('rng_version'):
+            bindings=bindings.replace_meta(stable_ids=())
+        account=cls(bindings,seats,bundle.master_seed,ops,episode=bundle.episode_id,**kwargs)
+        history=replay_bundle(bundle,account.line.bindings,config_hash=config_hash,interventions=ops)
+        if not 0<=at_step<len(history):
+            raise ValueError('resume before an existing decision')
+        account.initial=dict(ext.get('initial',{}))
+        prefix=history[:at_step]
+        account.line=replace(account.line,history=prefix,
+            world_state=prefix[-1].world_state if prefix else account.line.world_state.patch(account.initial),
+            budgets=prefix[-1].budgets if prefix else account.line.budgets)
+        if bindings.meta.get('options') and bindings.meta['options'].dialogue:
+            for rec in prefix:
+                account.rows.extend(deliver(rec,{}))
+        account.state='PAUSED'
+        return account
+
+    def private_payoff(self,i,history):
+        goal=self.goals.get(i)
+        if not goal or not goal.payoff_state:
+            return None
+        state=history[-1].world_state.state if history else self.initial
+        return float(state[goal.payoff_state])
+
+    def score(self,i,history):
+        private=self.private_payoff(i,history)
+        return private if private is not None else terminal_preference(self.line.bindings,history,i)
+
     def control(self, command):
         if self.state not in ('FINISHED','ABORTED'):
             self.state={'pause':'PAUSED','abort':'ABORTED'}[command]
@@ -41,8 +95,8 @@ class Session:
                 self.pending.clear()
                 self.text.clear()
 
-    def events(self, actions=None, credentials=None, auto=False, texts=None):
-        stream=self.stream(actions,credentials,auto,texts)
+    def events(self, actions=None, credentials=None, auto=False, texts=None, beliefs=None):
+        stream=self.stream(actions,credentials,auto,texts,beliefs)
         with asyncio.Runner() as runner:
             while True:
                 try:
@@ -50,7 +104,7 @@ class Session:
                 except StopAsyncIteration:
                     return
 
-    async def stream(self, actions=None, credentials=None, auto=False, texts=None):
+    async def stream(self, actions=None, credentials=None, auto=False, texts=None, beliefs=None):
         keys=[x.get('api_key') for x in (credentials or {}).values() if x.get('api_key')]
         if any(k in text for text in (texts or {}).values() for k in keys):
             raise ValueError('secret in dialogue')
@@ -73,19 +127,23 @@ class Session:
                     mask=b.feasible(ctx,i)
                     allowed=b.meta.get('actor_spaces',{}).get(i,b.actions)
                     mask={a:ok and a in allowed for a,ok in mask.items()}
-                    choices=(legal_bundles(b,ctx.budgets[i],i,t,model,mask)
+                    choices=(legal_bundles(b,ctx.budgets[i],i,t,model,mask,line.history)
                              if model and model.simultaneous else [(a,) for a in b.actions if mask.get(a)])
                     legal=[a for a in choices if a]
                     if not legal:
                         raise ValueError('no legal action')
-                    menus[i]=(project(b,ctx,i,self.rows),legal)
+                    info=project(b,ctx,i,self.rows)
+                    if i in self.goals:
+                        info['private_goal']=self.goals[i].prompt
+                    menus[i]=(info,legal)
                 for i,(info,legal) in menus.items():
                     if isinstance(self.seats[i],HumanSeat) and i not in self.pending:
                         if i not in (actions or {}):
                             self.state='WAITING_HUMAN'
-                            yield dict(event='waiting',state=self.state,info=dict(info,budget=ctx.budgets[i].values),legal=legal)
+                            yield dict(event='waiting',state=self.state,info=dict(info,budget=ctx.budgets[i].values,resource_names=b.meta.get("resource_names",())),legal=legal)
                             return
                         self.pending[i]=self.seats[i].choose(info,legal,action=actions[i])[0]
+                        self.estimates[i]=(beliefs or {}).get(i,{})
                         if (texts or {}).get(i):
                             self.text[i]=texts[i]
                 selected={}
@@ -98,16 +156,20 @@ class Session:
                     info,legal=menus[i]
                     def evaluate(a,k):
                         trial=replace(line,bindings=scripted_bindings(line.bindings,{(t,i):a}),
-                                      rng=CoordinateRNG(self.seed,k+1))
-                        return terminal_preference(b,trial.run(b.rounds-t,interventions=self.ops).history,i)
+                                      rng=line.rng.replace_episode(k+1))
+                        return self.score(i,trial.run(b.rounds-t,interventions=self.ops).history)
                     seat=self.seats[i]
                     config=(credentials or {}).get(i,{})
                     opts=b.meta.get('options')
                     from runtime.world import scripted_choice
-                    draw=line.rng.uniform(t,3,actor_i=i)
+                    draw=line.rng.uniform(t,STAGE_ACTION,actor_i=i)
                     def script():
-                        return scripted_choice(b.meta['scenario'],i,legal,line.history,
-                                               draw,line.rng.uniform(t,10,actor_i=i))
+                        visible=line.history
+                        if opts and opts.memory_window is not None:
+                            width=b.meta['phase_width']
+                            visible=visible[max(0,(t//width-opts.memory_window)*width):]
+                        return scripted_choice(b.meta['scenario'],i,legal,visible,
+                                               draw,line.rng.uniform(t,STAGE_VERIFY,actor_i=i))
                     private=dict(info,persona=b.meta.get('personas',{}).get(i,''))
                     act,meta=await seat.decide(private,legal,action=self.pending.get(i),
                         draw=draw,evaluate=evaluate,script=script if 'scenario' in b.meta else None,
@@ -118,7 +180,15 @@ class Session:
                         meta['rationale']=''
                     act,parsed=await resolve(b,info,legal,act,text,config,self.budget,getattr(seat,'transport',None))
                     record=dict(rationale='',retry_count=0,fallback=False,latency_ms=0,action_probs={})
-                    record.update(meta,**parsed)
+                    belief=score_beliefs(opts,meta.pop('belief',self.estimates.get(i)),ctx.world_state.state)
+                    intent=act
+                    act=execute(intent,legal,info,ctx.budgets[i],line.rng,t,i,
+                                opts.execution_noise if opts else 0,self.execution)
+                    if act!=intent:
+                        text=None
+                    record.update(meta,**parsed,intent=intent,actual=act,trembled=act!=intent,
+                                  belief=belief,logical_round=info.get('logical_round',t),
+                                  phase=info.get('phase'))
                     return i,act,record,text
 
                 async def barrier():
@@ -149,6 +219,7 @@ class Session:
                 if b.meta.get('options') and b.meta['options'].dialogue:
                     self.rows.extend(deliver(rec,{i:text for i,_,_,text in decisions}))
                 self.text.clear()
+                self.estimates.clear()
                 actions=None
                 self.pending.clear()
                 if new.world_state.terminated or new.t==b.rounds:
@@ -156,7 +227,8 @@ class Session:
                 elif not auto:
                     self.state='PAUSED'
                 for i,act,record,text in decisions:
-                    yield dict(event='seat_decided',actor=i,actions=act,**record)
+                    public={k:v for k,v in record.items() if k!='belief'}
+                    yield dict(event='seat_decided',actor=i,actions=act,**public)
                 yield dict(event='step_settled',turn=new.t,state=self.state)
         finally:
             if self.state=='RUNNING':
@@ -165,12 +237,18 @@ class Session:
 
     def report(self, world_id, config_hash):
         h=self.line.history
-        bundle=export_bundle(h,world_id=world_id,config_hash=config_hash,master_seed=self.seed).to_dict()
+        bundle=export_bundle(h,world_id=world_id,config_hash=config_hash,master_seed=self.seed,episode_id=self.line.rng.episode_id).to_dict()
         b=self.line.bindings
         if b.meta.get('compiler'):
             bundle.update(version=2,initial=self.initial,settings=b.meta.get('settings',{}),
                           overrides=b.meta.get('overrides',{}),fingerprint=history_fingerprint(h))
-        decisions=[dict(turn=r.t,actor=i,rationale=m['rationale'],retry_count=m['retry_count'],
+            if self.line.rng.actor_ids:
+                bundle['rng_version']=2
+            analysis=[[r.t,i,dict(m['belief'])] for r in h for i,m in r.decision_meta.items() if m.get('belief')]
+            if analysis:
+                bundle['analysis']=analysis
+        decisions=[dict(intent=m['intent'],actual=m['actual'],trembled=m['trembled'],
+                        logical_round=m['logical_round'],phase=m['phase'],turn=r.t,actor=i,rationale=m['rationale'],retry_count=m['retry_count'],
                         fallback=m['fallback'],actions=[e.action_id for e in r.events[i]])
                    for r in h for i,m in r.decision_meta.items()]
         model_rows=[m for r in h for i,m in r.decision_meta.items() if isinstance(self.seats[i],LLMSeat)]
@@ -182,7 +260,7 @@ class Session:
         return dict(bundle=bundle,decisions=decisions,model_usage=attempts,telemetry=telemetry_report(h,action_tags=self.tags),
                     messages=self.rows,state_values=dict(self.line.world_state.state),
                     remaining=[list(self.line.budgets[i].values) for i in self.seats],
-                    scores=[terminal_preference(self.line.bindings,h,i) for i in self.seats])
+                    scores=[self.score(i,h) for i in self.seats])
 
 
 class BatchRunner:

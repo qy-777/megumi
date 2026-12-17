@@ -24,7 +24,7 @@ function Comparison({stats,baseline,u}){
 
 export default function Tune({docs,values,adjust,baseline,pin,onPlay}){
   const {s,u}=useMemo(()=>parseDocs(docs),[docs])
-  const enhanced=!!(s.runtime||u.narrative||u.relationships||u.endings?.length)
+  const enhanced=!!(s.runtime||!s.focus||Object.values(s.actors).some(a=>!a.budget||typeof a.budget==='object'||a.hidden_objectives?.length)||u.narrative||u.relationships||u.endings?.length)
   const keys=u.tune?.sliders?.length?u.tune.sliders:Object.keys(u.sliders)
   const [role,target]=useState(Object.keys(u.roles)[0]),[iterations,setIterations]=useState(200)
   const [stats,setStats]=useState(null),[error,warn]=useState('')

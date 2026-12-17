@@ -268,8 +268,9 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
     idx = {name: k for k, name in enumerate(actors)}
     actions = [a.id for a in scenario.action_pool()]
     pairs = [(idx[e.source], idx[e.target]) for e in scenario.edges]
-    cost_table = {a.id: D.ResourceVec(tuple(float(a.cost[k]) for k in range(len(a.cost))))
-                  for a in scenario.action_pool()}
+    from runtime.world import resource_layout
+    axes, budgets, costs = resource_layout(scenario)
+    cost_table = {key: D.ResourceVec(tuple(map(float,row))) for key,row in costs.items()}
     values: Dict[tuple, Any] = {}
     for e in scenario.edges:
         i, j = idx[e.source], idx[e.target]
@@ -280,14 +281,14 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
     b = Bindings.standard(
         actions=actions, actors=tuple(idx.values()), pairs=tuple(pairs),
         values=values, cost_table=cost_table, discovery_p=discovery_p,
-        resource_dim=2, rounds=scenario.rounds,
+        resource_dim=len(axes), rounds=scenario.rounds,
         disclosure=float(scenario.controls.visibility),
         accuracy=1.0 - float(scenario.controls.friction),
         meta={"template": manifest.get("name", "unknown")},
     )
     if not decl:
-        b = b.replace_meta(actor_budgets={i: (a.budget, a.attention if a.attention is not None else a.budget)
-                                         for i, a in enumerate(scenario.actors.values())},
+        b = b.replace_meta(actor_budgets={i: (budgets[i] if isinstance(a.budget,dict) else (a.budget,a.attention if a.attention is not None else a.budget))
+                                         for i,a in enumerate(scenario.actors.values())},
                            actor_spaces={idx[name]: scenario.actor_actions(name) for name in actors})
     if decl.get("initial_budget") is not None:
         b = b.replace_meta(initial_budget=decl["initial_budget"])
@@ -318,6 +319,7 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
     from schemas import ScenarioTemplate
     if not legacy and isinstance(scenario,ScenarioTemplate):
         b=WorldCompiler.compile(scenario).bind(b,scenario,decl,hooks).replace_meta(legacy_bindings=b)
+    _sandbox.enforce_limits(sandbox_mode=sb,turns=b.rounds)
     return b, interventions
 
 

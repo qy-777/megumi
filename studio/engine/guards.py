@@ -223,7 +223,7 @@ class RuntimeGuard:
         self.report.raise_if_dirty()
 
     def check_bundle(self, b, events, budget, actor, t, model):
-        """Hard budget / mutex / size check with a locatable diagnostic."""
+        """Hard budget / mutex check with a locatable diagnostic."""
         from .events import check_bundle as _check
         try:
             _check(b, events, budget, actor, t, model, tol=self.tol)
@@ -400,9 +400,9 @@ def audit_bindings(b: Bindings, *, tol: float = TOL) -> Dict[str, Any]:
         if bad_scopes:
             violations.append(dict(code="bad_scope", message=f"unknown scope(s): {bad_scopes}",
                                    loc=loc))
-        ok = model.max_bundle >= 1 and 0.0 <= model.ambient_detection <= 1.0
+        ok = 0.0 <= model.ambient_detection <= 1.0
         add("action_model.bounds", ok,
-            "max_bundle >= 1 and ambient_detection in [0,1]" if ok
+            "ambient_detection in [0,1]" if ok
             else "action model bounds out of range", loc)
         if not ok:
             violations.append(dict(code="bad_action_model",
@@ -410,7 +410,8 @@ def audit_bindings(b: Bindings, *, tol: float = TOL) -> Dict[str, Any]:
         try:
             from .events import legal_bundles
             from .protocols import StepContext, WorldState
-            probe_budget = ResourceVec(tuple([1e6] * b.resource_dim))
+            from .kernel import initial_budgets
+            probe_budget = initial_budgets(b)[0]
             bundles = legal_bundles(b, probe_budget, 0, 0, model)
             # The probe uses the very same StepContext the phase barrier hands
             # to the hook, so a W_t-aware bundle policy cannot be fooled by a
@@ -462,7 +463,7 @@ INVARIANTS = {
 }
 
 EXPECTED_EXAMPLES = {
-    "bundle_over_budget": {"events": {"max_bundle": 2},
+    "bundle_over_budget": {"events": {"simultaneous": True},
                            "engine": {"initial_budget": [8, 8]}},
     "mutex_conflict": {"events": {"mutex": [["broadcast", "whisper"]]}},
     "row_sum": {"channel": "symmetric"},
@@ -488,8 +489,7 @@ def llm_fix_pack(violation: Mapping[str, Any], *, file: str | None = None) -> Di
         violated_invariant=(v.get("violated_invariant") or INVARIANTS.get(code)
                             or "engine contract must hold at every phase barrier"),
         expected_example=(v.get("expected_example") or EXPECTED_EXAMPLES.get(code)
-                          or {"engine": {"events": {"simultaneous": True,
-                                                    "max_bundle": 2}}}),
+                          or {"engine": {"events": {"simultaneous": True}}}),
         message=v.get("message") or code,
         locator=loc or None,
         fix_hint=_fix_hint(code, path),

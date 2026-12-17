@@ -23,14 +23,33 @@ def project(b,ctx,i,rows):
     info=dict(actor=i,turn=ctx.t,observations=ctx.info_sets[i].observations)
     if not opts:
         return info
+    from collections import Counter
+    width=len(opts.phases) or 1
+    if opts.phases:
+        info.update(logical_round=ctx.t//width,phase=opts.phases[ctx.t%width].id)
+    if opts.belief_probe:
+        info['probes']={k:(v.classes if v.metric=='log_loss' else v.metric)
+                        for k,v in opts.belief_probe.items()}
+    start=0
+    projected=ctx.info_sets[i]
+    if opts.memory_window is not None:
+        from .world import private_filter
+        if b.info is not private_filter:
+            raise ValueError('window requires timestamped private filter')
+        start=max(0,(ctx.t//width-opts.memory_window)*width)
+        if opts.summary=='counts':
+            info['summary']=dict(Counter(str(v) for t,_,v in projected.observations if t<start))
+        projected=private_filter(ctx.history[start:],i,ctx.t)
+        info['observations']=projected.observations
     if opts.dialogue:
         info['messages']=[{k:r[k] for k in ('sender','turn','symbol','scope','text')}
-                          for r in rows if r['recipient']==i]
+                          for r in rows if r['recipient']==i and r['turn']>=start]
     if 'resources' in opts.observation:
         info['budget']=ctx.budgets[i].values
+        info['resource_names']=b.meta.get('resource_names',())
     objective=b.meta.get('observe_objective')
     if 'objective' in opts.observation and objective:
-        info['objective']=tuple(objective(ctx.info_sets[i],ctx.budgets[i]))
+        info['objective']=tuple(objective(projected,ctx.budgets[i]))
     compiler=b.meta.get('compiler')
     if 'channel' in opts.observation and compiler and b.channel==compiler.channel:
         info['channel']={f'{x}:{y}':dict(zip(('out','base','in'),m))

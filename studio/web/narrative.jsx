@@ -31,8 +31,10 @@ export function Dials({spec,values,adjust}){
 export function Inbox({pending,roles,story}){
   const {info}=pending
   return <section>
-    <h3>第 {info.turn+1} 轮 · {roles[info.actor]}</h3>
-    <p>剩余资源 {info.budget.join(' / ')}</p>
+    <h3>第 {(info.logical_round??info.turn)+1} 轮 · {roles[info.actor]}</h3>
+    {info.private_goal&&<p>仅自己可见 · {info.private_goal}</p>}
+    {info.phase&&<p>阶段 · {info.phase}</p>}
+    <p>剩余资源 {info.budget.map((v,i)=>[info.resource_names?.[i],v].join(' ')).join(' / ')}</p>
     {story?.rounds?.[info.turn+1]&&<blockquote>{story.rounds[info.turn+1]}</blockquote>}
     {info.messages?info.messages.map((m,j)=><p key={j}>
       {roles[m.sender]} · {({private:'私聊',broadcast:'广播',group:'群聊',ambient:'环境'})[m.scope]}
