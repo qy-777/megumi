@@ -10,6 +10,7 @@ from engine.protocols import ResourceVec, ScheduleEffect, StatePatch
 class AvailabilityMask:
     base: object
     gates: dict
+    social: object = None
 
     def __call__(self,ctx,i):
         mask=dict(self.base(ctx,i))
@@ -19,6 +20,14 @@ class AvailabilityMask:
                     or any(state[k]<x for k,x in gate.at_least.items())
                     or any(state[k]>=x for k,x in gate.below.items())):
                 mask[action]=False
+        if self.social:
+            from .social import project_social
+            seen=project_social(ctx.bindings,ctx,i)
+            for item in seen.get('blocked_meetings',()):
+                mask[item['action']]=False
+            for item in seen.get('requests',()):
+                if item['status'] in ('waiting','partial'):
+                    mask[item['action']]=False
         return mask
 
 

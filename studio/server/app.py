@@ -6,6 +6,7 @@ import secrets
 from typing import Literal
 
 import yaml
+from runtime.files import DOCUMENT_LIMIT
 from fastapi import FastAPI, HTTPException, Request as HTTPRequest, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -95,8 +96,8 @@ def _world_docs(req):
 
 class Request(Model):
     template: Key = 'saekano_shuraba'
-    scenario: str | None = Field(default=None, max_length=32000)
-    ui: str | None = Field(default=None, max_length=32000)
+    scenario: str | None = Field(default=None, max_length=DOCUMENT_LIMIT)
+    ui: str | None = Field(default=None, max_length=DOCUMENT_LIMIT)
     overrides: dict[str, float] = Field(default_factory=dict)
     settings: dict[str,float] = Field(default_factory=dict)
     paths: int = Field(default=1024, ge=10, le=8192)
@@ -265,8 +266,8 @@ class ExportRequest(Request):
 
 class SaveRequest(Model):
     name: Key = 'my_world'
-    scenario: str | None = Field(default=None, max_length=32000)
-    ui: str | None = Field(default=None, max_length=32000)
+    scenario: str | None = Field(default=None, max_length=DOCUMENT_LIMIT)
+    ui: str | None = Field(default=None, max_length=DOCUMENT_LIMIT)
     assets: list[dict] | dict = Field(default_factory=list)
 
 

@@ -123,9 +123,9 @@ def assemble(raw, label, reader, used, sources=None):
         except (KeyError,OSError) as e:
             raise ValueError(f'{label}: cannot read {name}') from e
         total+=len(text)
-        if total>64000:
+        if total>DOCUMENT_LIMIT:
             raise ValueError(f'{label}: excessive module size')
-        part=decode(text,name)
+        part=decode(text,name,limit=PART_LIMIT)
         if 'modules' in part:
             raise ValueError(f'{name}: nested modules are not allowed')
         merge(merged,part,(),name)
@@ -242,16 +242,22 @@ def read_folder(folder, origin, name=None):
     return directory_docs(raw,ui,manifest,name,origin,str(folder),origins)
 
 
-def decode(raw,label='YAML'):
+# An assembled world (and its standalone YAML export) can use the full
+# module budget. Keep the tighter ceiling on individual source fragments.
+DOCUMENT_LIMIT = 64000
+PART_LIMIT = 32000
+
+
+def decode(raw,label='YAML',*,limit=DOCUMENT_LIMIT):
     try:
-        return _decode(raw)
+        return _decode(raw, limit)
     except (yaml.YAMLError,ValueError,TypeError,RecursionError) as exc:
         raise ValueError(f'{label}: {exc}') from exc
 
 
-def _decode(raw):
-    if len(raw)>32000 or any(isinstance(e,yaml.AliasEvent) for e in yaml.parse(raw)):
-        raise ValueError('YAML exceeds 32000 characters or uses aliases')
+def _decode(raw, limit=DOCUMENT_LIMIT):
+    if len(raw)>limit or any(isinstance(e,yaml.AliasEvent) for e in yaml.parse(raw)):
+        raise ValueError(f'YAML exceeds {limit} characters or uses aliases')
     obj=yaml.load(raw,Loader=_SingleLoader)
     if not isinstance(obj,dict):
         raise ValueError('expected YAML mapping')

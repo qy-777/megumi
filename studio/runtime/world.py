@@ -120,16 +120,37 @@ class WorldCompiler:
     budgets: dict
     spaces: dict
     scenario: ScenarioTemplate
+    modifiers: dict
 
     @classmethod
     def compile(cls,s,controls=None):
         from runtime.channels import channel
         names=tuple(s.actors)
         pairs=[(names.index(e.source),names.index(e.target)) for e in s.edges]
+        rules = s.runtime.channel_modifiers if s.runtime else ()
+        modifiers = {}
+        for rule in rules:
+            for i,j in pairs:
+                if rule.matches(names[i],names[j]):
+                    modifiers.setdefault((i,j,rule.layer),[]).append(rule)
         return cls(names,{k:channel(s,e,controls or s.controls) for k,e in zip(pairs,s.edges)},
             {k:e.detection*s.actors[e.source].presence for k,e in zip(pairs,s.edges)},
             resource_layout(s)[1],
-            {i:tuple(s.actor_actions(n)) for i,n in enumerate(names)},s)
+            {i:tuple(s.actor_actions(n)) for i,n in enumerate(names)},s,modifiers)
+
+    def channel_row(self, pair, layer, symbol, history, *, visible=None):
+        """Predicates read the last committed snapshot. No session-local mutation."""
+        from .channels import attenuate
+        row = self.matrices[pair][('out','base','in').index(layer)][symbol]
+        rules = self.modifiers.get((*pair, layer))
+        if rules:
+            state = history[-1].world_state.state if history else self.scenario.runtime.initial_state
+            for rule in rules:
+                if visible is not None and not rule.when.keys() <= visible:
+                    continue
+                if all(state.get(k)==v for k,v in rule.when.items()):
+                    row = attenuate(row, symbol, rule.fidelity_scale, rule.weights)
+        return row
 
     def channel(self,u,H,actions,shock,i,j,layer,rng):
         if u in (ABSENT,CONTACT):
@@ -142,7 +163,7 @@ class WorldCompiler:
             return {CONTACT:1.}
         if layer=='out' and self.audit(actions[i],i,len(H),rng)[0]:
             u=0
-        row=matrices[('out','base','in').index(layer)][int(u)]
+        row=self.channel_row((i,j),layer,int(u),H)
         return dict(zip((*range(self.scenario.signal_count),CONTACT),row))
 
     def audit(self, action, actor, turn, rng):
@@ -180,13 +201,17 @@ class WorldCompiler:
                     not math.isfinite(v) or v<0 for v in vector):
                 raise ValueError('invalid initial resource vector')
         if options:
+            if options.channel_modifiers and 'channel' in decl:
+                raise ValueError('channel_modifiers conflict with a custom channel')
             meta["initial_state"]=dict(options.initial_state)
             if set(options.channels)-set(b.actions) or set(options.rules.values())-set(b.actions):
                 raise ValueError('unknown runtime action')
             groups={k:tuple(self.names.index(n) for n in members) for k,members in options.groups.items()}
-            if options.availability:
+            if options.social and 'info' in decl:
+                raise ValueError('social rules require the standard private filter')
+            if options.availability or options.social:
                 from .effects import AvailabilityMask
-                changes['feasible']=AvailabilityMask(b.feasible,options.availability)
+                changes['feasible']=AvailabilityMask(b.feasible,options.availability,options.social)
             if options.effects or options.renewable:
                 from .effects import Ledger
                 if 'resolver' in decl or 'gain' in decl:
@@ -286,6 +311,8 @@ def prune(s,options,mask):
         doc['focus']=None
     runtime=doc['runtime']
     if runtime:
+        runtime['channel_modifiers']=[rule.model_dump() for rule in s.runtime.channel_modifiers
+            if any(rule.matches(e['source'],e['target']) for e in doc['edges'])]
         for k in removed:
             runtime['visible_fields'].pop(k,None)
         for key,group in runtime['groups'].items():

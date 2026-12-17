@@ -49,6 +49,12 @@ def wiring(s, manifest=None):
     for name,a in actors.items():
         record('actors.'+name+'.budget','feasibility','initial_budget' not in decl,'initial_budget' in decl)
         record('actors.'+name+'.distortion','expression',bool(a.distortion),'channel' in decl)
+    if s.theory.noise_prior is not None:
+        record('theory.noise_prior', 'channel', bool(s.edges), 'channel' in decl or
+               all(e.matrices and all(m is not None for m in e.matrices) for e in s.edges))
+    for index,rule in enumerate(s.runtime.channel_modifiers if s.runtime else ()):
+        record(f'runtime.channel_modifiers.{index}', 'conditional '+rule.layer,
+               rule.fidelity_scale<1, 'channel' in decl)
     for key in decl:
         report['engine.'+key]=dict(status='UNVERIFIED',consumer='custom binding, inspect with contract check')
     return report

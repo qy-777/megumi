@@ -24,7 +24,7 @@ export function privateLines(info,u,ids,s){
     const line=witness?route.witness.replaceAll('{sender}',()=>name).replaceAll('{partner}',()=>u.roles[e.partner])
       :route?.missing||'你看到对方在说话，没能听清内容。'
     // A decoded symbol from another channel must not reconstruct a private quote.
-    const words=stage.lines?.[e.route]?.[actor]?.[symbol]??(e.route?lexicon.get([e.route,actor,symbol].join('/')):stage.voices?.[actor]?.[symbol])
+    const words=stage.lines?.[e.route]?.[actor]?.[symbol]??(e.route?lexicon.get([e.route,actor,symbol].join('/')):stage.voices?.[actor]?.[symbol])??stage.fragments?.[symbol]
     const kind=route?.kind||(e.scope==='private'?'private':'report')
     return {id,turn,sender,symbol,name,channel,kind,missing,text:missing?line:e.text??words??u.values[symbol]}
   })

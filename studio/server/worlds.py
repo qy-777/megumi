@@ -11,6 +11,7 @@ import re
 import shutil
 import tempfile
 import yaml
+from runtime.files import DOCUMENT_LIMIT
 import zipfile
 from pathlib import Path
 
@@ -243,8 +244,8 @@ def clone(source_id, new_id, title):
 
 
 def check_docs(scenario, ui):
-    if len(scenario) > 32000 or len(ui) > 32000:
-        raise ValueError('YAML exceeds 32000 characters')
+    if len(scenario) > DOCUMENT_LIMIT or len(ui) > DOCUMENT_LIMIT:
+        raise ValueError(f'YAML exceeds {DOCUMENT_LIMIT} characters')
     return parse(scenario, ui)
 
 
@@ -453,7 +454,7 @@ def _archive(z,filename):
         src=next(n for n in names if n!='ui.yaml')
         raw,ui=(z.read(n).decode('utf-8-sig') for n in (src,'ui.yaml'))
         for text in (raw,ui):
-            if len(text)>32000 or any(isinstance(e,yaml.AliasEvent) for e in yaml.parse(text)):
+            if len(text)>DOCUMENT_LIMIT or any(isinstance(e,yaml.AliasEvent) for e in yaml.parse(text)):
                 raise ValueError('invalid YAML or aliases')
         from runtime.files import _SingleLoader
         doc=yaml.load(raw,Loader=_SingleLoader)

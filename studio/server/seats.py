@@ -81,6 +81,7 @@ class Move(BaseModel):
     command: Literal['step','auto','pause','abort']='step'
     actions: dict[int,list[str]]={}
     beliefs: dict[int,dict]={}
+    delegated: dict[int,int] = {}  # actor -> expected physical step
     texts: dict[int,str]={}
     credentials: dict[int,Options]={}
 
@@ -367,10 +368,10 @@ def install(app,resolve,limits,public):
                 world_state=line.world_state,info_sets={i:private_filter(line.history,i,line.t)})
             info=project(b,ctx,i,game.rows)
             info=player_view(b,line.history,info,game.rows)
-            return {k:info[k] for k in ('actor','turn','observations','routes','previous','visible','events') if k in info}
+            return {k:info[k] for k in ('actor','turn','observations','routes','previous','visible','events','present','requests') if k in info}
         async def stream():
             from contextlib import aclosing
-            events=game.stream(req.actions,{i:o.config() for i,o in req.credentials.items()},req.command=='auto',req.texts,req.beliefs)
+            events=game.stream(req.actions,{i:o.config() for i,o in req.credentials.items()},req.command=='auto',req.texts,req.beliefs,delegated=req.delegated)
             try:
                 async with aclosing(events):
                     async for row in events:
@@ -383,11 +384,20 @@ def install(app,resolve,limits,public):
                             costs={a:line.bindings.cost(a,line.history,info['actor'],line.t).values
                                    for a in dict.fromkeys(a for bundle in row['legal'] for a in bundle)}
                             row=dict(row,info=info,costs=costs)
+                            options=line.bindings.meta.get('stage_advisor')
+                            if options and options.public_rules:
+                                from .advisor import public_rules
+                                row['public_rules']=public_rules(line.bindings.meta['compiler'],info['actor'],costs)
                         if story and row['event']=='step_settled' and row['state'] in ('PAUSED','FINISHED'):
                             row=dict(row,frame=frame())
                         yield 'data: '+json.dumps(row,default=str)+'\n\n'
                 if game.state=='FINISHED' and not (story and req.session_id in chains):
-                    yield 'data: '+json.dumps(dict(event='report',**game.report(name,digest)),default=str)+'\n\n'
+                    report=game.report(name,digest)
+                    options=game.line.bindings.meta.get('stage_advisor')
+                    if options and options.reveal:
+                        from .advisor import review_facts
+                        report['audit']=review_facts(game.line)
+                    yield 'data: '+json.dumps(dict(event='report',**report),default=str)+'\n\n'
             except SandboxLimitError:
                 raise
             except (ValueError,TypeError,KeyError):

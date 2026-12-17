@@ -30,9 +30,15 @@ def raw_matrices(s,e,c):
     if receiver.decoding is not None:
         decode=receiver.decoding
     rates=(out,base,decode)
-    matrices=list(s.theory.matrices) if s.theory.matrices else [symmetric(p,s.signal_count) for p in rates]
+    def layer(p):
+        # A shared noise distribution gives p I + (1-p) 1 prior^T.
+        prior=s.theory.noise_prior
+        if prior is None:
+            return symmetric(p,s.signal_count)
+        return tuple(tuple(p*(i==j)+(1-p)*w for j,w in enumerate(prior)) for i in range(len(prior)))
+    matrices=list(s.theory.matrices) if s.theory.matrices else [layer(p) for p in rates]
     if e.noise is not None:
-        matrices=[symmetric(q,s.signal_count) if q is not None else m for m,q in zip(matrices,e.noise)]
+        matrices=[layer(q) if q is not None else m for m,q in zip(matrices,e.noise)]
     if e.matrices is not None:
         matrices=[q if q is not None else m for m,q in zip(matrices,e.matrices)]
     return Kernels(*matrices)
@@ -44,6 +50,18 @@ def channel(s,e,c):
     return with_contact(raw_matrices(s,e,c),
                         0 if receiver.contact_only else e.disclosure*c.visibility)
 
+
+
+def attenuate(row, symbol, scale, weights=None):
+    """Move a fraction of the diagonal mass to other content columns only."""
+    n = len(row)-1
+    if symbol == n or scale == 1 or not row[symbol]:
+        return row
+    lost = row[symbol]*(1-scale)
+    weights = weights or (1.,)*n
+    total = sum(w for i,w in enumerate(weights) if i!=symbol)
+    return tuple(p*scale if i==symbol else p+lost*(weights[i]/total)
+                 for i,p in enumerate(row[:-1])) + (row[-1],)
 
 
 def audit_outcome(active, verified, distortion, audit, draw, inspect):

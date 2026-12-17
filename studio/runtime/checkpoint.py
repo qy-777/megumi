@@ -46,6 +46,7 @@ class SessionCheckpoint(Contract):
             raise ValueError('checkpoint state mismatch')
         game.line=replace(line,bindings=game.line.bindings)
         game.initial=dict(ext.get('initial',{}))
+        game.delegated={tuple(x) for x in ext.get('delegated',[]) if x[0]<line.t}
         game.transfers=[Transfer.model_validate(e) for e in ext.get('transfers',[])]
         opts=bindings.meta.get('options')
         if opts and opts.dialogue:

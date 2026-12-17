@@ -134,6 +134,13 @@ class ReplayBundle:
                                  final_state_hash=raw.get('final_state_hash'),chain_hash=raw.get('chain_hash'))
                 if not re.fullmatch('[0-9a-f]{64}',str(extension['final_state_hash'])) or raw.get('chain_hash')!=chain_hash(raw):
                     raise ValueError('invalid continuation digest')
+            if 'delegated' in raw:
+                markers=raw['delegated']
+                if not isinstance(markers,list) or any(
+                        not isinstance(x,list) or len(x)!=2 or any(type(v) is not int for v in x)
+                        for x in markers):
+                    raise ValueError('invalid delegation markers')
+                extension['delegated']=markers
             if 'analysis' in raw:
                 from pydantic import TypeAdapter, ConfigDict
                 attachment=TypeAdapter(list[tuple[int,int,dict[str,tuple[str,float|list[float]|None,float|None]]]],
@@ -184,6 +191,10 @@ class ReplayBundle:
                 raise ValueError("invalid action coordinate or bundle")
             coords.add((t, actor))
             parsed.append((t, actor, tuple(ids)))
+        markers=(extension or {}).get('delegated',[])
+        tagged={tuple(x) for x in markers}
+        if len(tagged)!=len(markers) or not tagged.issubset(coords):
+            raise ValueError('invalid delegation coordinates')
         eid = int(raw.get("episode_id", 0))
         if not 0 <= eid < 2**32:
             raise ValueError("ReplayBundle.episode_id out of range")

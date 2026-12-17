@@ -141,3 +141,117 @@
   .st .stRow span{font-size:13px}
   .featureEntry+.featureEntry{margin-left:0}
 }
+
+.st .stPortrait:has(.emblem){width:44px;height:48px}
+.st .emblem{position:static;width:32px;height:32px;margin:auto;object-fit:contain;display:block}
+.st .vnActor .emblem{width:42px;height:42px;margin:0 auto 8px}
+.st .vnActor:has(.emblem) span{border:none;background:#201833b8;border-radius:14px;font-size:16px;text-align:center;letter-spacing:.04em;padding:12px 15px}
+.st .quickAssist{background:#42344e;color:#fff1c9;padding:9px 13px;margin-top:9px;border-radius:10px}
+.st .quickAssist:hover{background:#6c4757;color:white}
+@media(max-width:860px){ .st .vnActor:has(.emblem) span{padding:6px;font-size:13px}
+ .st .vnActor .emblem{height:30px;width:30px}
+}
+
+/* A single full-viewport scene owns reading, drafting, pauses and linked returns. */
+body:has(.st.cinema){overflow:hidden}
+.st.cinema{
+  --wash:#111f23;--gold:#ffdea1;--pale:#fff8e9;
+  position:fixed;inset:0;z-index:120;isolation:isolate;margin:0;max-width:none;height:100dvh;
+  color:var(--pale);background:var(--wash);display:grid;grid-template-columns:1fr auto auto;
+  grid-template-rows:auto minmax(0,1fr);align-items:center;gap:0 14px;padding:0 clamp(14px,4vw,70px);
+}
+.st.cinema::before{content:"";position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(180deg,#091617fa 0,#0c181bd6 9%,#121b2018 43%,#0a1721aa 90%),var(--back,linear-gradient(128deg,#173437,#785841));
+  background-position:center;background-size:cover}
+.st.cinema>.stRow{margin:10px 0;grid-row:1;grid-column:1;font-size:14px;letter-spacing:.05em;color:var(--gold)}
+.st.cinema>.viewToggle{margin:0;grid-column:2;grid-row:1;background:#0002}
+.st.cinema>.stageExit{grid-column:3;gap:4px}
+.st.cinema>.viewToggle button,.st.cinema>.stageExit button{background:none;font-size:13px;color:#eae4d5;padding:6px 10px}
+.st.cinema>.viewToggle button[aria-pressed=true],.st.cinema>.stageExit button:hover{background:#ffffff24;color:var(--gold)}
+.st.cinema>details:not([hidden]){position:absolute;top:13%;left:3%;z-index:4;background:var(--wash);max-height:60vh;overflow:auto;padding:8px}
+.st.cinema>[role=status]:not(:empty){position:absolute;bottom:4px;right:2%;background:var(--wash);padding:0 10px;font-size:13px}
+.st.cinema>.stInbox,.st.cinema>.stPrimary{grid-area:2/1/3/-1;min-height:0;height:100%}
+.st.cinema>.stPrimary{place-self:center;height:auto}
+.st.cinema .vnPanel{height:100%;min-height:0;justify-content:flex-start;gap:10px;
+  padding:8px 0 max(3vh,env(safe-area-inset-bottom));background:none;border-radius:0;overflow:auto}
+.cinema .vnTools{justify-content:flex-end;flex-wrap:wrap;gap:6px}
+.cinema .vnTools span{margin-right:auto}
+.cinema .vnTools button,.cinema .vnNav button,.cinema .vnArchive button,.cinema .vnIntent button{
+  background:#0b191fad;color:var(--pale);padding:7px 16px;border:1px solid #ecd69b66;border-radius:5px;font-size:14px}
+.cinema .vnTools .skipLines,.cinema .vnNav .vnNext{color:#342514;background:var(--gold)}
+.cinema .vnCast{inset:0;align-items:center;gap:2vw}
+.cinema .vnActor{height:100%;padding-bottom:18vh;max-width:320px}
+.cinema .vnActor span{margin:0}
+.cinema .vnActor:has(.emblem) span{background:#112326c9;border-radius:4px;border:1px solid #ffd78f55;padding:12px 18px}
+.cinema .vnActor img.emblem{position:static;width:64px;height:64px}
+.cinema .vnBox,.cinema .vnSheet{margin:auto auto 0;width:min(1040px,100%);flex-shrink:0;
+  background:linear-gradient(115deg,#0a1a20f7,#14262cf5);border:1px solid #e4ce9e66;border-top:2px solid #c9a15d;
+  padding:clamp(14px,2.3vw,32px);border-radius:4px;max-height:62dvh;overflow:auto;box-shadow:0 14px 56px #060e134d}
+.cinema .vnBox p{margin:8px 0;line-height:1.7;font-size:clamp(17px,1.65vw,24px)}
+.cinema .vnNav{justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
+.cinema .vnNav button:first-child{margin-right:auto}
+.cinema .vnBox small,.cinema .vnHint{color:var(--gold);font-size:14px}
+.cinema .vnArchive article{padding:10px 0;border-top:1px solid #fff2}
+.cinema .vnArchive p{font-size:17px;min-height:0}
+.cinema .vnArchive .stReceipt{color:var(--pale);background:none}
+.cinema .sceneFacts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;max-height:16vh;overflow:auto;flex-shrink:0}
+.cinema .sceneFacts b{color:var(--gold)}
+.cinema .sceneFacts .stRead{margin:0;gap:6px}
+.cinema .sceneFacts .stRead span{color:var(--pale);background:#0b171bcc;border-left:2px solid #dfbf84;border-radius:0}
+.cinema .vnSheet{max-height:calc(100% - 54px);min-height:0;flex-shrink:1;width:min(1100px,100%);padding:16px 22px}
+.cinema .vnIntent{color:var(--gold);font-size:15px}
+.cinema .vnIntent span{float:right}
+.cinema .vnIntent div{color:#eee8d9}
+.cinema .stPaper{background:none;color:inherit;padding:0;box-shadow:none;border:none}
+.cinema .stChoose h2{display:none}
+.cinema .stChoose .stGuide,.cinema .stPause,.cinema .exposure{color:#e6deca}
+.cinema .prediction,.cinema .stChoose .coach:not([open]){display:inline-block;padding:4px 12px 4px 0;margin:0;border:none;background:none}
+.cinema .prediction summary,.cinema .stChoose .coach:not([open]) summary{color:var(--gold)}
+.cinema .stChoose .coach[open]{display:block}
+.cinema .stChoose .draft{display:grid;grid-template-columns:1fr auto;gap:4px 14px;background:#203739;color:var(--pale);margin:8px 0;padding:10px 12px;border-radius:4px;position:sticky;top:-16px;z-index:2}
+.cinema .draft>strong{display:none}
+.cinema .draft>small,.cinema .draft>div{grid-column:1;color:var(--gold)}
+.cinema .draft>.confirmPlan{grid-area:1/2/4/3;background:#a53b2b;min-width:140px}
+.cinema .stChoose .stActions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:8px}
+.cinema .stActions button{border-radius:4px;padding:10px 14px;background:#fff6e5;color:#172d2c}
+.cinema .stActions button:hover:not(:disabled){background:#ffdfa5}
+.cinema .stActions .stQuote,.cinema .stActions .stEffect{color:#44473e;font-size:14px;margin:4px 0}
+.cinema .stActions button small{font-size:13px}
+.cinema .stBreak button{margin:4px}
+@media(max-width:800px){
+ .st.cinema{padding:0 10px;grid-template-rows:auto auto minmax(0,1fr);grid-template-columns:1fr auto}
+ .st.cinema>.stRow{font-size:12px;margin:6px 0}
+ .st.cinema>.stageExit{grid-column:2}
+ .st.cinema>.viewToggle{grid-area:2/1/3/3;margin:auto;padding:0}
+ .st.cinema>.stInbox,.st.cinema>.stPrimary{grid-area:3/1/4/3}
+ .cinema .vnSheet{padding:12px}
+ .cinema .vnTools span{font-size:12px}
+ .cinema .vnTools button,.cinema .vnNav button{padding:6px 8px;font-size:13px}
+ .cinema .vnIntent span{float:none;display:block}
+ .cinema .vnActor:has(.emblem) span{padding:6px;font-size:12px}
+ .cinema .vnActor img.emblem{height:34px;width:34px}
+ .cinema .stChoose .draft{top:-12px;gap:3px;padding:8px}
+ .cinema .draft>.confirmPlan{min-width:0;max-width:110px}
+}
+
+.cinema .meetingHint{color:#ffdea1;display:block}
+.cinema .vnSheet .stActions button[data-picked=true]{opacity:1;background:#ffe4af;border-color:#be9250}
+.cinema .stChoose .quickAssist{background:#774233;margin:6px 12px 6px 0;border:1px solid #e8b87d61;font-size:14px}
+.cinema .vnSheet:has(.confirmPlan) .stActions button:not([data-picked=true]) .stQuote{display:none}
+.cinema .vnSheet .stActions button[data-picked=true] .stEffect{color:#282215}
+.cinema .stChoose .stGuide{display:block}
+.cinema .vnSheet .stActions button{font-size:14px}
+.cinema .vnSheet .stActions button small b{display:inline}
+.cinema .stChoose .draft:has(.confirmPlan:disabled)>.confirmPlan{opacity:.78}
+.cinema .vnPanel.scene-act .vnCast{visibility:hidden}
+.cinema .vnPanel .vnActor img.emblem{width:auto;height:clamp(76px,16vh,154px);margin:0 auto 8px;max-width:100%}
+.cinema .vnPanel .vnActor:has(.emblem){max-width:190px}
+.cinema .vnPanel .vnActor:has(.emblem) span{background:#08181abd;font:500 16px/1.5 serif}
+.cinema .vnPanel.scene-log .vnCast{visibility:hidden}
+.cinema .vnPanel.scene-act .sceneFacts{max-height:11vh}
+@media(max-height:650px){
+  .cinema .vnPanel .vnActor img.emblem{height:60px}
+  .cinema .vnBox{max-height:48vh;padding:10px 14px}
+  .cinema .vnBox p{min-height:2em}
+  .cinema .vnPanel .vnActor:has(.emblem) span{font-size:13px;padding:4px 12px}
+}

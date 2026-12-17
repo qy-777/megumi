@@ -1,11 +1,12 @@
-rounds: 4
-signal_count: 4
-noise:
-- 0.96
-- 0.97
-- 0.95
+rounds: 12
+signal_count: 14
 modules:
 - parts/seats.yaml
 - parts/actions.yaml
 - parts/channels.yaml
 - parts/rules.yaml
+- parts/effects.yaml
+noise:
+- 0.96
+- 0.88
+- 0.95

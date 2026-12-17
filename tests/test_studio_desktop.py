@@ -209,6 +209,30 @@ def test_ai_presets_masked():
     assert client.get('/api/ai-presets').json()[0]['configured'] is False
 
 
+def test_desktop_readiness_does_not_scan_local_mods(monkeypatch):
+    from desktop import app as desktop
+    from server import worlds
+    scans = []
+    original = worlds.listing
+
+    def tracked():
+        scans.append(True)
+        return original()
+
+    monkeypatch.setattr(worlds, 'listing', tracked)
+    port = desktop.free_port(0)
+    server, thread = desktop.start_server(port)
+    try:
+        assert desktop.wait_for_listener(server, thread)
+        assert desktop.request(port, '/')[0] == 200
+        assert not scans
+        assert json.loads(desktop.request(port, '/api/health')[1])['status'] == 'ok'
+        assert scans
+    finally:
+        desktop.stop(server, thread)
+    assert not desktop.wait_for_listener(server, thread)
+
+
 def test_desktop_check():
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))

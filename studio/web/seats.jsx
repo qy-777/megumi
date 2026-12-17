@@ -12,7 +12,11 @@ const modes={script:'规则',random:'随机',human:'人类',solver:'最佳回应
 export default function SeatBox({layout,library,name,roles,labels,u,s,values,primary=false,parent=null,source,adjust,onActive}){
   const [seats,setSeats]=useState(()=>parent?.cast||roles.map((_,i)=>primary&&i===0?'human':'script'))
   const [frame,setFrame]=useState(null),[readThrough,readTo]=useState(-1)
-  const [surface,switchView]=useState(()=>layout==='desk_panel'?'desk':'novel')
+  const [surface,switchView]=useState(()=>{
+    if(parent?.surface&&(parent.surface!=='mod'||u.stage?.presentation))return parent.surface
+    if(u.stage?.presentation?.immersive)return 'novel'
+    return u.stage?.presentation?'mod':layout==='desk_panel'?'desk':'novel'
+  })
   const story=seats.filter(x=>x==='human').length===1
   const identities=s=>Object.entries(s.actors).map(([id,a])=>a.stable_actor_id||id)
   const [text,say]=useState(''),[prompts,prompt]=useState({})
@@ -45,7 +49,6 @@ export default function SeatBox({layout,library,name,roles,labels,u,s,values,pri
     return identities(projectRoster(target.s,target.u,{}).s).includes(identities(s)[seats.indexOf('human')])
   }).map(({id,target,at_step,back,return:ret})=>
     ({id,target,at_step,back:(ret??back)!=null?true:null}))
-  const due=t=>links.filter(l=>l.back&&(l.at_step===t||l.at_step==null))
   async function enter(link){
     try{
       const doc=(await call('templates')).find(d=>d.name===link.target)
@@ -81,7 +84,7 @@ export default function SeatBox({layout,library,name,roles,labels,u,s,values,pri
   const key=useRef(null)
   const [turn,setTurn]=useState(0),[linkCode,setLink]=useState('')
   const [branch,setBranch]=useState(null)
-  useEffect(()=>{if(primary&&onActive)onActive(!!sid)},[sid])
+  useEffect(()=>{if(primary&&onActive)onActive(!!sid||Boolean(report&&u.stage))},[sid,report,u.stage])
   async function invite(){
     try{
       const r=await call('seats/invite',{session_id:sid})
@@ -119,7 +122,7 @@ export default function SeatBox({layout,library,name,roles,labels,u,s,values,pri
   }
   useEffect(()=>{call('llm/presets').then(list).catch(e=>note(e.message))},[])
   const config=()=>({...options,api_key:key.current?.value||''})
-  async function run(command,actions={},beliefs={}){
+  async function run(command,actions={},beliefs={},delegated={}){
     const interrupt=['pause','abort'].includes(command)
     if(!interrupt)wait(true)
     note('')
@@ -144,7 +147,7 @@ export default function SeatBox({layout,library,name,roles,labels,u,s,values,pri
       controller.current=new AbortController()
       const texts=pending&&text?{[pending.info.actor]:text}:{}
       const res=await fetch('/api/seats/advance',{signal:controller.current.signal,method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({session_id,credentials,command,actions,texts,beliefs})})
+        body:JSON.stringify({session_id,credentials,command,actions,texts,beliefs,delegated})})
       if(!res.ok)throw Error('推进失败 · HTTP '+res.status)
       const reader=res.body.getReader(),decoder=new TextDecoder()
       let buf=''
@@ -157,6 +160,7 @@ export default function SeatBox({layout,library,name,roles,labels,u,s,values,pri
         for(const line of rows){
           const r=JSON.parse(line.slice(6))
           if(r.event==='error')throw Error(r.message)
+          if(story&&r.event==='step_settled'&&r.state==='RUNNING')continue
           setSettled(r.state==='PAUSED'&&r.event==='step_settled')
           say('');setLink('');if(r.event==='step_settled')setTurn(r.turn)
           ask(r.event==='waiting'?r:null)
@@ -185,9 +189,9 @@ export default function SeatBox({layout,library,name,roles,labels,u,s,values,pri
     run('step')
   }
   if(child)return <div>
-    <SeatBox primary layout={surface==="desk"?"desk_panel":undefined} name={child.link.target} u={child.u} s={child.s} labels={child.u.actions}
+    <SeatBox primary layout={child.u.protocol?.layout_preset} name={child.link.target} u={child.u} s={child.s} labels={child.u.actions}
       roles={Object.keys(child.s.actors).map(k=>child.u.roles[k])} values={{}}
-      parent={{...child.flow,link:child.link,id:sid||previous.current,back:(child.link.return??child.link.back)!=null,
+      parent={{...child.flow,surface,link:child.link,id:sid||previous.current,back:(child.link.return??child.link.back)!=null,
         close:cancel=>{
           if(!cancel)mark(true)
           openChild(null)
@@ -213,11 +217,12 @@ export default function SeatBox({layout,library,name,roles,labels,u,s,values,pri
       <input ref={key} aria-label="服务密钥" type="password" autoComplete="off" placeholder="密钥（本地可留空）"/>
       <button disabled={busy} onClick={()=>run('probe')}>检测连接</button></div>}
   </>
-  function commitDecision(a,stop=false){
+  function commitDecision(a,stop=false,assist=false,answers={}){
     if(!pending||busy)return
     const i=view.actor
-    const pause=stop||due(pending.info.turn+1).length||(!primary&&!parent)
-    run(pause?'step':'auto',{[i]:a})
+    const pause=stop||(!primary&&!parent)
+    if(!view.legal.some(plan=>plan.length===a.length&&plan.every((x,j)=>x===a[j])))return
+    run(pause?'step':'auto',{[i]:a},{[i]:answers},assist?{[i]:view.info.turn}:{})
   }
   if(view.copy.stage)return <Stage view={view} surface={surface} switchView={switchView}
     parent={parent&&{cast:!!parent.cast,back:parent.back,artSource:parent.artSource}}

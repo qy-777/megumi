@@ -85,14 +85,14 @@ def request(port, path, payload=None, timeout=60):
         return response.status, response.read()
 
 
-def healthy(port, timeout=25):
+def wait_for_listener(server, thread, timeout=25):
+    """Uvicorn signals readiness after binding. /api/health scans the entire Mod library."""
     deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        try:
-            return json.loads(request(port, '/api/health', timeout=1)[1])
-        except (OSError, ValueError, urllib.error.URLError):
-            time.sleep(.1)
-    return None
+    while thread.is_alive() and time.monotonic() < deadline:
+        if server.started:
+            return True
+        thread.join(timeout=.05)
+    return False
 
 
 def stop(server, thread, timeout=5):
@@ -191,7 +191,7 @@ def isolated_check(port):
     server, thread = start_server(port)
     try:
         report = ({'ok': False, 'error': 'backend did not become healthy', 'port': port}
-                  if not healthy(port) else dict(probe(port), port=port))
+                  if not wait_for_listener(server, thread) else dict(probe(port), port=port))
     finally:
         stop(server, thread)
     line = json.dumps(report, ensure_ascii=False)
@@ -214,8 +214,14 @@ def launch(port):
         return 1
     server, thread = start_server(port)
     try:
-        if not healthy(port):
-            print('backend failed to start', file=sys.stderr)
+        if not wait_for_listener(server, thread):
+            logging.error('Desktop server did not start on port %s (thread alive: %s)',
+                          port, thread.is_alive())
+            if sys.platform == 'win32':
+                import ctypes
+                ctypes.windll.user32.MessageBoxW(
+                    None, f'本地服务启动失败（端口 {port}）。请查看日志：\n{paths.log_path()}',
+                    WINDOW_TITLE, 0x10)
             return 1
         webview.create_window(WINDOW_TITLE, f'http://127.0.0.1:{port}/',
                               width=WINDOW_SIZE[0], height=WINDOW_SIZE[1],

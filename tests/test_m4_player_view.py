@@ -59,7 +59,7 @@ def test_module_archive_flat_and_skin_replay_same_physics(name,tmp_path):
         replay=replay_bundle(import_bundle(other_bundle),bindings,config_hash=cfg)
         assert history_fingerprint(replay)==bundle['fingerprint']
     changed=tmp_path/'changed.yaml'
-    changed.write_text(docs['scenario'].replace('rounds: '+str(s.rounds),'rounds: 12'),encoding='utf8')
+    changed.write_text(docs['scenario'].replace('rounds: '+str(s.rounds),'rounds: '+str(s.rounds+1)),encoding='utf8')
     _,bindings,_,cfg=load(changed)
     assert cfg!=digest
     with pytest.raises(ValueError):
@@ -115,7 +115,11 @@ def test_protocol_conflict_rejected(tmp_path):
 
 
 def test_dual_signal_same_sender_and_actual_cost(client):
-    sid=begin(client,template='council_1627',seats={0:'human',1:'human',2:'script',3:'script'})
+    from pathlib import Path
+    from server import worlds
+    fixture=Path(__file__).parent/'fixtures'/'dual_signal.yaml'
+    worlds.import_package('dual_signal.yaml',fixture.read_bytes())
+    sid=begin(client,template='dual_signal',seats={0:'human',1:'human',2:'script',3:'script'})
     wait=advance(client,sid)
     assert wait['info']['actor']==0
     bundle=next(x for x in wait['legal'] if set(x)=={'release','ferry'})

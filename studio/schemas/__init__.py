@@ -50,6 +50,7 @@ class Action(Model):
 class Theory(Model):
     """Full MEGUMI interference parameters. Defaults reproduce the classic kernel."""
     matrices: tuple[Matrix,Matrix,Matrix] | None = None  # M_out, M_base, M_in
+    noise_prior: tuple[Prob, ...] | None = None
     meta_fp: Prob = 0                 # 虚警：未发现也产生记录
     source_attrition: Prob = 0        # M_src_attr：来源错归
     joint_det_corr: Prob = 0          # 联合发现相关性
@@ -151,7 +152,42 @@ class Availability(Model):
     remaining: int = Field(default=1,ge=1,strict=True)
 
 
+class ChannelModifier(Model):
+    """A one-step-lagged distortion, independent of detection and disclosure."""
+    target: Key
+    layer: Literal['out','base','in']
+    peer: Key | None = None
+    when: dict[Key,float] = Field(min_length=1)
+    fidelity_scale: Prob
+    # Optional relative weights for newly misread symbols, excluding the input.
+    weights: list[Prob] | None = None
+
+    def matches(self, sender, receiver):
+        owner,other=(receiver,sender) if self.layer=='in' else (sender,receiver)
+        return self.target==owner and self.peer in (None,other)
+
+
+class Encounter(Model):
+    require: list[Key] = Field(min_length=1)
+    private: bool = False
+
+
+class FollowUp(Model):
+    sender: Key
+    within: int = Field(ge=1)
+    answers: list[int] = Field(min_length=1)
+    partial: list[int] = Field(default_factory=list)
+
+
+class SocialRules(Model):
+    positions: dict[Key,Key] = Field(default_factory=dict)
+    meetings: dict[Key,Encounter] = Field(default_factory=dict)
+    requests: dict[Key,FollowUp] = Field(default_factory=dict)
+
+
 class RuntimeOptions(Model):
+    social: SocialRules | None = None
+    channel_modifiers: list[ChannelModifier] = Field(default_factory=list,max_length=64)
     observed_routes: dict[Key,Key] = Field(default_factory=dict)
     visible_fields: dict[Key,list[Key]] = Field(default_factory=dict)
     availability: dict[Key,Availability] = Field(default_factory=dict)
@@ -257,6 +293,9 @@ class ScenarioTemplate(Model):
                 raise ValueError('runtime.rules requires rules parser')
         if any(a.signal is not None and a.signal >= self.signal_count for a in pool):
             raise ValueError('action signal outside signal_count')
+        prior=self.theory.noise_prior
+        if prior is not None and (self.theory.matrices or len(prior)!=self.signal_count or abs(sum(prior)-1)>1e-9):
+            raise ValueError('noise_prior needs a distribution over signal_count symbols without theory.matrices')
         for layers in [self.theory.matrices,*(e.matrices for e in self.edges)]:
             if layers and any(m and len(m)!=self.signal_count for m in layers):
                 raise ValueError('matrix width must equal signal_count')
@@ -296,6 +335,32 @@ class ScenarioTemplate(Model):
             if rt.visible_fields.keys()-self.actors.keys() or any(
                     set(keys)-rt.initial_state.keys() for keys in rt.visible_fields.values()):
                 raise ValueError('unknown seat or visible state field')
+            for rule in rt.channel_modifiers:
+                if not any(rule.matches(e.source,e.target) for e in self.edges):
+                    raise ValueError('channel_modifiers requires a matching directed edge')
+                if rule.when.keys()-rt.initial_state.keys():
+                    raise ValueError('channel_modifiers requires declared state')
+                if rule.weights is not None and (len(rule.weights)!=self.signal_count or
+                        sum(x>0 for x in rule.weights)<2):
+                    raise ValueError('channel_modifiers.weights needs one weight per symbol and two positive entries')
+            if rt.social:
+                social=rt.social
+                for who,field in social.positions.items():
+                    if who not in self.actors or field not in rt.visible_fields.get(who,()):
+                        raise ValueError('social positions require owner-visible location fields')
+                for action in social.meetings.keys() | social.requests.keys():
+                    owners={k for k in self.actors if action in self.actor_actions(k)}
+                    if not owners or action not in {a.id for a in pool if not a.silent}:
+                        raise ValueError('social rules require a non-idle action with an owner')
+                    if action in social.meetings:
+                        need=set(social.meetings[action].require)
+                        if owners & need or (owners | need) - social.positions.keys():
+                            raise ValueError('social meetings require distinct participants with positions')
+                    if action in social.requests:
+                        q=social.requests[action]
+                        if (q.sender not in self.actors or q.sender in owners or set(q.answers)&set(q.partial)
+                                or any(x<0 or x>=self.signal_count for x in q.answers+q.partial)):
+                            raise ValueError('social requests need a peer and disjoint visible reply symbols')
             for action,gate in rt.availability.items():
                 if action not in {a.id for a in pool if not a.silent}:
                     raise ValueError('availability requires a known non-idle action')
@@ -476,7 +541,42 @@ class InboxRoute(Model):
     missing: str
 
 
+class AdvisorOptions(Model):
+    # Explicitly authorize a public local model and/or post-game event analysis.
+    public_rules: bool = False
+    reveal: bool = False
+
+
+class StagePlace(Model):
+    name: str = Field(min_length=1,max_length=64)
+    background: Asset
+
+
+class SceneCue(Model):
+    actor: Key
+    sender: Key | None = None
+    symbols: list[Symbol] = Field(min_length=1)
+    prompt: str = Field(min_length=1,max_length=250)
+    actions: list[Key] = Field(min_length=1)
+
+
+class Presentation(Model):
+    immersive: bool = False
+    title: str = Field(min_length=1,max_length=16)
+    renderer: Literal['folio','extension'] = 'folio'
+    sections: dict[str,list[Key]] = Field(default_factory=dict)
+    cues: list[SceneCue] = Field(default_factory=list,max_length=256)
+    annotations: dict[Symbol,str] = Field(default_factory=dict)
+
+
 class Stage(Model):
+    presentation: Presentation | None = None
+    badges: dict[Key,Asset] = Field(default_factory=dict)
+    credits: str = Field(default='',max_length=512)
+    position: dict[Key,Key] = Field(default_factory=dict)
+    places: dict[str,StagePlace] = Field(default_factory=dict)
+    objectives: dict[Key,str] = Field(default_factory=dict)
+    advisor: AdvisorOptions | None = None
     backgrounds: dict[int,Asset] = Field(default_factory=dict)
     poses: dict[Key,dict[Key,dict[str,Asset]]] = Field(default_factory=dict)
     tasks: dict[int,list[str]] = Field(default_factory=dict)
@@ -487,6 +587,7 @@ class Stage(Model):
     exit_label: str = ''
     welcome_back: str = ''
     priority: dict[Key,list[Key]] = Field(default_factory=dict)
+    fragments: dict[int,str] = Field(default_factory=dict)
     lines: dict[Key,dict[Key,dict[int,str]]] = Field(default_factory=dict)
     routes: dict[Key,InboxRoute] = Field(default_factory=dict)
     opening: dict[Key,str] = Field(default_factory=dict)
@@ -537,12 +638,30 @@ class UITemplate(Model):
                     any(set(row)-s.actors.keys() for row in v.priority.values()) or
                     any(not 1<=t<=s.rounds for t in v.locations.keys()|v.backgrounds.keys()|v.tasks.keys())):
                 raise ValueError('unknown stage actor or invalid time')
+            if (v.objectives.keys()|v.badges.keys())-s.actors.keys() or any(
+                    seat not in s.actors or field not in s.runtime.visible_fields.get(seat,())
+                    for seat,field in v.position.items()):
+                raise ValueError('stage.position requires owner-visible fields or unknown objective seat')
+            if v.presentation:
+                panel=v.presentation
+                symbols={'⊥',*(str(n) for n in range(s.signal_count))}
+                if (panel.annotations.keys()-symbols or
+                        any(not label.strip() or not ids or set(ids)-self.actions.keys()
+                            for label,ids in panel.sections.items())):
+                    raise ValueError('invalid stage.presentation section or annotation')
+                for cue in panel.cues:
+                    if (cue.actor not in s.actors or cue.sender and cue.sender not in s.actors
+                            or set(cue.symbols)-symbols
+                            or set(cue.actions)-set(s.actor_actions(cue.actor))):
+                        raise ValueError('stage.presentation cues require observed symbols and own actions')
             for seat,poses in v.poses.items():
                 if seat not in s.actors or poses.keys()-set(s.runtime.visible_fields.get(seat,())):
                     raise ValueError('stage.poses requires owner-visible fields')
             if v.reactions.keys()-s.actors.keys() or any(
                     str(n) not in {str(i) for i in range(s.signal_count)}|{'⊥'} for row in v.reactions.values() for n in row):
                 raise ValueError('invalid stage.reactions seat or signal')
+            if any(not 0<=n<s.signal_count for n in v.fragments):
+                raise ValueError('invalid symbol in stage.fragments')
             for route,cast in v.lines.items():
                 if route not in v.routes or cast.keys()-s.actors.keys() or any(
                         not 0<=n<s.signal_count for row in cast.values() for n in row):

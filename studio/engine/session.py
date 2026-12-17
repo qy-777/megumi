@@ -37,6 +37,7 @@ class Session:
         self.lock=Lock()
         self.transfers=[]
         self.pending={}
+        self.delegated=set()
         self.text={}
         self.rows=[]
         self.work=None
@@ -61,6 +62,7 @@ class Session:
         if not 0<=at_step<len(history):
             raise ValueError('resume before an existing decision')
         account.initial=dict(ext.get('initial',{}))
+        account.delegated={tuple(x) for x in ext.get('delegated',[]) if x[0]<at_step}
         prefix=history[:at_step]
         account.line=replace(account.line,history=prefix,
             world_state=prefix[-1].world_state if prefix else account.line.world_state.patch(account.initial),
@@ -117,7 +119,7 @@ class Session:
                 except StopAsyncIteration:
                     return
 
-    async def stream(self, actions=None, credentials=None, auto=False, texts=None, beliefs=None):
+    async def stream(self, actions=None, credentials=None, auto=False, texts=None, beliefs=None, *, delegated=None):
         keys=[x.get('api_key') for x in (credentials or {}).values() if x.get('api_key')]
         if any(k in text for text in (texts or {}).values() for k in keys):
             raise ValueError('secret in dialogue')
@@ -150,6 +152,12 @@ class Session:
                     if i in self.goals:
                         info['private_goal']=self.goals[i].prompt
                     menus[i]=(info,legal)
+                for actor,step in (delegated or {}).items():
+                    option=b.meta.get('stage_advisor')
+                    if (not option or not option.public_rules or step!=t or actor not in menus
+                            or actor not in (actions or {}) or actor in self.pending
+                            or not isinstance(self.seats[actor],HumanSeat)):
+                        raise ValueError('invalid delegation')
                 for i,(info,legal) in menus.items():
                     if isinstance(self.seats[i],HumanSeat) and i not in self.pending:
                         if i not in (actions or {}):
@@ -157,6 +165,10 @@ class Session:
                             yield dict(event='waiting',state=self.state,info=dict(info,budget=ctx.budgets[i].values,resource_names=b.meta.get("resource_names",())),legal=legal)
                             return
                         self.pending[i]=self.seats[i].choose(info,legal,action=actions[i])[0]
+                        if i in (delegated or {}):
+                            self.delegated.add((t,i))
+                        else:
+                            self.delegated.discard((t,i))
                         self.estimates[i]=(beliefs or {}).get(i,{})
                         if (texts or {}).get(i):
                             self.text[i]=texts[i]
@@ -209,6 +221,8 @@ class Session:
                         meta['rationale']=''
                     act,parsed=await resolve(b,info,legal,act,text,config,self.budget,getattr(seat,'transport',None))
                     record=dict(rationale='',retry_count=0,fallback=False,latency_ms=0,action_probs={})
+                    if (t,i) in self.delegated:
+                        record['delegated']=True
                     if opts and opts.availability:
                         record['alternatives']=tuple(a[0] for a in legal if len(a)==1)
                     belief=score_beliefs(opts,meta.pop('belief',self.estimates.get(i)),ctx.world_state.state)
@@ -251,7 +265,7 @@ class Session:
                     self.rows.extend(deliver(rec,{i:text for i,_,_,text in decisions}))
                 self.text.clear()
                 self.estimates.clear()
-                actions=None
+                actions=delegated=None
                 self.pending.clear()
                 if new.world_state.terminated or new.t==b.rounds:
                     self.state='FINISHED'
@@ -276,6 +290,8 @@ class Session:
             if self.line.rng.actor_ids:
                 bundle['rng_version']=2
             analysis=[[r.t,i,dict(m['belief'])] for r in h for i,m in r.decision_meta.items() if m.get('belief')]
+            if self.delegated:
+                bundle['delegated']=[list(x) for x in sorted(self.delegated) if x[0]<len(h)]
             if analysis:
                 bundle['analysis']=analysis
         if self.transfers:
@@ -286,6 +302,7 @@ class Session:
         decisions=[dict(intent=m['intent'],actual=m['actual'],trembled=m['trembled'],
                         logical_round=m['logical_round'],phase=m['phase'],turn=r.t,actor=i,rationale=m['rationale'],retry_count=m['retry_count'],
                         fallback=m['fallback'],actions=[e.action_id for e in r.events[i]],
+                        **({'delegated':True} if m.get('delegated') else {}),
                         **({'alternatives':m['alternatives']} if 'alternatives' in m else {}))
                    for r in h for i,m in r.decision_meta.items()]
         model_rows=[m for r in h for i,m in r.decision_meta.items() if isinstance(self.seats[i],LLMSeat)]

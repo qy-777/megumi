@@ -115,6 +115,9 @@ def project(b,ctx,i,rows):
             info['summary']=dict(Counter(str(v) for t,_,v in projected.observations if t<start))
         projected=private_filter(ctx.history[start:],i,ctx.t)
         info['observations']=projected.observations
+    if opts.social:
+        from .social import project_social
+        info.update(project_social(b,ctx,i))
     if opts.observed_routes:
         info['routes']=observed_routes(b,ctx.history[start:],i)
     if opts.dialogue:
@@ -128,8 +131,12 @@ def project(b,ctx,i,rows):
         info['objective']=tuple(objective(projected,ctx.budgets[i]))
     compiler=b.meta.get('compiler')
     if 'channel' in opts.observation and compiler and b.channel==compiler.channel:
-        info['channel']={f'{x}:{y}':dict(zip(('out','base','in'),m))
-                         for (x,y),m in compiler.matrices.items() if i in (x,y)}
+        visible = set(info.get('visible',{}))
+        info['channel']={f'{x}:{y}':{
+            layer:tuple(compiler.channel_row((x,y),layer,k,ctx.history,visible=visible)
+                        for k in range(len(m[0])))
+            for layer in ('out','base','in')}
+            for (x,y),m in compiler.matrices.items() if i in (x,y)}
     return info
 
 

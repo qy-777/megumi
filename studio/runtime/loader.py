@@ -58,7 +58,14 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
     if manifest.get('engine') and manifest.get('hook_sha256'):
         spec['hook_sha256']=manifest['hook_sha256']
     # Ordered actor names matter for action logs despite stable random coordinates.
-    physics = hash_config(SEMANTICS, list(scenario.actors), scenario.model_dump(mode='json'), spec)
+    physical = scenario.model_dump(mode='json')
+    if scenario.theory.noise_prior is None:
+        physical['theory'].pop('noise_prior', None)
+    if scenario.runtime and not scenario.runtime.channel_modifiers:
+        physical['runtime'].pop('channel_modifiers', None)
+    if scenario.runtime and not scenario.runtime.social:
+        physical['runtime'].pop('social', None)
+    physics = hash_config(SEMANTICS, list(scenario.actors), physical, spec)
     # Slot integrity covers the installed protocol. Playback preferences are local.
     digest = hash_config(physics, manifest.get('ui_protocol',{}))
     opts = scenario.runtime
@@ -69,6 +76,7 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
     b, seq = build_runtime(scenario, manifest, folder, sandbox=True if data_only else sandbox)
     tags = manifest.get('ui_protocol',{}).get('action_tags',{})
     b = b.replace_meta(settings=settings, overrides=overrides, action_tags=tags,
+                       stage_advisor=ui.stage.advisor if ui.stage else None,
                        controls_map=ui.tuning.controls if ui.tuning else {},
                        physics_hash=physics, config_hash=digest, semantics=SEMANTICS,
                        hook_sha256=manifest.get('hook_sha256'))
