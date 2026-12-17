@@ -8,7 +8,7 @@ from runtime.inspection import projection, inspect_world
 from runtime.loader import compile_docs, parse
 
 
-async def run(raw, name, seed, controls, random_roles, changes):
+async def run(raw, name, seed, controls, random_roles, changes, seat=None):
     if len(raw.encode()) > 128000 or type(seed) is not int or not 0 <= seed <= 2**32-1:
         raise ValueError('文件超过 128 KB 或种子越界')
     if controls.keys() - {'reach','visibility','noise_out','noise_base','noise_in'}:
@@ -34,16 +34,27 @@ async def run(raw, name, seed, controls, random_roles, changes):
              for target in row.get('targets') or [] for v in row['variants']}
     seats = {i: ScriptSeat(random=names[i] in random_roles) for i in b.actors}
     game = Session(b,seats.copy(),seed,ops)
+    if seat is not None and (type(seat) is not int or seat not in seats):
+        raise ValueError('席位不存在')
     overrides = {}
     for t,i,plan in changes:
         if (type(t) is not int or not 0<=t<b.rounds or type(i) is not int or i not in seats
                 or not isinstance(plan,list) or not plan or t in overrides):
             raise ValueError('无效干预')
+        if seat is not None and i!=seat:
+            raise ValueError('只能提交自己的行动')
         overrides[t]=(i,plan)
 
     frames = []
     while game.state != 'FINISHED':
         step = game.line.t
+        if seat is not None and step not in overrides:
+            menu = projection(game,seat)
+            if menu['active'] and menu['legal'] and menu['legal']!=['idle']:
+                if overrides:
+                    raise ValueError('不能跳过未提交的决定')
+                # Return only the same private projection as a live seat.
+                return dict(decision=menu, rounds=b.rounds)
         menus = [projection(game,i) for i in seats]
         before = inspect_world(game)
         game.seats = seats.copy()

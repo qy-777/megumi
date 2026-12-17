@@ -1,3 +1,4 @@
+import {watchGame} from './night.js'
 import {planMenu} from './menu.js'
 
 const $=q=>document.querySelector(q)
@@ -11,7 +12,7 @@ const tones={accurate:'#097d68',distorted:'#cc5335',content_missing:'#aa7014',un
 const fields={reach:'发现倍率',visibility:'内容可见度',noise_out:'表达保真度',noise_base:'传播保真度',noise_in:'解码保真度'}
 const sheet=$('#sheet'),body=$('#body')
 let catalog,world,run,base,request,step=0,lens='all',layer='information',focus=0,edge=0,playing,worker,toast,timeout,busy=false
-let prior
+let prior,player
 const name=i=>esc(run.roles[i]??i)
 const action=x=>esc(txt(run.labels,x))
 const symbol=n=>n==null?'—':n==='∅'?'未察觉':n==='⊥'?'只知联络':esc(run.values[n]??n)
@@ -63,7 +64,7 @@ function compute(item,config,accept){
 }
 const initial=w=>({seed:w.seed,controls:{},random_roles:[],changes:[]})
 function openWorld(w){
-  pause();world=w;request=initial(w);run=base=w.initial;prior=null
+  pause();player=null;document.body.classList.remove('in-seat');world=w;request=initial(w);run=base=w.initial;prior=null
   step=0;lens='all';layer='information'
   $('#world').innerHTML=opts(catalog.map((x,i)=>[i,x.initial.title]),catalog.indexOf(w))
   resetFocus();render()
@@ -74,6 +75,7 @@ function select(t){
   resetFocus();render()
 }
 function render(){
+  if(player)return decision()
   const f=record(),l=f.last
   const choices=run.roles.map((r,i)=>[i,r])
   const timeline=run.frames.map((row,i)=>{
@@ -84,7 +86,7 @@ function render(){
     <span class="sub">种子 ${request.seed}　/　${run.roles.length} 席</span></div>
     <div class="time"><button data-do="play" class="solid">${playing?'Ⅱ 暂停':'▶ 播放'}</button>
     <div class="track">${timeline}</div><button data-do="next">${step===run.frames.length-1?'回到开头':'下一步 →'}</button></div>
-    <div class="tools"><div class="tabs">${button('all','全局观察',lens==='all'?'selected':'')}${button('pair','并排对照',lens==='pair'?'selected':'')}
+    <div class="tools"><button data-do="join" class="join">亲自下场 →</button><div class="tabs">${button('all','全局观察',lens==='all'?'selected':'')}${button('pair','并排对照',lens==='pair'?'selected':'')}
     <select aria-label="单席视角" id="perspective" class="${typeof lens==='number'?'selected':''}">${opts([['','单席视角'],...choices],lens)}</select></div>
     <div class="grow"></div>${prior?button('back','撤销分叉'):''}${button('fork','改这一步 ↗','fork')}</div>
     ${lens==='all'?`<div class="panels">
@@ -322,7 +324,7 @@ function poster(){
 
 $('#world').onchange=e=>openWorld(catalog[+e.target.value])
 $('#configure').onclick=settings
-$('#share').onclick=share
+$('#share').onclick=()=>isNight()?night.share():share()
 document.addEventListener('change',e=>{
   if(e.target.id==='layer'){layer=e.target.value;render()}
   if(e.target.id==='perspective'){lens=e.target.value===''?'all':+e.target.value;render()}
@@ -335,7 +337,7 @@ function rules(){
   <p>每次改写只接管指定步骤的一席。其他决定按规则重算。对照记录属于这颗种子，不能推断普遍效果。</p>
   <details><summary>查看原始世界定义</summary><pre>${esc(world.raw)}</pre></details>${button('yaml','下载世界 YAML')}`)
 }
-const commands={
+const commands={join,
   all(){lens='all';render()},
   pair(){lens='pair';render()},
   next(){select((step+1)%run.frames.length)},
@@ -395,10 +397,115 @@ function restore(){
     })
   }catch{notify('分享链接无法识别，已保留当前实验')}
 }
+let night
+const isNight=()=>document.body.classList.contains('night')
+function mode(flag){
+  pause()
+  document.body.classList.toggle('night',flag)
+  $('#share').textContent=flag?'分享挑战 ↗':'分享实验 ↗'
+  $('#watch').setAttribute('aria-pressed',String(flag))
+  $('#explore').setAttribute('aria-pressed',String(!flag))
+  if(flag)night.render()
+  else if(run)render()
+  else openWorld(catalog[0])
+  window.scrollTo(0,0)
+}
+function inspectShift(c,r){
+  if(!c)return mode(false)
+  const w=catalog.find(x=>x.id==='watch')
+  const config={...initial(w),seed:c.seed}
+  const changes=r.asked?[[1,1,['query']],[3,1,[r.act]]]:[[1,1,[r.act]]]
+  compute(w,config,original=>{
+    compute(w,{...config,changes},result=>{
+      if(result.bundle.fingerprint!==c.hashes[(r.asked?'query-':'')+r.act])
+        throw Error('引擎重放与题库不一致，请刷新页面。')
+      mode(false)
+      openWorld(w)
+      base=original
+      prior={run:base,request:config,step:0,prior:null}
+      run=result;request={...config,changes}
+      select(0)
+    })
+  })
+}
 async function init(){
-  catalog=await (await fetch('./examples.json')).json()
-  openWorld(catalog[0])
-  boot()
-  restore()
+  const [data,items]=await Promise.all(['watch','examples'].map(k=>fetch('./'+k+'.json').then(r=>r.json())))
+  catalog=items
+  night=watchGame({root:$('#root'),data,modal,replay:inspectShift,download,pickSeat})
+  night.start(location.hash)
+  $('#watch').onclick=()=>mode(true)
+  $('#explore').onclick=()=>mode(false)
+  $('#status').textContent='本机推演 · 题目已核对重放'
+  const incoming=location.hash&&!location.hash.startsWith('#night/')
+  mode(!incoming)
+  if(incoming)restore()
 }
 init().catch(e=>notify('页面加载失败，请刷新。'+e.message))
+
+function pickSeat(){
+  modal('直接扮演一席',`<p>选择一个世界。不预览原局，打完再揭晓其他人的决定。</p>
+    <select id="seatWorld" aria-label="选择世界">${opts(catalog.map((w,i)=>[i,w.initial.title]),0)}</select>
+    <div id="seatOptions" class="pick"></div>`)
+  const choose=()=>{
+    const item=catalog[+$('#seatWorld').value]
+    $('#seatOptions').innerHTML=item.initial.roles.map((r,i)=>`<button data-seat="${i}">${esc(r)}</button>`).join('')
+    for(const b of body.querySelectorAll('[data-seat]')){
+      b.onclick=()=>advanceSeat(+b.dataset.seat,[],item)
+    }
+  }
+  $('#seatWorld').onchange=choose
+  choose()
+}
+function join(){
+  modal('你来扮演谁？',`<p>从开局开始，你只看这一席收到的消息。其他人按当前设置行动。你之前在观察台改写的决定不会带入。</p>
+    <div class="pick">${run.roles.map((_,i)=>`<button data-join="${i}">${smallButton(i)} ${name(i)}</button>`).join('')}</div>
+    <p>这是公开体验。若你已经读过全局记录，可以先在实验设置里换个种子。</p>`)
+  for(const b of body.querySelectorAll('[data-join]'))b.onclick=()=>advanceSeat(+b.dataset.join,[])
+}
+function advanceSeat(seat,changes,item=null){
+  const config={...(item?initial(item):request),changes}
+  compute(item||world,{...config,seat},result=>{
+    if(result.decision){
+      if(item){
+        document.body.classList.remove('night')
+        openWorld(item)
+        mode(false)
+      }
+      player={seat,changes,...result}
+      document.body.classList.add('in-seat')
+      sheet.close()
+      decision()
+      return
+    }
+    if(!changes.length)return notify('这席本局没有可自主选择的行动，请换一席。')
+    prior={run,request,step,prior}
+    player=null;document.body.classList.remove('in-seat')
+    run=result;request=config;lens='all'
+    select(changes.at(-1)[0])
+    notify('本局结束，已揭晓全局。下方可对照原策略。')
+  })
+}
+function decision(picks=[]){
+  const {seat,changes,decision:m,rounds}=player
+  const {info,legal,plans,space}=m
+  const {next,exact}=planMenu(plans||[],picks,space)
+  $('#root').innerHTML=`<div class="intro"><div><h1>${esc(run.title)}</h1>
+      <p>${name(seat)}　·　第 ${m.step+1} / ${rounds} 步　·　私有视角</p></div>
+      <button id="leave">退出对局</button></div>
+    <div class="panels">
+      <section><h2>你收到的消息</h2>
+      ${info.events?.length?info.events.slice().reverse().map(e=>`<div class="entry"><small>第 ${e.turn+1} 步 · ${name(e.sender)}</small><b>${symbol(e.symbol)}</b></div>`).join(''):'<p>目前没有收到消息。</p>'}
+      <div class="facts">${facts(info.visible)}${facts(info.estimates)}</div>
+      <h3>你的决定</h3>
+      ${changes.map(([t,i,p])=>`<p>第 ${t+1} 步　${listPlan(p)}</p>`).join('')||'<p>还没有提交行动。</p>'}</section>
+      <section><h2>这一步怎么做？</h2>
+      <div class="facts">${info.budget.map((v,j)=>`<span>${axis(run.resources[j])}　${fmt(v)} → <b>${fmt(Math.max(0,v-picks.reduce((sum,x)=>sum+run.costs[x][j],0)))}</b></span>`).join('')}</div>
+      <div class="pick">${legal.map((x,i)=>`<button data-pick="${i}" ${next.has(x)?'':'disabled'}>${action(x)}<small>${run.resources.map((k,j)=>run.costs[x][j]?axis(k)+' −'+fmt(run.costs[x][j]):'').filter(Boolean).join(' · ')||'免费'}</small></button>`).join('')}</div>
+      <div class="chips">${picks.map((x,i)=>`<button data-remove="${i}">${action(x)} ×</button>`).join('')||'选择你的行动。允许组合时可继续添加。'}</div>
+      <button class="solid wide" id="submit" ${exact?'':'disabled'}>提交本步 →</button></section>
+    </div>`
+  for(const b of document.querySelectorAll('[data-pick]'))b.onclick=()=>decision([...picks,legal[b.dataset.pick]])
+  for(const b of document.querySelectorAll('[data-remove]'))b.onclick=()=>decision(picks.filter((_,i)=>i!==+b.dataset.remove))
+  $('#submit').onclick=()=>advanceSeat(seat,[...changes,[m.step,seat,exact]])
+  $('#leave').onclick=()=>{player=null;document.body.classList.remove('in-seat');render()}
+}

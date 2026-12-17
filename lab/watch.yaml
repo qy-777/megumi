@@ -1,0 +1,68 @@
+rounds: 1
+signal_count: 3
+actors:
+  beacon:
+    budget: {time: 1}
+    actions: [clear, fog]
+    reactions:
+      - {choose: {clear: 0.5, fog: 0.5}}
+  dispatch:
+    budget: {time: 2}
+    actions: [release, cancel, query]
+    reactions:
+      - {sender: beacon, signals: ["0"], choose: {release: 1}}
+      - {sender: beacon, signals: ["1"], choose: {cancel: 1}}
+      - {sender: patrol, signals: ["0"], choose: {release: 1}}
+      - {sender: patrol, signals: ["1", "⊥"], choose: {cancel: 1}}
+      - {choose: {idle: 1}}
+  patrol:
+    budget: {time: 1}
+    actions: [confirm_clear, confirm_fog]
+    reactions:
+      - {when: {reading: 1}, choose: {confirm_fog: 1}}
+      - {when: {reading: 0}, choose: {confirm_clear: 1}}
+edges:
+  - {source: beacon, target: dispatch, detection: 1, matrices: [null, [[0.7, 0.3, 0], [0.3, 0.7, 0], [0, 0, 1]], null]}
+  - {source: dispatch, target: patrol, detection: 1}
+  - {source: patrol, target: dispatch, detection: 1, disclosure: 0.90, matrices: [null, [[0.95, 0.05, 0], [0.05, 0.95, 0], [0, 0, 1]], null]}
+actions:
+  - {id: clear, cost: {time: 1}, signal: 0}
+  - {id: fog, cost: {time: 1}, signal: 1}
+  - {id: release, cost: {time: 1}}
+  - {id: cancel, cost: {time: 1}}
+  - {id: query, cost: {time: 1}, signal: 2}
+  - {id: confirm_clear, cost: {time: 1}, signal: 0}
+  - {id: confirm_fog, cost: {time: 1}, signal: 1}
+runtime:
+  phases:
+    - {id: forecast, active: [beacon]}
+    - {id: order, active: [dispatch]}
+    - {id: check, active: [patrol]}
+    - {id: deadline, active: [dispatch]}
+  initial_state: {reading: 0, signed: 0, asked: 0, sailing: 0}
+  visible_fields: {patrol: [reading], dispatch: [signed, asked]}
+  effects:
+    - {actions: [fog], set_state: {reading: 1}}
+    - {actions: [release], set_state: {signed: 1, sailing: 1}}
+    - {actions: [cancel], set_state: {signed: 1}}
+    - {actions: [query], set_state: {asked: 1}}
+  availability:
+    release: {below: {signed: 1}}
+    cancel: {below: {signed: 1}}
+    query: {remaining: 3}
+    confirm_clear: {received: {sender: dispatch, symbols: ["2"], within: 1}}
+    confirm_fog: {received: {sender: dispatch, symbols: ["2"], within: 1}}
+ui:
+  title: 夜航值班室
+  intro: 雾区的灯塔发出通航报告。调度员可签发命令，或先叫巡逻艇复测。签字后无法撤回。
+  roles: {beacon: 灯塔, dispatch: 调度员, patrol: 巡逻艇}
+  values: [航道清晰, 大雾封航, 请求复测]
+  actions:
+    clear: 报告航道清晰
+    fog: 报告大雾封航
+    release: 放行
+    cancel: 停航
+    query: 请求复测
+    confirm_clear: 复测航道清晰
+    confirm_fog: 复测大雾封航
+    idle: 等待

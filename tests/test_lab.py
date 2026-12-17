@@ -78,3 +78,47 @@ class LabTests(unittest.TestCase):
         self.assertTrue(all(not p['events'] for f in a['frames'] for p in f['private']))
         self.assertEqual(a, trial(controls={'reach':0}))
         self.assertNotEqual(a['bundle']['fingerprint'], trial()['bundle']['fingerprint'])
+
+    def test_play_yields_only_one_private_seat_then_matches_replay(self):
+        def play(*moves):
+            return asyncio.run(run(SOURCE,'dispatch',14,{},[],list(moves),seat=1))
+        before = play()
+        self.assertEqual(set(before), {'decision','rounds'})
+        self.assertEqual(before['decision']['info']['actor'], 1)
+        self.assertEqual(before['decision']['info']['events'], [])
+        move = [0,1,['idle']]
+        second = play(move)
+        self.assertEqual(second['decision']['info']['observations'], ((0,0,0),))
+        self.assertNotIn('state',second['decision']['info'])
+        moves = [move,[1,1,['hold']],[2,1,['idle']]]
+        self.assertEqual(play(*moves), trial(*moves))
+        for invalid in ([[0,0,['warn']]], [[1,1,['hold']]]):
+            with self.assertRaises(ValueError):
+                play(*invalid)
+
+    def test_public_strategy_by_information_set(self):
+        from lab.watch import strategy
+        clear, fog = strategy()
+        self.assertAlmostEqual(clear['clear'], .7)
+        self.assertAlmostEqual(clear['scores']['release'], 10*.7 - 12*.3)
+        self.assertAlmostEqual(fog['scores']['cancel'], 10*.7 - 4*.3)
+        self.assertAlmostEqual(clear['after']['1']['clear'], .7*.05/(.7*.05 + .3*.95))
+        for row in (clear,fog):
+            self.assertAlmostEqual(sum(x['prob'] for x in row['after'].values()), 1)
+            self.assertAlmostEqual(row['after']['⊥']['clear'],row['clear'])
+            self.assertGreater(row['query']-1,max(row['scores'].values()))
+            self.assertLess(row['query']-6,max(row['scores'].values()))
+        self.assertAlmostEqual(clear['query'], 8.602)
+        self.assertAlmostEqual(fog['query'], 8.698)
+
+    def test_challenge_uses_real_orders_and_reproducible_branches(self):
+        from lab.watch import deck, RAW
+        sample=asyncio.run(deck(run, count=1))['cases'][0]
+        self.assertEqual(len(set(sample['hashes'].values())),4)
+        match=asyncio.run(run(RAW,'watch',0,{},[],[[1,1,['query']],[3,1,['release']]]))
+        self.assertEqual(match['bundle']['fingerprint'],sample['hashes']['query-release'])
+        self.assertEqual(match['frames'][1]['menus'][1]['info']['events'][0]['symbol'],sample['first'])
+        self.assertEqual(match['frames'][3]['menus'][1]['info']['events'][-1]['symbol'],sample['reply'])
+        self.assertNotIn('reading',match['frames'][1]['menus'][1]['info']['visible'])
+        with self.assertRaisesRegex(ValueError,'illegal'):
+            asyncio.run(run(RAW,'watch',0,{},[],[[1,1,['release']],[3,1,['cancel']]]))
