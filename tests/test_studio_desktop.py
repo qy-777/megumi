@@ -85,10 +85,13 @@ def test_theory_parameters_and_single_edge_matrices():
     noisy = ScenarioTemplate.model_validate(data)
     assert noisy.theory.meta_fp == .2
     base = World(s, 11, 64)
-    other = World(noisy, 11, 64)
+    # Validate the independent matrix edit, then explicitly reject the unsupported combination.
+    other = World(noisy.model_copy(update={'theory':s.theory}), 11, 64)
     assert other.layers[0] != base.layers[0]
-    assert client.post('/api/validate', json={'scenario': json.dumps(data),
-        'ui': u.model_dump_json()}).status_code == 200
+    assert client.post('/api/validate',json={'scenario':other.s.model_dump_json(),
+        'ui':u.model_dump_json()}).status_code==200
+    rejected=client.post('/api/validate',json={'scenario':json.dumps(data),'ui':u.model_dump_json()})
+    assert rejected.status_code==422 and 'theory.meta_fp' in rejected.text
     assert client.post('/api/validate', json={'scenario': json.dumps(
         {**data, 'theory': {**data['theory'], 'meta_fp': 1.4}}),
         'ui': u.model_dump_json()}).status_code == 422

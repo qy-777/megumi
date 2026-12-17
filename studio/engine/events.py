@@ -259,9 +259,8 @@ def relay_chain(H: History, ref: EventRef) -> Tuple[EventRef, ...]:
             break
         rec: StepRecord = H[cur.t]
         events = rec.events.get(cur.actor, ())
-        if cur.event_idx >= len(events):
-            break
-        parent = events[cur.event_idx].relay_from
+        event = next((e for e in events if e.event_idx == cur.event_idx), None)
+        parent = event.relay_from if event else None
         if parent is None or parent in seen:
             break
         chain.append(parent)

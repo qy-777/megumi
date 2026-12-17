@@ -9,18 +9,7 @@ from .world import World
 import yaml
 from . import ScenarioTemplate, UITemplate, SimulationBundle, METRICS, Controls
 
-ROOT = Path(__file__).resolve().parents[1] / 'templates'
-
-
-def parse(scenario, ui):
-    # No aliases: bound document expansion for editor submissions.
-    for raw in (scenario, ui):
-        if len(raw)>32000 or any(isinstance(e,yaml.AliasEvent) for e in yaml.parse(raw)):
-            raise ValueError('YAML exceeds 32000 characters or uses aliases')
-    s = ScenarioTemplate.model_validate(yaml.safe_load(scenario))
-    u = UITemplate.model_validate(yaml.safe_load(ui))
-    u.match(s)
-    return s,u
+from runtime.loader import parse, ROOT
 
 
 def load(directory):
@@ -35,6 +24,9 @@ def simulate(s,u,paths=1024,seed=20261215,overrides=None,device='cpu'):
     u.match(s)
     c = Controls.model_validate({**s.controls.model_dump(), **(overrides or {})})
     s = s.model_copy(update={'controls':c})
+    from runtime.capabilities import static_batch
+    if not static_batch(s):
+        raise ValueError("use compiled seat sessions for dynamic worlds")
     focus = [(e.source,e.target) for e in s.edges].index(s.focus) if s.focus else 0
     device='cpu'  # accelerator labels are ignored by the pure NumPy kernel
 
@@ -47,7 +39,7 @@ def simulate(s,u,paths=1024,seed=20261215,overrides=None,device='cpu'):
         counts=np.zeros((3,4))
         for _ in range(s.rounds):
             w.advance(w.decisions())
-            totals[:,0]+=w.points(focus)
+            totals[:,0]+=w.delivered(focus)
             totals[:,2]+=w.wrong[:,i]
             totals[:,3]+=w.alert[:,i]
             if detail:

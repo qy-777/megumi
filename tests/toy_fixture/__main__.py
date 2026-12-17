@@ -2,7 +2,7 @@
 import json
 from wsgiref.simple_server import make_server
 
-from api.engine import describe, run
+from tests.toy_fixture.engine import describe, run
 
 PATH = "/api/v1/minimal_toy"
 

@@ -32,7 +32,7 @@ def single_document(raw,name,origin='mod',*,local=None):
     from engine import adapter, sandbox
     from engine.ui_schema import REQUIRED_FIELDS, validate_ui_protocol
     from schemas import ScenarioTemplate
-    from schemas.simulate import parse
+    from runtime.loader import parse
     if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,31}',name):
         raise ValueError('YAML 文件名请用英文字母开头，最多 32 位字母、数字或下划线')
     if len(raw)>32000 or any(isinstance(e,yaml.AliasEvent) for e in yaml.parse(raw)):

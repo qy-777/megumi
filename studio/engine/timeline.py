@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Mapping, Tuple
 from .bindings import Bindings
 from .kernel import advance_record, initial_budgets, step
 from .protocols import History, ResourceVec, StepRecord, WorldState
-from .rng import CoordinateRNG
+from .rng import CoordinateRNG, for_world
 
 
 @dataclass(frozen=True)
@@ -37,8 +37,8 @@ class Timeline:
     def start(cls, b: Bindings, amount: float | None = None,
               rng: CoordinateRNG | None = None, step_fn=None) -> "Timeline":
         return cls(bindings=b, history=(), budgets=initial_budgets(b, amount),
-                   rng=rng or CoordinateRNG(), step_fn=step_fn,
-                   world_state=WorldState())
+                   rng=rng or for_world(b, 20261215), step_fn=step_fn,
+                   world_state=WorldState().patch(b.meta.get("initial_state", {})))
 
     @property
     def t(self) -> int:

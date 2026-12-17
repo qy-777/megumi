@@ -21,7 +21,8 @@ def replay(s,role,seed,actions,override=None):
     for t in range(s.rounds):
         choice=w.decisions()
         wanted=override[1] if override and override[0]==t+1 else actions[t]
-        choice[0,i]=w.ids.index(wanted) if wanted in w.ids else w.aidle[i]
+        candidate=w.ids.index(wanted)
+        choice[0,i]=candidate if w.legal(i)[0,candidate] else w.aidle[i]
         w.advance(choice)
         pay=float(w.personal(i)[0])
         per_round.append(pay)
@@ -92,9 +93,9 @@ def regret_analysis(s,role,seed,log,score=None):
     for name,patched in _ablations(s):
         try:
             value=replay(patched,role,seed,actions)['score']
-        except (ValueError,IndexError,KeyError):
-            continue
-        rows.append(dict(layer=name,score=value,delta=base-value))
+        except (ValueError,IndexError,KeyError) as exc:
+            raise ValueError(f"ablation {name}: {exc}") from exc
+        rows.append(dict(layer=name,score=value,delta=value-base))
     total=sum(max(r['delta'],0.) for r in rows)
     for r in rows:
         r['share']=max(r['delta'],0.)/total if total>1e-12 else 0.
@@ -125,18 +126,9 @@ def _payoff_tensor(s,reach):
     m=len(w.actions)
     tensor=np.zeros((n,4,m))
     for i,name in enumerate(w.names):
-        edges=np.flatnonzero(w.src==i)
+        from runtime.world import local_value
         for j,a in enumerate(w.actions):
-            v=int(w.signals[j])
-            if v<0 or not len(edges):
-                pay=0.
-            else:
-                cdf=w.cdf[edges,v]
-                p0=cdf[:,0]
-                p1=cdf[:,1]-cdf[:,0]
-                pay=float(np.mean(p1*(v==1)-s.false_cost*(p0*(v!=0)+p1*(v!=1))))
-            pay-=s.theory.time_weight*(a.cost[0]+a.cost[1])/20
-            tensor[i,:,j]=pay*w.allowed[i,j]
+            tensor[i,:,j]=local_value(w.line.bindings,i,(a.id,))*w.allowed[i,j]
         tensor[i]*=reach[i][:,None]
     return tensor
 

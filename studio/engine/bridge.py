@@ -1,19 +1,4 @@
-"""Main-path bridge: make custom Mod hooks and do() interventions take effect.
-
-The legacy ``schemas.simulate`` NumPy path is intentionally left as the default
-(zero regression). When a world's manifest declares engine semantics
-(``manifest.engine``), the functions here run the *same* mod through the
-immutable engine and return compact, JSON-safe summaries that the server
-attaches to its normal responses. There is no side channel: simulate / lint /
-replay all call through this module with the resolved bindings.
-
-Design invariants
-  * factual and counterfactual runs share the coordinate RNG, so a hook or a
-    do() operator changes only the coordinates it touches;
-  * results are keyed by actor / edge *ids* (not internal indices) so the
-    frontend can render them without knowing engine internals;
-  * exceptions from custom hooks become structured diagnostics, never a 500.
-"""
+"""Read-only diagnostics on compiled Studio worlds."""
 from __future__ import annotations
 
 from collections import Counter
@@ -74,10 +59,14 @@ def engine_summary(s, manifest, folder=None, *, seed: int = 20261215,
     scope_counter: Counter = Counter()
     relay_count = 0
 
+    from runtime.loader import scripted_history
+    from .replay_bundle import history_fingerprint
+    fingerprints=[]
     for ep in range(paths):
         try:
-            H = engine_run(b, seed=seed, episode_id=ep, interventions=seq.ops,
-                           guard=g, step_fn=None)
+            H = scripted_history(b,seed=seed,episode_id=ep,interventions=seq.ops,guard=g)
+            if ep<5:
+                fingerprints.append(history_fingerprint(H))
         except ContractViolation as exc:
             errors.append(exc.detail)
             break
@@ -92,20 +81,22 @@ def engine_summary(s, manifest, folder=None, *, seed: int = 20261215,
             obj_dim[name] = len(obj)
         for rec in H:
             # b.pairs and s.edges share the same order (see adapter.build_runtime).
-            for k, pair in enumerate(b.pairs):
-                obs_counter[(edge_keys[k], str(rec.observations.get(pair)))] += 1
-                disc_counter[(edge_keys[k], int(rec.discoveries.get(pair, 0)))] += 1
+            for (i,j,_), symbol in rec.event_observations.items():
+                edge = f"{actor_names[i]}->{actor_names[j]}"
+                obs_counter[(edge, str(symbol))] += 1
+                disc_counter[(edge, int(symbol != '∅'))] += 1
             for i, name in enumerate(actor_names):
-                action_counter[(name, str(rec.actions.get(i)))] += 1
+                for ev in rec.events[i]:
+                    action_counter[(name, str(ev.action_id))] += 1
 
     def _freq(counter, limit=64):
         return [dict(key=list(k) if isinstance(k, tuple) else str(k), count=n)
                 for k, n in counter.most_common(limit)]
 
-    episodes = max(1, paths - len(errors))
+    episodes = max(1, ep if errors else paths)
     return dict(
         backend="immutable-engine",
-        custom=has_custom_engine(manifest),
+        custom=has_custom_engine(manifest),fingerprints=fingerprints,
         seed=seed, paths=paths, rounds=b.rounds,
         interventions=seq.describe(),
         actors=actor_names, edges=edge_keys,
@@ -183,10 +174,15 @@ def engine_counterfactual(s, manifest, folder=None, *, seed: int = 20261215,
                                     sandbox=sandbox).ops
     else:
         ops = list(interventions)
-    factual = engine_run(b, seed=seed, episode_id=0, step_fn=None, interventions=seq.ops)
+    from runtime.loader import scripted_history
+    from .replay_bundle import scripted_bindings
+    factual = scripted_history(b, seed=seed, interventions=seq.ops)
+    if not 0 <= from_step <= len(factual):
+        raise ValueError('invalid fork step')
+    fixed=scripted_bindings(b,{(r.t,i): tuple(e.action_id for e in row)
+                         for r in factual for i,row in r.events.items()})
     ops = [*seq.ops, *ops]
-    prefix, branch = engine_replay(b, seed, factual, from_step=from_step,
-                                   interventions=ops, step_fn=None)
+    prefix, branch = engine_replay(fixed, seed, factual, from_step=from_step, interventions=ops)
     names = _actor_names(s)
     deltas: Dict[str, float] = {}
     for i, name in enumerate(names):

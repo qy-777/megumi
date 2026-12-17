@@ -304,7 +304,9 @@ def audit_bindings(b: Bindings, *, tol: float = TOL) -> Dict[str, Any]:
         detail = f"row-stochastic over {layer}"
         for s in symbols:
             try:
-                dist = b.channel(s, (), {}, None, 0, 1, layer, None)
+                from .rng import for_world
+                i,j=next(iter(b.pairs),(0,0))
+                dist = b.channel(s, (), {a:b.actions[0] for a in b.actors}, None, i, j, layer, for_world(b,0))
                 check_distribution(dist, tol=tol, where=layer, loc=loc)
             except ContractViolation as exc:
                 ok, detail = False, exc.message

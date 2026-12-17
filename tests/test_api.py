@@ -2,8 +2,8 @@ import io
 import json
 from unittest import TestCase
 
-from api.engine import describe, run
-from api.__main__ import application, PATH
+from tests.toy_fixture.engine import describe, run
+from tests.toy_fixture.__main__ import application, PATH
 
 
 class ApiTests(TestCase):

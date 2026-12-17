@@ -34,7 +34,7 @@ class SessionCheckpoint(Contract):
         bundle=import_bundle(self.bundle)
         ext=bundle.extension or {}
         if bindings is None:
-            from benchmark.environment import load
+            from runtime.loader import load
             _,bindings,ops,config_hash=load(bundle.world_id,settings=ext.get('settings'),
                                            overrides=ext.get('overrides'))
         if not config_hash or not bundle.verify(config_hash):

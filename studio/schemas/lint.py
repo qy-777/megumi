@@ -62,7 +62,9 @@ def lint(s,u,seed=20261215,paths=256,*,manifest=None,folder=None):
     add('ok','理论参数',f'{len(declared)} 项可配置：'+'、'.join(sorted(declared)),
         keys=sorted(declared))
 
-    if s.runtime is not None or any(isinstance(a.budget,dict) for a in s.actors.values()):
+    from runtime.capabilities import wiring,static_batch
+    report=wiring(s,manifest)
+    if not static_batch(s,manifest):
         dead,degenerate=_seat_checks(s,seed,paths,manifest,folder)
     else:
         w=World(s,seed,paths)
@@ -115,7 +117,7 @@ def lint(s,u,seed=20261215,paths=256,*,manifest=None,folder=None):
 
     levels={c['level'] for c in checks}
     status='error' if 'error' in levels else 'warn' if 'warn' in levels else 'ok'
-    return dict(status=status,checks=checks,dead_actions=dead,
+    return dict(status=status,checks=checks,wiring=report,dead_actions=dead,
         degenerate_edges=degenerate,inert_params=inert,
         paths=paths,rounds=s.rounds,seconds=round(perf_counter()-started,4),
         note=f'{paths} 条轨迹的诊断；通过不代表结论可推广。')

@@ -35,6 +35,8 @@ STAGE_RELAY = 9     # optional relay/forwarding draws
 STAGE_VERIFY = 10
 STAGE_EXECUTION = 11
 STAGE_OBJECTIVE = 12
+STAGE_DISTORTION = 13
+STAGE_AUDIT = 14
 
 
 def stable_id(name):
@@ -100,14 +102,32 @@ class CoordinateRNG:
 
     def uniform(self, t: int, stage: int, actor_i: int = -1, target_j: int = -1,
                 event_idx: int = -1) -> float:
-        return float(self.stream(t, stage, actor_i, target_j, event_idx).random())
+        if not self.actor_ids or not self.episode_id:
+            return float(self.stream(t, stage, actor_i, target_j, event_idx).random())
+        return float(self.uniform_batch(1,t,stage,actor_i,target_j,event_idx)[0])
+
+    def uniform_batch(self, size, t, stage, actor_i=-1, target_j=-1, event_idx=-1):
+        """One scalar per episode on a PCG64 coordinate lane, invariant to chunk size.
+        Multi-draw hook streams remain separately keyed by episode via stream().
+        """
+        if not self.actor_ids or size < 1 or self.episode_id + size > 2**32:
+            raise ValueError('invalid compiled coordinate range')
+        base = self.replace_episode(0).stream(t, stage, actor_i, target_j, event_idx)
+        base.bit_generator.advance(self.episode_id)
+        return base.random(size)
 
     def choice(self, options: Sequence[Hashable], probs: Sequence[float],
                t: int, stage: int, actor_i: int = -1, target_j: int = -1,
                event_idx: int = -1) -> Hashable:
         """Sample from a discrete distribution using this exact coordinate."""
-        rng = self.stream(t, stage, actor_i, target_j, event_idx)
         p = np.asarray(probs, dtype=float)
+        if self.actor_ids and self.episode_id:
+            if not len(p) or not np.isfinite(p).all() or (p < 0).any() or abs(p.sum()-1)>1.5e-8:
+                raise ValueError("invalid distribution")
+            cdf = p.cumsum()
+            u = self.uniform(t, stage, actor_i, target_j, event_idx)
+            return options[int(np.searchsorted(cdf/cdf[-1],u,side='right'))]
+        rng = self.stream(t, stage, actor_i, target_j, event_idx)
         # Index the original sequence: tuples/ActionEvent bundles must survive
         # intact (np.asarray would silently reshape equal-length bundles).
         return options[int(rng.choice(len(options), p=p))]

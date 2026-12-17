@@ -86,7 +86,9 @@ def compile_plan(source):
                 raise ValueError('sandbox forbids model network')
             opts = s.runtime
             hooks = folder_for(world)/'hooks.py'
-            worlds[world] = dict(config_hash=cfg,hooks=sha(hooks.read_bytes()) if hooks.exists() else None,
+            configs = worlds.get(world,{}).get("configs",{})
+            configs[digest(noise)] = cfg
+            worlds[world] = dict(configs=configs,config_hash=cfg,hooks=sha(hooks.read_bytes()) if hooks.exists() else None,
                 memory_window=opts.memory_window if opts else None,summary=opts.summary if opts else None,
                 probes=opts.model_dump()['belief_probe'] if opts else {},
                 scoring_roles={k:a.scoring_role for k,a in s.actors.items()},
@@ -123,7 +125,7 @@ def play(case, plan, manifest, limiter, transport):
     s,b,ops,cfg = load(world,overrides=noise)
     spec = manifest['worlds'][world]
     hooks=folder_for(world)/'hooks.py'
-    if cfg!=spec['config_hash'] or (sha(hooks.read_bytes()) if hooks.exists() else None)!=spec['hooks']:
+    if cfg!=spec['configs'][digest(noise)] or (sha(hooks.read_bytes()) if hooks.exists() else None)!=spec['hooks']:
         raise ValueError('world changed while running')
     seats, credentials = {}, {}
     for i,name in enumerate(s.actors):

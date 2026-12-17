@@ -15,7 +15,7 @@ import zipfile
 from pathlib import Path
 
 from desktop import paths
-from schemas.simulate import parse
+from runtime.loader import parse
 from runtime.files import read_folder, single_document, YAML_SUFFIXES
 from engine.sandbox import SandboxLimitError
 from contextvars import ContextVar

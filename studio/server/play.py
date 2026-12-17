@@ -1,5 +1,7 @@
 """Process-local private sessions. API credentials never enter a bundle or replay."""
-from concurrent.futures import ThreadPoolExecutor
+from engine.seats import HumanSeat, ScriptSeat, LLMSeat
+from engine.session import Session as SeatSession
+from engine.replay_bundle import history_fingerprint
 from threading import Lock
 from types import SimpleNamespace
 import json
@@ -12,7 +14,7 @@ from schemas import Model,Key
 from . import storage
 from schemas.world import World
 from schemas.attribution import regret_analysis
-from schemas.policies import BestResponsePolicy,LLMPolicy,RulePolicy,condition
+from schemas.policies import BestResponsePolicy,condition
 
 
 class AIConfig(Model):
@@ -53,8 +55,12 @@ class Session:
         self.template=getattr(config,'template','custom') or 'custom'
         for name in ai_roles:
             options=ai_roles[name] if isinstance(ai_roles,dict) else config
-            self.ai[name]=LLMPolicy(RulePolicy({}),base_url=options.base_url,
-                api_key=None,model=options.model)
+            self.ai[name]=dict(base_url=options.base_url,model=options.model,
+                               provider='custom' if options.base_url else 'openai')
+        seats={i:HumanSeat() if k==role else LLMSeat() if k in self.ai else ScriptSeat()
+               for i,k in enumerate(self.w.names)}
+        self.game=SeatSession(self.w.line.bindings,seats,seed)
+        self.game.line=self.w.line
 
     def resources(self,i):
         w=self.w
@@ -91,35 +97,19 @@ class Session:
             raise HTTPException(409,'本轮已结束')
         if req.action_id not in w.ids or not w.legal(self.i)[0,w.ids.index(req.action_id)]:
             raise HTTPException(422,'动作不存在或资源不足')
-        choices=w.decisions()
-        choices[0,self.i]=w.ids.index(req.action_id)
-        def npc(name):
-            j=w.names.index(name)
-            legal=[k for k,ok in zip(w.ids,w.legal(j)[0]) if ok]
-            obs=w.inbox(j) if w.turn else {}
-            history=[dict(inbox=x['inboxes'][name],action=x['actions'][name]) for x in self.log]
-            state=dict(persona=w.s.actors[name].persona,resources=self.resources(j),
-                actions=[dict(**a.model_dump(),label=self.ui.actions[a.id]) for a in w.actions if a.id in legal],
-                history=history,round=w.turn+1,default=w.ids[choices[0,j]],values=self.ui.values)
-            from copy import copy
-            policy=copy(self.ai[name])
-            if req.api_key:
-                policy.key=req.api_key.get_secret_value()
-            action, thought=policy.select_action(obs,legal,state)
-            self.ai[name].degraded=policy.degraded
-            return action, None if policy.key and policy.key in str(thought) else thought
-        thoughts={}
-        if self.ai:
-            with ThreadPoolExecutor(max_workers=len(self.ai)) as pool:
-                for name,(action,thought) in zip(self.ai,pool.map(npc,self.ai)):
-                    choices[0,w.names.index(name)]=w.ids.index(action)
-                    thoughts[name]=thought
-        w.advance(choices)
+        credentials={w.names.index(name):dict(options,api_key=req.api_key.get_secret_value()
+                     if req.api_key else '') for name,options in self.ai.items()}
+        list(self.game.events({self.i:(req.action_id,)},credentials))
+        rec=self.game.line.history[-1]
+        import numpy as np
+        choices=np.array([[w.ids.index(rec.actions[i]) for i in self.game.seats]])
+        w.advance(choices,settled=self.game.line)
+        thoughts={name:rec.decision_meta[j]['rationale'] for j,name in enumerate(w.names) if name in self.ai}
         self.score+=float(w.personal(self.i)[0])
         record=w.record()
         record['attention']=dict(zip(w.names,w.energy[0].tolist()))
         record.update(round=w.turn,thoughts=thoughts,inboxes={a:w.inbox(j) for j,a in enumerate(w.names)},
-                      fallback=[k for k,p in self.ai.items() if p.degraded],forks=[])
+                      fallback=[k for i,k in enumerate(w.names) if rec.decision_meta[i]["fallback"]],forks=[])
         for e,val in zip(w.s.edges,record['observations']):
             truth=record['truth'][e.source]
             if truth is not None and truth!=val:
@@ -163,7 +153,7 @@ class Session:
                         tips.append(dict(round=row['round'],actual=action,suggested=proposed,symbol=symbol))
                 blocked=row['blocked'][self.role]
                 previous=row['inboxes'][self.role]
-            self.result=dict(rounds=self.log,player_score=self.score/self.w.s.rounds,
+            self.result=dict(fingerprint=history_fingerprint(self.game.line.history),rounds=self.log,player_score=self.score/self.w.s.rounds,
                 reference=ref,suggestions=tips,seed=self.seed,
                 regret_analysis=regret_analysis(self.w.s,self.role,self.seed,self.log,
                                                 self.score/self.w.s.rounds),

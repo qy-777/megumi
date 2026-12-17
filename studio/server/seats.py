@@ -64,7 +64,7 @@ class Move(BaseModel):
 
 
 def install(app,resolve,limits,public):
-    from benchmark.chain import Chain,link_for
+    from runtime.chain import Chain,link_for
     sessions=OrderedDict()
     chains={}
     specs={}
@@ -187,7 +187,7 @@ def install(app,resolve,limits,public):
         spec=Start.model_validate(data['setup'])
         entry=read(req.template)
         if not entry or spec.template!=req.template or cp.bundle['world_id']!=req.template or (
-            hash_config(entry['scenario'],entry['ui'],entry['manifest'])!=cp.bundle['config_hash']):
+            resolve(world_id=req.template,settings=spec.settings,overrides=spec.overrides)['config_hash']!=cp.bundle['config_hash']):
             raise HTTPException(409,'世界或钩子已变化，无法读取旧存档')
         return dict(**open_session(spec,cp),next_step=cp.next_step,setup=data['setup'])
 

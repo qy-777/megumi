@@ -51,15 +51,11 @@ class Session:
         bundle=replay if isinstance(replay,ReplayBundle) else import_bundle(replay)
         ext=bundle.extension or {}
         if bindings is None:
-            from benchmark.environment import load
+            from runtime.loader import load
             _,bindings,ops,config_hash=load(bundle.world_id,settings=ext.get('settings'),
                                             overrides=ext.get('overrides'))
         if config_hash is None:
             raise ValueError('resume requires the source configuration hash')
-        if not ext:
-            bindings=bindings.meta.get('legacy_bindings',bindings)
-        if not ext.get('rng_version'):
-            bindings=bindings.replace_meta(stable_ids=())
         account=cls(bindings,seats,bundle.master_seed,ops,episode=bundle.episode_id,**kwargs)
         history=replay_bundle(bundle,account.line.bindings,config_hash=config_hash,interventions=ops)
         if not 0<=at_step<len(history):
@@ -150,6 +146,7 @@ class Session:
                     if not legal:
                         raise ValueError('no legal action')
                     info=project(b,ctx,i,self.rows)
+                    info.update(budget=ctx.budgets[i].values,resource_names=b.meta.get('resource_names',()))
                     if i in self.goals:
                         info['private_goal']=self.goals[i].prompt
                     menus[i]=(info,legal)
@@ -172,24 +169,39 @@ class Session:
                 async def choose(i):
                     info,legal=menus[i]
                     def evaluate(a,k):
-                        trial=replace(line,bindings=scripted_bindings(line.bindings,{(t,i):a}),
-                                      rng=line.rng.replace_episode(k+1))
-                        return self.score(i,trial.run(b.rounds-t,interventions=self.ops).history)
+                        from runtime.world import local_value
+                        return local_value(b,i,a)
                     seat=self.seats[i]
                     config=(credentials or {}).get(i,{})
                     opts=b.meta.get('options')
                     from runtime.world import scripted_choice
                     draw=line.rng.uniform(t,STAGE_ACTION,actor_i=i)
                     def script():
-                        visible=line.history
-                        if opts and opts.memory_window is not None:
-                            width=b.meta['phase_width']
-                            visible=visible[max(0,(t//width-opts.memory_window)*width):]
-                        return scripted_choice(b.meta['scenario'],i,legal,visible,
+                        # A declared strategy sees only its seat's projection and legal menu.
+                        from types import SimpleNamespace
+                        from .protocols import InfoSet
+                        from .rng import STAGE_BUNDLE
+                        class Menu(SimpleNamespace):
+                            def get(self,k,default=None):
+                                return getattr(self,k,default)
+                        bundle_policy=model.bundle_policy if model and model.simultaneous else None
+                        if bundle_policy or 'policy' in b.meta.get('declared_slots',()):
+                            private_info=InfoSet(actor=i,t=t,observations=info['observations'])
+                            mask={a:(a,) in legal for a in b.actions}
+                            if bundle_policy:
+                                dist=bundle_policy(private_info,mask,Menu(t=t,actor=i,legal_bundles=tuple(legal)))
+                                action=tuple(line.rng.choice(list(dist),list(dist.values()),t,STAGE_BUNDLE,actor_i=i))
+                            else:
+                                dist=b.policy(private_info,mask,dict(t=t,actor=i,budget=ctx.budgets[i],info=private_info))
+                                action=(line.rng.choice(list(dist),list(dist.values()),t,STAGE_ACTION,actor_i=i),)
+                            if action not in legal:
+                                raise ValueError('illegal declared policy output')
+                            return action
+                        return scripted_choice(b.meta['scenario'],i,legal,info,
                                                draw,line.rng.uniform(t,STAGE_VERIFY,actor_i=i))
                     private=dict(info,persona=b.meta.get('personas',{}).get(i,''))
                     act,meta=await seat.decide(private,legal,action=self.pending.get(i),
-                        draw=draw,evaluate=evaluate,script=script if 'scenario' in b.meta else None,
+                        draw=draw,evaluate=evaluate if isinstance(seat,SolverSeat) else None,script=script if 'scenario' in b.meta else None,
                         config=dict(config,dialogue=bool(opts and opts.dialogue)),budget=self.budget)
                     text=self.text.get(i) or meta.pop('utterance',None)
                     if any(k in (text or '') or k in meta.get('rationale','') for k in keys):
@@ -230,7 +242,7 @@ class Session:
                 for i,act,record,text in decisions:
                     selected[t,i]=act
                     metadata[i]=frozen(dict(record,action_probs=frozen(record['action_probs'])))
-                new=replace(line,bindings=scripted_bindings(line.bindings,selected)).advance(interventions=self.ops)
+                new=replace(line,bindings=scripted_bindings(line.bindings,selected)).advance(interventions=self.ops,guard=getattr(self,'guard',None))
                 rec=replace(new.history[-1],decision_meta=frozen(metadata))
                 self.line=replace(new,bindings=line.bindings,history=line.history+(rec,))
                 if b.meta.get('options') and b.meta['options'].dialogue:

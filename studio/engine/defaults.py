@@ -295,8 +295,9 @@ class CountObjective:
     def __call__(self, H_T: History, i: int) -> ObjectiveVector:
         contact = miss = 0
         for rec in H_T:
-            for (a, b), y in rec.observations.items():
-                if a != i:
+            records = rec.event_observations if rec.events else rec.observations
+            for pair, y in records.items():
+                if pair[0] != i:
                     continue
                 if y == CONTACT:
                     contact += 1

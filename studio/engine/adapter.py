@@ -249,7 +249,7 @@ def build_bindings(scenario, manifest: Mapping[str, Any] | None = None,
 
 def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
                   folder: str | Path | None = None, *,
-                  sandbox: bool | None = None, legacy=False) -> Tuple[Bindings, "do"]:
+                  sandbox: bool | None = None) -> Tuple[Bindings, "do"]:
     """Return ``(Bindings, do-sequence)`` for a scenario + Mod manifest.
 
     The default binding reproduces the classic model. Custom callables from a
@@ -260,6 +260,9 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
     manifest = manifest or {}
     decl = manifest.get("engine", {}) if isinstance(manifest, Mapping) else {}
     decl = decl if isinstance(decl, Mapping) else {}
+    unknown=set(decl)-set(SLOTS)-{'initial_budget','events','action_model','interventions'}
+    if unknown:
+        raise ValueError('unsupported engine field '+str(sorted(unknown)))
     sb = _sb(sandbox)
     _sandbox.assert_no_external_code(folder, sandbox_mode=sb)
     _sandbox.enforce_limits(sandbox_mode=sb, turns=scenario.rounds)
@@ -319,8 +322,8 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
     interventions = _parse_interventions(decl.get("interventions"), hooks, sandbox=sb)
     from runtime.world import WorldCompiler
     from schemas import ScenarioTemplate
-    if not legacy and isinstance(scenario,ScenarioTemplate):
-        b=WorldCompiler.compile(scenario).bind(b,scenario,decl,hooks).replace_meta(legacy_bindings=b)
+    if isinstance(scenario,ScenarioTemplate):
+        b=WorldCompiler.compile(scenario).bind(b,scenario,decl,hooks)
     _sandbox.enforce_limits(sandbox_mode=sb,turns=b.rounds)
     return b, interventions
 
@@ -344,7 +347,7 @@ def scan_contracts(worlds_module, *, sandbox: bool | None = None) -> Dict[str, A
             results.append(dict(name=name, status="default", has_custom=False))
             continue
         try:
-            from schemas.simulate import parse
+            from runtime.loader import parse
             s, _ = parse(entry["scenario"], entry["ui"])
             folder = entry.get("path")
             b, seq = build_runtime(s, manifest, folder, sandbox=sandbox)

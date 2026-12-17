@@ -151,7 +151,11 @@ def effective(req):
 
 @app.post('/api/validate')
 def validate(req: Request):
-    checked(req)
+    s,u=effective(req)
+    from runtime.capabilities import wiring
+    rejected={k:v for k,v in wiring(s).items() if v['status']=='UNSUPPORTED'}
+    if rejected:
+        raise HTTPException(422,dict(wiring=rejected))
     return {'valid': True}
 
 
@@ -162,6 +166,8 @@ def _engine_ctx(req):
     manifest = (entry or {}).get('manifest', {})
     folder = (entry or {}).get('path')
     engine_sandbox.assert_no_external_code(folder, sandbox_mode=sandbox_mode)
+    from runtime.world import apply_overrides as apply
+    apply(s,req.overrides)
     return s, manifest, folder
 
 
@@ -169,23 +175,24 @@ def _engine_ctx(req):
 def simulation(req: Request):
     s0, manifest, folder = _engine_ctx(req)
     sandbox_limits(turns=s0.rounds, episodes=req.paths)
-    bundle = simulate(*checked(req), req.paths, req.seed, req.overrides)
-    # Custom-hook Mods additionally run through the immutable engine; the extra
-    # section is additive so the strict SimulationBundle contract still holds.
+    from runtime.capabilities import static_batch
+    from runtime.world import require_supported
+    from runtime.loader import compile_docs
+    from engine.sandbox import call_with_timeout
     try:
+        require_supported(s0)
+        if static_batch(s0,manifest):
+            return simulate(s0,checked(req)[1],req.paths,req.seed)
         from engine.bridge import engine_summary
-        from engine.sandbox import call_with_timeout
-        s = s0
-        if engine_adapter.has_custom_engine(manifest):
-            bundle.engine = call_with_timeout(
-                engine_summary, s, manifest, folder, seed=req.seed,
-                paths=min(req.paths, 128), sandbox=sandbox_mode,
-                sandbox_mode=sandbox_mode)
+        report=call_with_timeout(engine_summary,s0,manifest,folder,seed=req.seed,paths=req.paths,
+                                 sandbox=sandbox_mode,sandbox_mode=sandbox_mode)
+        if report['contract']['violations']:
+            raise HTTPException(422,report['contract'])
+        return JSONResponse(dict(engine=report))
     except engine_sandbox.SandboxLimitError as exc:
         raise HTTPException(exc.status, exc.detail) from exc
-    except (ValueError, ImportError, TypeError, AttributeError, OSError):
-        raise HTTPException(422, 'invalid engine configuration')
-    return bundle
+    except (ValueError, ImportError, TypeError, AttributeError, OSError) as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 class CounterfactualRequest(Request):
@@ -264,6 +271,9 @@ class PresetUpdate(Model):
 
 def configured(req, role):
     s, u = effective(req)
+    from runtime.capabilities import static_batch
+    if not static_batch(s,_world_docs(req)['manifest']):
+        raise HTTPException(422,'This world requires /api/seats with an explicit seat roster')
     if role not in s.actors:
         raise HTTPException(422, '未知角色')
     return s, u
@@ -325,7 +335,10 @@ def solve(req: Solve):
 def solve_equilibrium(req: EquilibriumRequest):
     s, _ = effective(req)
     sandbox_limits(turns=s.rounds, episodes=req.paths, solver_iters=req.iterations)
-    return EquilibriumReference.solve(s, req.seed, min(req.paths, 1024), req.iterations)
+    from runtime.capabilities import static_batch
+    if not static_batch(s,_world_docs(req)['manifest']):
+        raise HTTPException(422,'use explicit solver seats for this world')
+    return EquilibriumReference.solve(s, req.seed, req.paths, req.iterations)
 
 
 @app.post('/api/lint')
@@ -585,7 +598,7 @@ class ReplayCounterfactualRequest(Request):
     episode_id: int = Field(default=0, ge=0, le=2**32-1)
 
 
-def _replay_context(req=None, world_id=None, data_only=False, settings=None, overrides=None, extension=None, legacy=False):
+def _replay_context(req=None, world_id=None, data_only=False, settings=None, overrides=None, extension=None):
     """Resolve (scenario, bindings, do-ops, config hash, action tags)."""
     from engine.adapter import build_runtime
     from engine.replay_bundle import hash_config
@@ -597,36 +610,18 @@ def _replay_context(req=None, world_id=None, data_only=False, settings=None, ove
             raise HTTPException(404, 'Unknown template')
         docs = dict(scenario=entry['scenario'], ui=entry['ui'],
                     manifest=entry.get('manifest', {}), folder=entry.get('path'))
+    from runtime.loader import compile_docs
     try:
-        s, labels = parse(docs['scenario'], docs['ui'])
+        s,b,ops,digest = call_with_timeout(compile_docs,docs,
+            settings=(extension or {}).get('settings',settings),
+            overrides=(extension or {}).get('overrides',overrides),
+            sandbox=sandbox_mode,data_only=data_only,sandbox_mode=sandbox_mode)
     except (ValueError, TypeError, yaml.YAMLError, RecursionError) as exc:
-        raise HTTPException(422, str(exc)) from exc
-    sandbox_limits(turns=s.rounds, episodes=req.paths if req and "paths" in req.model_fields_set else 1)
-    from runtime.world import tune
-    settings=(extension or {}).get('settings',settings or {})
-    overrides=(extension or {}).get('overrides',overrides or {})
-    s=tune(s,labels,settings)
-    sandbox_limits(turns=s.rounds*(len(s.runtime.phases) or 1) if s.runtime else s.rounds)
-    if data_only and extension and s.runtime and (s.runtime.parser=='hook' or 'objective' in s.runtime.observation) and not engine_sandbox.effective(sandbox_mode):
-        # Resolved action IDs suffice for a parser-only Mod. Never import the parser.
-        s.runtime=s.runtime.model_copy(update={'parser':'passthrough'})
-        docs['folder']=None
-    from runtime.world import apply_overrides
-    apply_overrides(s,overrides)
-    try:
-        b, seq = call_with_timeout(build_runtime, s, docs['manifest'], docs['folder'],
-                                   sandbox=True if data_only else sandbox_mode, sandbox_mode=sandbox_mode, legacy=legacy)
-    except ValueError as exc:
-        raise HTTPException(422,str(exc)) from exc
-    b=b.replace_meta(settings=settings,overrides=overrides,
-        initial_state=(extension or {}).get('initial',b.meta.get('initial_state',{})))
-    if not (extension or {}).get('rng_version'):
-        b=b.replace_meta(stable_ids=()) if data_only or req is not None else b
+        raise HTTPException(400 if settings else 422,str(exc)) from exc
+    sandbox_limits(turns=b.rounds, episodes=req.paths if req and "paths" in req.model_fields_set else 1)
     cfg = worlds.ui_config(docs['manifest'].get('name', '') or
                            (world_id or (req.template if req else 'unknown')))
-    return dict(s=s, bindings=b, ops=list(seq.ops),
-                config_hash=hash_config(docs['scenario'], docs['ui'],
-                                        docs['manifest']),
+    return dict(s=s, bindings=b, ops=list(ops),config_hash=digest,
                 action_tags=cfg['protocol']['action_tags'],
                 manifest=docs['manifest'], folder=docs['folder'])
 
@@ -634,12 +629,12 @@ def _replay_context(req=None, world_id=None, data_only=False, settings=None, ove
 @app.post('/api/replay/export')
 def replay_export(req: ReplayExportRequest):
     """Export the minimal deterministic battle-report bundle from a real run."""
-    from engine.kernel import run as kernel_run
+    from runtime.loader import scripted_history
     from engine.replay_bundle import (describe_history, export_bundle,
                                       history_fingerprint)
     from engine.sandbox import call_with_timeout
     from engine.telemetry import telemetry_report
-    ctx = _replay_context(req,legacy=True)
+    ctx = _replay_context(req)
     from engine.replay_bundle import validate_descriptor
     for item in req.interventions:
         validate_descriptor(item)
@@ -648,7 +643,7 @@ def replay_export(req: ReplayExportRequest):
         hooks = engine_adapter.load_hooks(ctx['folder'], sandbox=sandbox_mode)
         ops += list(engine_adapter._parse_interventions(
             req.interventions, hooks, sandbox=sandbox_mode).ops)
-    H = call_with_timeout(kernel_run, ctx['bindings'], seed=req.seed,
+    H = call_with_timeout(scripted_history, ctx['bindings'], seed=req.seed,
                           episode_id=req.episode_id, interventions=ops,
                           sandbox_mode=sandbox_mode)
     bundle = export_bundle(H, world_id=req.template,
@@ -674,7 +669,7 @@ def replay_import(req: ReplayImportRequest):
         bundle = import_bundle(req.bundle)
     except (ValueError, TypeError, KeyError) as exc:
         raise HTTPException(422, str(exc)) from exc
-    ctx = _replay_context(world_id=bundle.world_id, data_only=True, extension=bundle.extension, legacy=bundle.extension is None)
+    ctx = _replay_context(world_id=bundle.world_id, data_only=True, extension=bundle.extension)
     H = call_with_timeout(replay_bundle, bundle, ctx['bindings'],
                           config_hash=ctx['config_hash'],
                           interventions=ctx['ops'], sandbox=sandbox_mode,
@@ -692,13 +687,13 @@ def replay_import(req: ReplayImportRequest):
 def replay_counterfactual(req: ReplayCounterfactualRequest):
     """Fork at ``at_step`` under locked CRN and return a structured TimelineDiff."""
     from engine.counterfactual import CounterfactualRunner
-    from engine.kernel import run as kernel_run
+    from runtime.loader import scripted_history
     from engine.replay_bundle import history_fingerprint
     from engine.sandbox import call_with_timeout
     from engine.telemetry import telemetry_report
     if req.bundle is None:
         ctx = _replay_context(req)
-        H = call_with_timeout(kernel_run, ctx['bindings'], seed=req.seed,
+        H = call_with_timeout(scripted_history, ctx['bindings'], seed=req.seed,
                               episode_id=req.episode_id, interventions=ctx['ops'],
                               sandbox_mode=sandbox_mode)
     else:
@@ -706,7 +701,7 @@ def replay_counterfactual(req: ReplayCounterfactualRequest):
         from engine.adapter import _parse_interventions
         bundle = import_bundle(req.bundle)
         sandbox_limits(episodes=req.paths if 'paths' in req.model_fields_set else 1)
-        ctx = _replay_context(world_id=bundle.world_id, data_only=True, extension=bundle.extension, legacy=bundle.extension is None)
+        ctx = _replay_context(world_id=bundle.world_id, data_only=True, extension=bundle.extension)
         H = replay_bundle(bundle, ctx['bindings'], config_hash=ctx['config_hash'],
                           interventions=ctx['ops'], sandbox=True)
         ctx['ops'].extend(_parse_interventions(bundle.interventions, None, sandbox=True).ops)
@@ -716,6 +711,10 @@ def replay_counterfactual(req: ReplayCounterfactualRequest):
             ctx['bindings']=ctx['bindings'].replace_meta(fixed_transfers=tuple(
                 Transfer.model_validate(row) for row in bundle.extension['transfers']))
         req = req.model_copy(update=dict(seed=bundle.master_seed, episode_id=bundle.episode_id))
+    if req.bundle is None:
+        from engine.replay_bundle import scripted_bindings
+        ctx['bindings']=scripted_bindings(ctx['bindings'],{(r.t,i):tuple(e.action_id for e in row)
+            for r in H for i,row in r.events.items()})
     runner = CounterfactualRunner(
         H, req.at_step,
         dict(actions=req.actions, interventions=req.interventions),

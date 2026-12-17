@@ -5,6 +5,14 @@ from engine.defaults import MarginalDiscovery
 from schemas import ScenarioTemplate
 
 
+def require_supported(s):
+    from .capabilities import UNSUPPORTED
+    unsupported=[f'theory.{key}' for key in UNSUPPORTED
+                 if getattr(s.theory,key)]
+    if unsupported:
+        raise ValueError('unsupported seat runtime options: '+', '.join(unsupported))
+
+
 def points(y,truth,false_cost):
     """Shared Studio payoff for scalars and vector batches."""
     return 1.*((y==1)&(truth==1))-false_cost*((y>=0)&(y<2)&(truth!=y))
@@ -18,14 +26,12 @@ class StudioPreference:
         scores=[]
         for rec in history:
             edges=[]
-            for (src,dst),y in rec.observations.items():
-                if src!=i:
+            for key,y in rec.event_observations.items():
+                if key[0] != i:
                     continue
-                if y in (ABSENT,CONTACT):
-                    edges.append(0.)
-                    continue
-                trace=next((v for (a,b,_),v in rec.channel_trace.items() if (a,b)==(src,dst)),None)
-                edges.append(points(y,trace[0],self.false_cost) if trace else 0.)
+                trace = rec.channel_trace.get(key)
+                edges.append(points(y,trace[0],self.false_cost)
+                             if trace and y not in (ABSENT,CONTACT) else 0.)
             scores.append(sum(edges)/max(1,len(edges)))
         return sum(scores)/max(1,len(scores))
 
@@ -50,15 +56,22 @@ def resource_layout(s):
     return names,budgets,{a.id:vector(a.cost) for a in s.action_pool()}
 
 
-def scripted_choice(s,i,legal,history,draw,verify):
+def scripted_choice(s,i,legal,info,draw,verify):
     """Sample a declared conditional row on the legal subset; default to behavioral controls."""
     from schemas.policies import SYMBOLS
     name=list(s.actors)[i]
     actor=s.actors[name]
-    observed=[[v for (src,dst),v in rec.observations.items() if dst==i] for rec in history]
-    last=observed[-1] if observed else []
+    t = info['turn']
     window=s.theory.memory_window or 1
-    symbols=[str(x) for row in observed[-window:] for x in row]
+    visible = [r for r in info['observations'] if isinstance(r,(tuple,list)) and len(r)==3
+               and type(r[0]) is int and r[0]>=t-window and str(r[2]) in SYMBOLS]
+    last = [v for when,_,v in visible if when==t-1]
+    # A missing record on an expected edge carries no sender activity or event count.
+    if t and not (s.runtime and s.runtime.memory_window == 0):
+        received={src for when,src,_ in visible if when==t-1}
+        if any(e.target==name and list(s.actors).index(e.source) not in received for e in s.edges):
+            last.append(ABSENT)
+    symbols=[str(v) for _,_,v in visible]+[str(v) for v in last]
     if s.theory.silence_as_neg:
         symbols=['0' if x==ABSENT else x for x in symbols]
     row=actor.policy.get(max(symbols,key=SYMBOLS.index,default=ABSENT),{})
@@ -82,9 +95,10 @@ def scripted_choice(s,i,legal,history,draw,verify):
     check+=actor.recheck*(0 in last or (missed and negative))
     if draw>=actor.send+actor.react_contact*contact+actor.anticipate*seen:
         return (idle.id,)
-    direct=next((a for a in pool if not a.verify and a.signal is not None),idle)
-    chosen=next((a for a in pool if a.verify),direct) if verify<check else direct
-    return (chosen.id,)
+    own=[a for a in s.action_pool() if a.id in s.actor_actions(name)]
+    direct=next((a for a in own if not a.verify and a.signal is not None),idle)
+    chosen=next((a for a in own if a.verify),direct) if verify<check else direct
+    return (chosen.id,) if chosen in pool else (idle.id,)
 
 
 @dataclass(frozen=True)
@@ -94,16 +108,17 @@ class WorldCompiler:
     detection: dict
     budgets: dict
     spaces: dict
+    scenario: ScenarioTemplate
 
     @classmethod
     def compile(cls,s,controls=None):
-        from schemas.world import channel
+        from runtime.channels import channel
         names=tuple(s.actors)
         pairs=[(names.index(e.source),names.index(e.target)) for e in s.edges]
         return cls(names,{k:channel(s,e,controls or s.controls) for k,e in zip(pairs,s.edges)},
             {k:e.detection*s.actors[e.source].presence for k,e in zip(pairs,s.edges)},
             resource_layout(s)[1],
-            {i:tuple(s.actor_actions(n)) for i,n in enumerate(names)})
+            {i:tuple(s.actor_actions(n)) for i,n in enumerate(names)},s)
 
     def channel(self,u,H,actions,shock,i,j,layer,rng):
         if u in (ABSENT,CONTACT):
@@ -111,17 +126,24 @@ class WorldCompiler:
         matrices=self.matrices.get((i,j))
         if matrices is None:
             return {CONTACT:1.}
+        if layer=='out' and self.audit(actions[i],i,len(H),rng)[0]:
+            u=0
         row=matrices[('out','base','in').index(layer)][int(u)]
         return dict(zip((0,1,CONTACT),row))
 
+    def audit(self, action, actor, turn, rng):
+        from .channels import audit_outcome
+        from engine.rng import STAGE_DISTORTION, STAGE_AUDIT
+        s=self.scenario
+        rate=s.actors[self.names[actor]].distortion
+        if not rate:
+            return False,False
+        a=next(x for x in s.action_pool() if x.id==action)
+        return audit_outcome(a.signal is not None,a.verify,rate,s.controls.audit,
+            rng.uniform(turn,STAGE_DISTORTION,actor_i=actor),rng.uniform(turn,STAGE_AUDIT,actor_i=actor))
+
     def bind(self,b,s,decl,hooks):
-        # The NumPy simulator has additional mechanisms. Never silently ignore
-        # them when compiling a seat session or a benchmark condition.
-        unsupported=[f'theory.{key}' for key in
-                     ('joint_det_corr','meta_fp','source_attrition','open_exit','time_weight')
-                     if getattr(s.theory,key)]
-        if unsupported:
-            raise ValueError('unsupported seat runtime options: '+', '.join(unsupported))
+        require_supported(s)
         changes={}
         if 'channel' not in decl:
             changes['channel']=self.channel
@@ -129,10 +151,10 @@ class WorldCompiler:
             changes['discovery']=MarginalDiscovery({k:p*s.controls.reach for k,p in self.detection.items()})
         if 'info' not in decl:
             changes['info']=private_filter
-        if not decl:
+        if "preference" not in decl and "objective" not in decl:
             changes['preference']=StudioPreference(s.false_cost)
         options=s.runtime
-        meta=dict(scenario=s,actor_spaces=self.spaces,compiler=self,options=options,
+        meta=dict(scenario=s,declared_slots=tuple(decl),actor_spaces=self.spaces,compiler=self,options=options,
                   personas={i:a.persona for i,a in enumerate(s.actors.values())})
         if 'initial_budget' not in decl:
             meta['actor_budgets']=self.budgets
@@ -241,7 +263,7 @@ def tune(s,u,settings):
         return s
     if not u.tuning:
         raise ValueError('undeclared tuning')
-    from schemas.world import raw_matrices
+    from runtime.channels import raw_matrices
     doc=s.model_dump(mode='json')
     scales=[]
     selection=None
@@ -292,3 +314,30 @@ def tune(s,u,settings):
         e.matrices=tuple(tuple(tuple(row) for row in layer) for layer in layers)
     return prune(result,*selection) if selection else result
 
+
+def local_value(b,i,bundle):
+    """One-step public-rules reference. No access to realized states, draws or opponent decisions."""
+    compiler=b.meta.get('compiler')
+    if not compiler:
+        raise ValueError('local solver requires compiled channel rules')
+    s=compiler.scenario
+    pool={a.id:a for a in s.action_pool()}
+    scores=[]
+    for action in bundle:
+        a=pool[action]
+        if a.signal is None:
+            continue
+        for pair,layers in compiler.matrices.items():
+            if pair[0]!=i:
+                continue
+            v=a.signal
+            p=[float(k==v) for k in range(len(layers[0]))]
+            if not a.verify:
+                q=s.actors[compiler.names[i]].distortion*(1-.65*s.controls.audit)
+                p=[x*(1-q) for x in p]
+                p[0]+=q
+            for layer in layers:
+                p=[sum(q*x for q,x in zip(p,col)) for col in zip(*layer)]
+            scores.append(compiler.detection[pair]*s.controls.reach*sum(
+                x*points(k,v,s.false_cost) for k,x in enumerate(p[:-1])))
+    return sum(scores)/max(1,len(scores))

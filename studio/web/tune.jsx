@@ -25,12 +25,12 @@ function Comparison({stats,baseline,u}){
 export default function Tune({docs,values,adjust,baseline,pin,onPlay}){
   const {s,u}=useMemo(()=>parseDocs(docs),[docs])
   const roster=projectRoster(s,u,values)
-  const enhanced=!!(docs.single||roster.s!==s||s.runtime||!s.focus||Object.values(s.actors).some(a=>!a.budget||typeof a.budget==='object'||a.hidden_objectives?.length)||u.narrative||u.relationships||u.endings?.length)
+  const enhanced=!!(docs.manifest?.engine||roster.s!==s||s.runtime||!s.focus||Object.values(s.actors).some(a=>!a.budget||typeof a.budget==='object'||a.hidden_objectives?.length)||u.narrative||u.relationships||u.endings?.length)
   const keys=u.tune?.sliders?.length?u.tune.sliders:Object.keys(u.sliders)
   const [role,target]=useState(Object.keys(u.roles)[0]),[iterations,setIterations]=useState(200)
   const [stats,setStats]=useState(null),[error,warn]=useState('')
   const [running,wait]=useState(false),[result,show]=useState(null)
-  const body=useMemo(()=>({template:docs.name,scenario:docs.scenario,ui:docs.ui,paths:256,...configFor(u,values)}),[docs,values])
+  const body=useMemo(()=>({template:docs.name,paths:256,...configFor(u,values)}),[docs,values])
   useEffect(()=>{
     let alive=true
     setStats(null);show(null);warn('')
@@ -72,7 +72,7 @@ export default function Tune({docs,values,adjust,baseline,pin,onPlay}){
           <label>CFR+ 迭代轮数<input aria-label="CFR+ 迭代轮数" type="number" min="50" max="2000" value={iterations}
             onChange={e=>{setIterations(e.target.value);show(null)}}/></label>
           <button disabled={!Number.isInteger(+iterations)||iterations<50||iterations>2000}
-            onClick={()=>solve('solve/equilibrium',{iterations:+iterations})}>⚖️ 算全局均衡解</button></>}
+            onClick={()=>solve('solve/equilibrium',{iterations:+iterations})}>⚖️ 算局部 CFR+ 参考</button></>}
           {enhanced&&<p>在体验页选择最佳回应或局部 CFR+ 座位进行对照。</p>}
           <button onClick={()=>solve('lint')}>🩺 世界体检</button>
         </fieldset>

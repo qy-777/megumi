@@ -15,7 +15,6 @@ import json
 from dataclasses import dataclass, replace as _dc_replace
 from typing import Any, Dict, Hashable, Iterable, Mapping, Sequence, Tuple
 
-from .kernel import run as kernel_run
 from .protocols import ABSENT, ActionModel, History, InfoSet
 from .rng import CoordinateRNG
 
@@ -55,6 +54,9 @@ def history_fingerprint(history: History) -> str:
                           for k, v in sorted(rec.observations.items(), key=str)],
             event_observations=[[f"{k[0]}:{k[1]}:{k[2]}", str(v)]
                                 for k, v in sorted(rec.event_observations.items(), key=str)],
+            channel_trace=[[list(k), list(v)] for k,v in sorted(rec.channel_trace.items())],
+            state=dict(rec.world_state.state) if rec.world_state else {},
+            active=list(rec.active_actors),
             budgets=[[str(k), list(v.values)] for k, v in sorted(rec.budgets.items(), key=str)],
             events=[[str(k), [[str(e.action_id), e.scope, list(e.targets),
                                list(e.cost.values),
@@ -66,7 +68,8 @@ def history_fingerprint(history: History) -> str:
             fired=[[type(x).__name__, str(x)] for x in rec.fired],
             effects=[[type(x).__name__, str(x)] for x in rec.effects],
         ))
-    blob = json.dumps(rows, sort_keys=True, ensure_ascii=False,
+    from runtime.continuation import canonical
+    blob = json.dumps(canonical(rows), sort_keys=True, ensure_ascii=False,
                       separators=(",", ":"))
     return hashlib.blake2b(blob.encode("utf8"), digest_size=16,
                            person=b"megumi-hst").hexdigest()
@@ -277,9 +280,7 @@ def replay_line(bundle,bindings,*,config_hash,interventions=(),guard=None,prefix
            for t, i, ids in bundle.actions):
         raise ValueError("out-of-domain action")
     from .protocols import WorldState
-    if not bundle.extension:
-        bindings=bindings.meta.get('legacy_bindings',bindings)
-    initial=(bundle.extension or {}).get('initial',{})
+    initial=(bundle.extension or {}).get('initial',bindings.meta.get('initial_state',{}))
     opts=bindings.meta.get('options')
     allowed=set(opts.initial_state)|set(opts.continuation.values()) if opts else set()
     if set(initial)-allowed:
@@ -287,8 +288,6 @@ def replay_line(bundle,bindings,*,config_hash,interventions=(),guard=None,prefix
     b = scripted_bindings(bindings, bundle.action_map())
     from .timeline import Timeline
     from .rng import for_world
-    if not (bundle.extension or {}).get('rng_version'):
-        b=b.replace_meta(stable_ids=())
     line=Timeline.start(b,rng=for_world(b,bundle.master_seed,bundle.episode_id))
     from runtime.continuation import Transfer, replay_boundary, state_hash
     ext=bundle.extension or {}

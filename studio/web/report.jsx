@@ -89,14 +89,14 @@ export default function Report({u,docs,result,actor,call:api,onRestart,onTune,ov
     </section>
 
     <section className="theory"><h2><Scale/> 理论参考答案区</h2>
-      <div className="row"><small>你的表现 vs 个人最优解（Best Response）vs 全局均衡解（Equilibrium）</small>
+      <div className="row"><small>你的表现 vs 个人最优解（Best Response）vs 局部 CFR+ 参考（Equilibrium）</small>
         <button className="on" disabled={busy} onClick={theory}>{busy?'计算中…':'⚖️ 一键对比均衡解'}</button></div>
       <table><thead><tr><th>参考</th><th>均值</th><th>下尾 CVaR10</th><th>说明</th></tr></thead>
         <tbody>
           <tr><th>你的表现</th><td>{fmt(score)}</td><td>—</td><td>单局个人得分</td></tr>
           <tr><th>🎯 个人最优解</th><td>{fmt(ref.best.mean)}</td><td>{fmt(ref.best.cvar10)}</td>
             <td>固定他人策略，搜索 {ref.candidates} 张记忆表</td></tr>
-          {equilibrium&&<tr><th>⚖️ 全局均衡解</th><td>{fmt(equilibrium.roles[actor]?.mean)}</td>
+          {equilibrium&&<tr><th>⚖️ 局部 CFR+ 参考</th><td>{fmt(equilibrium.roles[actor]?.mean)}</td>
             <td>{fmt(equilibrium.roles[actor]?.cvar10)}</td>
             <td>CFR+ 教学版 {equilibrium.iterations} 轮，遗憾降幅 {(equilibrium.regret.drop_ratio*100).toFixed(1)}%</td></tr>}
         </tbody></table>

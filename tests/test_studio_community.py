@@ -35,17 +35,18 @@ def test_budget_and_reactions(club):
 
 
 def test_blog_endpoints(club):
+    # M3 stable actor CRN. Pre-M3 reference numbers are archived at studio-pre-m3.
     for levels in club.presets.values():
         assert levels["0"]["score"]!=levels["1"]["score"]
     v=club.presets["verification"]
-    assert v["0"]["score"].mean==pytest.approx(.137085,abs=1e-6)
-    assert v["1"]["score"].mean==pytest.approx(.063965,abs=1e-6)
+    assert v["0"]["score"].mean==pytest.approx(.149169921875,abs=1e-6)
+    assert v["1"]["score"].mean==pytest.approx(.0670166015625,abs=1e-6)
     opened=club.presets["visibility"]["1"]["score"]
-    assert opened.mean==pytest.approx(.181396,abs=1e-6)
-    assert opened.cvar10==pytest.approx(-.480713,abs=1e-6)
+    assert opened.mean==pytest.approx(.2100830078125,abs=1e-6)
+    assert opened.cvar10==pytest.approx(-.4716796875,abs=1e-6)
     h=simulate(*load(ROOT/"hierarchy_report"))
-    assert h.stats["alert"].mean==pytest.approx(.02402344)
-    assert h.presets["audit"]["1"]["violation"].mean==pytest.approx(.08955078)
+    assert h.stats["alert"].mean==pytest.approx(.02500000)
+    assert h.presets["audit"]["1"]["violation"].mean==pytest.approx(.091796875)
 
 
 def test_custom_package_roundtrip(club):
