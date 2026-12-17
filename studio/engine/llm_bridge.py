@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from .sandbox import effective, SandboxLimitError
 import json
 import time
-import httpx
 from .guards import llm_fix_pack
 
 PRESETS = dict(ollama=('http://localhost:11434/v1','qwen2.5:7b'),
@@ -62,6 +61,7 @@ def decide(info, legal, config, transport=None):
 async def decide_async(info, legal, config, transport=None, budget=None):
     if effective(False):
         raise SandboxLimitError('network_disabled','sandbox forbids external models',status=403)
+    import httpx  # Only the opt-in network path needs a transport.
     budget=budget or CallBudget()
     start=time.monotonic()
     url, model=PRESETS[config.get('provider','ollama')]

@@ -1,0 +1,85 @@
+rounds: 3
+actors:
+  radio:
+    budget: {time: 3}
+    actions: [warn]
+    reactions:
+      - {when: {sent: 0}, choose: {warn: 1}}
+      - {sender: pier, signals: ["0"], choose: {tell_pier_stop: 1}}
+      - {choose: {idle: 1}}
+  pier:
+    actions: [sail, hold]
+    budget: {time: 3}
+    reactions:
+      - {sender: radio, signals: ["1"], choose: {hold: 1}}
+      - {sender: rescue, signals: ["1"], choose: {hold: 1}}
+      - {sender: radio, signals: ["0"], choose: {sail: 1}}
+      - {choose: {idle: 1}}
+  rescue:
+    budget: {time: 2}
+    actions: [relay]
+    reactions:
+      - {sender: radio, signals: ["1"], choose: {relay: 1}}
+      - {choose: {idle: 1}}
+  dock:
+    budget: {time: 3}
+    actions: [close, board]
+    reactions:
+      - {sender: pier, signals: ["1"], choose: {close: 1}}
+      - {sender: pier, signals: ["0"], choose: {board: 1}}
+      - {choose: {idle: 1}}
+edges:
+  - {source: radio, target: pier, detection: 1}
+  - {source: radio, target: rescue, detection: 1, disclosure: 0.28}
+  - {source: radio, target: dock, detection: 0.28}
+  - {source: pier, target: dock, detection: 1}
+  - {source: pier, target: radio, detection: 0.8}
+  - {source: rescue, target: pier, detection: 1}
+  - {source: dock, target: rescue, detection: 0.85}
+noise: [0.98, 0.75, 0.97]
+actions:
+  - {id: warn, cost: {time: 1}, signal: 1}
+  - {id: sail, cost: {time: 1}, signal: 0}
+  - {id: hold, cost: {time: 1}, signal: 1}
+  - {id: relay, cost: {time: 1}, signal: 1}
+  - {id: close, cost: {time: 1}, signal: 1}
+  - {id: board, cost: {time: 1}, signal: 0}
+blueprint:
+  actions:
+    tell:
+      owners: [radio]
+      targets: [pier, rescue, dock]
+      cost: {time: 1}
+      variants:
+        - {id: stop, signal: 1}
+        - {id: go, signal: 0}
+runtime:
+  compact_plans: true
+  visible_fields: {radio: [sent]}
+  initial_state: {sent: 0, boarding: 0, suspensions: 0}
+  effects:
+    - {actions: [warn], add: {sent: 1}, per_event: true}
+    - {actions: [board], add: {boarding: 1}, per_event: true}
+    - {actions: [hold], add: {suspensions: 1}, per_event: true}
+  systems:
+    networks:
+      command: [{source: radio, target: pier}, {source: pier, target: dock}]
+ui:
+  title: 最后一班渡轮
+  intro: 海雾正在靠近。气象站发出停航警报，调度员决定是否开船，码头按收到的指令安排乘客。
+  roles: {radio: 气象站, pier: 调度员, rescue: 救援队, dock: 码头}
+  values: [可以通航, 暂停通航]
+  actions:
+    warn: 广播停航警报
+    sail: 通知照常发船
+    hold: 通知停航
+    relay: 转达停航警报
+    close: 关闭登船口
+    board: 安排登船
+    tell_pier_stop: 提醒调度员停航
+    tell_pier_go: 告知调度员可通航
+    tell_rescue_stop: 提醒救援队停航
+    tell_rescue_go: 告知救援队可通航
+    tell_dock_stop: 提醒码头停航
+    tell_dock_go: 告知码头可通航
+    idle: 等待

@@ -1,4 +1,4 @@
-name: Deploy MEGUMI papers to GitHub Pages
+name: Deploy MEGUMI Lab and papers to GitHub Pages
 
 on:
   push:
@@ -20,6 +20,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build the browser sandbox
+        run: |
+          python -m pip install numpy==2.2.5 pydantic==2.12.5 PyYAML==6.0.2
+          python lab/build.py
+          python lab/vendor.py
       - name: Package manuscripts
         run: |
           mkdir -p dist/paper
@@ -31,7 +39,6 @@ jobs:
           path: ./dist
 
   deploy:
-    if: github.event.repository.has_pages == true
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

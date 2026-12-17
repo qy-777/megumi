@@ -181,6 +181,7 @@ class Variant(Spec):
 
 
 class Family(Spec):
+    targets: list[Name] | None=Field(default=None,min_length=1)
     owners: list[Name]=Field(min_length=1)
     cost: dict[Name,Positive]=Field(min_length=1)
     variants: list[Variant]=Field(min_length=1)
@@ -245,8 +246,20 @@ def expand(raw):
         actions.append(dict(id=aid,cost=cost,signal=signal))
         sys.setdefault('families',{}).setdefault(family,[]).append(aid)
     for name,f in bp.actions.items():
-        for v in f.variants:
+        variants=f.variants
+        if f.targets is not None:
+            # A targeted action has exactly one sender and one receiver.
+            edges={(e.get('source'),e.get('target')) for e in doc.get('edges',[]) if isinstance(e,dict)}
+            if (len(f.owners)!=1 or len(set(f.targets))!=len(f.targets)
+                    or any(t==f.owners[0] or (f.owners[0],t) not in edges for t in f.targets)
+                    or any(v.audience is not None for v in variants)):
+                raise ValueError(f'blueprint.{name}.targets requires one owner, distinct outgoing neighbors and no audience')
+            variants=(v.model_copy(update={'id':f'{target}_{v.id}','audience':[target]})
+                      for target in f.targets for v in f.variants)
+        for v in variants:
             aid=f'{name}_{v.id}'
+            if any(x.get('id')==aid for x in actions if isinstance(x,dict)):
+                raise ValueError(f'blueprint action ID collision: {aid}')
             action(name,aid,f.owners,v.cost if v.cost is not None else f.cost,v.signal)
             if v.audience is not None:
                 if set(v.audience)-actors.keys():
