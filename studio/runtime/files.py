@@ -21,6 +21,7 @@ def read_folder(folder, origin, name=None):
             raise ValueError(f"ui.yaml: {exc}") from exc
         if isinstance(doc,dict) and 'layout_preset' in doc:
             labels={k:v for k,v in doc.items() if k not in REQUIRED_FIELDS}
+            doc=labels
             ui=yaml.safe_dump(labels, allow_unicode=True) if labels else None
     else:
         ui=None

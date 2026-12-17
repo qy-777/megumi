@@ -284,7 +284,9 @@ def step(b: Bindings, H_t: History, budgets: Mapping[int, ResourceVec],
             if d == 0:
                 event_observations[(i, j, e)] = ABSENT
                 continue
-            u = eff_b.value(H_t, actions, i, j, t)
+            # Only the sender's entry varies across events of a single submission.
+            event_actions = actions if actions[i] == ev.action_id else {**actions, i: ev.action_id}
+            u = eff_b.value(H_t, event_actions, i, j, t)
             trace = [u]
             for layer in ("out", "base", "in"):
                 dist = eff_b.channel(u, H_t, actions, shocks[i], i, j, layer, erng)

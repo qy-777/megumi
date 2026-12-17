@@ -1,6 +1,6 @@
-# MEGUMI Studio Mod 编写规范（M2 工作树草案）
+# MEGUMI Studio Mod 编写规范（M2 热修版）
 
-适用于 M1 提交 `46b20e1` 之后、尚未提交的 M2 工作树。以下示例使用座位会话与 Python SDK。单独检出 M1 不能运行命名预算示例。第 8 节的 M2.5 建议暂不可执行。
+适用于 M2 基线 `6a6db8c` 之后的热修版。以下示例使用座位会话与 Python SDK。单独检出 M1 不能运行命名预算示例。第 8 节的 M2.5 建议暂不可执行。
 
 ## 1. 给创作者与生成模型的交付约定
 
@@ -112,7 +112,7 @@ runtime:
 - 非静默动作至少一个维度严格正消耗。免费静默用 `id: idle`、`signal: null`、全零成本，单独提交。使用其他名字时加 `idle: true`。缺少免费静默时编译器会补，若完整 UI 手写动作名，需覆盖补入的 ID。
 - `runtime.mutex` 表达不同动作互斥。不可做的动作从该席动作集中去掉，或在可信本地用 `feasible` 实现条件约束。把成本改得很高仍可能在资源充足时执行。
 - 元组按动作声明顺序枚举。外部策略选 `env.legal_actions()` 中的完整元组。`action_mask()` 仅作单动作提示。待选组合的预估内存超过 32 MiB 会整次拒绝。以最小有意义的资源单位建模，别用百万单位模拟“无限”。
-- **当前限制**：同一席同一步组合发送不同信号时，默认取值函数读首个动作。示例用互斥组规避。需要先后表达相反内容时拆成两个阶段。每个角色每步只有一条原始台词，默认只可能附在第一事件上。
+- 同一席同一步组合发送不同信号时，每个事件分别读取发送方的动作。示例中的互斥组是剧情规则。旧版混合信号战报若依赖首动作取值，需用原版本重放，不能跳过指纹校验。需要先后表达相反内容时拆成两个阶段。每个角色每步只有一条原始台词，默认只可能附在第一事件上。
 
 ### 信息、信念与时间
 
@@ -199,7 +199,7 @@ endings:
 
 1. 完全删除 ui.yaml。加载器生成默认角色名、动作名和基础界面。
 2. 仅保留 `narrative`、`relationships`、`tuning`、`endings` 中的一部分。例如文件只写 `narrative: {background: "一次通知，两份记录。"}`。
-3. 需要同时使用外观协议与叙事时，使用上面的完整文件。单独把 `layout_preset` 拼进第 2 种精简文件会触发缺失 title、roles 等字段。若只写外观协议，提供全部六个协议键。
+3. 需要同时使用外观协议与叙事时，使用上面的完整文件。第 2 种精简文件也可叠加 layout_preset 等协议字段，加载器自动补齐标签。若只写外观协议，提供全部六个协议键。
 
 **界面规则**
 
@@ -292,7 +292,7 @@ env.close()
 
 - 每次只改一个条件。全保真、全发现、全披露时得到 1。只关披露得到 ⊥，只关发现为空记录。单独澄清得到 0。四种记录必须彼此可区分。
 - 要测防泄漏，用相同种子替换两段原始台词，比较未获内容者的模型请求。检查消息、摘要、信念问题、行动菜单和错误信息。M1 的 `test_private_noninterference_and_barrier` 和 M2 的 `test_owner_only_model_inputs_and_missing_probe` 提供回归样例。
-- 可用 `/api/lint` 的 `format: llm_fix` 读取 file、field_path、error_code、violated_invariant、expected_example。命名资源仍会触发旧检查器的双分量假设。遇到该限制时用真实座位会话与 SDK 核实，不要改掉研究所需的资源维度来迎合检查器。
+- 可用 `/api/lint` 的 `format: llm_fix` 读取 file、field_path、error_code、violated_invariant、expected_example。命名资源与 runtime 世界采用真实座位菜单检查，锁死率按该席实际获得的决策机会计算。
 - 已有的 `python -m studio.benchmark validate studio/benchmark/smoke.yaml` 只验证该计划，不会自动检查你的新目录。要验证自己的世界，复制计划并替换 worlds、role，再检查噪声覆盖项是否改动了预期信道。
 
 ## 8. 重放、接力和反事实
@@ -339,7 +339,7 @@ env.close()
 | 把 `noise: [0,0,0]` 当无噪声，或把 ⊥ 编码成 0 | 全保真用 [1,1,1]。仅接触用 `detection: 1` 与 `disclosure: 0`，并保证发送者存在感和通达率均为 1。已知零内容用 `signal: 0` |
 | 使用 `send: "announce"` 或把 `focus` 指向反向边 | send 是数值倾向，动作 ID 放在 actions 或 policy。focus 可省略。若填写，必须存在同向边 |
 | 用 `active_actors: [a,b]` 表示先后出招 | 使用 `runtime.phases` 的多条 `{id, active}`，同一 active 列表中的成员同步行动 |
-| 认为 `theory` 中能通过校验的每个字段都在座位模式生效 | 默认座位编译走独立发现。旧向量路径还实现 joint_det_corr、meta_fp、source_attrition、open_exit 等，不能直接把这些字段列为座位基准已启用机制。检查实际绑定与成对轨迹 |
+| 认为 `theory` 中能通过校验的每个字段都在座位模式生效 | 默认座位编译走独立发现，支持 matrices 与脚本的 memory_window、silence_as_neg。非默认 joint_det_corr、meta_fp、source_attrition、open_exit、time_weight 会在座位编译时报错。旧向量路径保留原有接口。 |
 | 只要保密就给原句打上 ⊥ 标签，或把真值加进摘要 | 接收者 text 必须为空。摘要只消费已有私有信息。全知记录与其他席位的历史、目标、信念、独白不得进入当前决策输入 |
 | 认为改了 UI 字段就改变世界 | 关系表只显示状态。滑块应真实改变参数。完整 UI 缺键会报 `Field required`，重名或保留路径会报 `reserved name or duplicate tuning path` |
 | 在 v2 战报添加剧情字段、回接指针或任意钩子 | 保留生成器格式。出现 `unknown field(s)`、`config hash mismatch`、`replay divergence` 时依次检查版本、文件、随机坐标与物理效果 |
@@ -371,4 +371,3 @@ env.close()
 | 统计隔离 | `studio/benchmark/runner.py`、`metrics.py`、`test_resume_and_plan_drift`、`test_interactive_parity` |
 
 历史参照依次为 `2caea09`、`2dc87da`、`46b20e1` 与 M2 工作树。旧版 `docs/LLM_MOD_PROMPT.md` 中关于 send、focus 必填及动作池固定的要求已过时。按本草案生成后，最终以目标版本的实际解析、私有投影、结算与重放结果验收。
-

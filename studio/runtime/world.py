@@ -115,6 +115,13 @@ class WorldCompiler:
         return dict(zip((0,1,CONTACT),row))
 
     def bind(self,b,s,decl,hooks):
+        # The NumPy simulator has additional mechanisms. Never silently ignore
+        # them when compiling a seat session or a benchmark condition.
+        unsupported=[f'theory.{key}' for key in
+                     ('joint_det_corr','meta_fp','source_attrition','open_exit','time_weight')
+                     if getattr(s.theory,key)]
+        if unsupported:
+            raise ValueError('unsupported seat runtime options: '+', '.join(unsupported))
         changes={}
         if 'channel' not in decl:
             changes['channel']=self.channel

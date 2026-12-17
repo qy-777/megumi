@@ -319,7 +319,15 @@ def world_lint(req: LintRequest):
             message=detail, violated_invariant="valid YAML and matching scenario/UI fields",
             expected_example={"roles":{"a":"A"}} if is_ui else {"rounds":4})]),"llm_fix")
     sandbox_limits(turns=s.rounds, episodes=req.paths)
-    result = lint(s, u, req.seed, req.paths)
+    try:
+        _, manifest, folder = _engine_ctx(req)
+        result = lint(s, u, req.seed, req.paths, manifest=manifest, folder=folder)
+    except ValueError as exc:
+        if req.format != 'llm_fix':
+            raise HTTPException(422,str(exc)) from exc
+        return format_diagnostics(dict(violations=[dict(
+            code='invalid_runtime',file='world.yaml',field_path='runtime',
+            message=str(exc),violated_invariant=str(exc),expected_example={})]),'llm_fix')
     if req.contract_check or req.format == 'llm_fix':
         # Engine-level contract audit: probe every injectable slot AND execute
         # a short guarded run so custom hook outputs / do() operators are
@@ -562,8 +570,11 @@ def _replay_context(req=None, world_id=None, data_only=False, settings=None, ove
         docs['folder']=None
     from runtime.world import apply_overrides
     apply_overrides(s,overrides)
-    b, seq = call_with_timeout(build_runtime, s, docs['manifest'], docs['folder'],
-                               sandbox=True if data_only else sandbox_mode, sandbox_mode=sandbox_mode, legacy=legacy)
+    try:
+        b, seq = call_with_timeout(build_runtime, s, docs['manifest'], docs['folder'],
+                                   sandbox=True if data_only else sandbox_mode, sandbox_mode=sandbox_mode, legacy=legacy)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from exc
     b=b.replace_meta(settings=settings,overrides=overrides,
         initial_state=(extension or {}).get('initial',b.meta.get('initial_state',{})))
     if not (extension or {}).get('rng_version'):
