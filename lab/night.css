@@ -96,7 +96,7 @@
  .post{gap:8px}.post .save,.post .advance,.post .invite{margin:0;padding:8px 12px;font-size:14px;justify-content:center}
  .post .invite{order:3;width:100%}.post .save,.post .advance{flex:1}
 }
-.in-seat:not(.night) .world,.in-seat:not(.night) #configure,.in-seat:not(.night) #share{display:none}
+.in-seat:not(.night) .world,.in-seat:not(.night) #configure,.in-seat:not(.night):not(.living) #share{display:none}
 .join,.join:enabled:hover{background:#ffd18e;color:#36260f;border-color:#efb768}
 .join:enabled:hover{background:#ffdd9d}
 @media(min-width:851px) and (max-width:1030px){

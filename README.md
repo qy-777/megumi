@@ -1,6 +1,6 @@
 # MEGUMI
 
-[玩雾港夜航 · 三班船，你能赢过算法吗？](https://qy-777.github.io/megumi/lab/) · [玩法与本地构建](lab/README.md)
+[玩生活剧场 · 给朋友出一道题](https://qy-777.github.io/megumi/lab/) · [雾港夜航](https://qy-777.github.io/megumi/lab/#night/23-43-73) · [玩法与本地构建](lab/README.md)
 
 [模拟沙盒与机制验真](docs/SIMULATION_LAB.md) · [无头评测与配对实验](studio/benchmark/README.md)
 

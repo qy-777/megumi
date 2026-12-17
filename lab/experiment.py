@@ -8,9 +8,9 @@ from runtime.inspection import projection, inspect_world
 from runtime.loader import compile_docs, parse
 
 
-async def run(raw, name, seed, controls, random_roles, changes, seat=None):
-    if len(raw.encode()) > 128000 or type(seed) is not int or not 0 <= seed <= 2**32-1:
-        raise ValueError('文件超过 128 KB 或种子越界')
+def prepare(raw, name, controls):
+    if len(raw.encode()) > 128000:
+        raise ValueError('文件超过 128 KB')
     if controls.keys() - {'reach','visibility','noise_out','noise_base','noise_in'}:
         raise ValueError('未知实验变量')
     if any(type(v) not in (int, float) or not 0 <= v <= 1 for v in controls.values()):
@@ -24,14 +24,25 @@ async def run(raw, name, seed, controls, random_roles, changes, seat=None):
         raise ValueError('本实验台仅使用结构化行动')
     _,ui = parse(docs['scenario'],docs['ui'])
     names = list(s.actors)
-    if set(random_roles)-set(names):
-        raise ValueError('策略席位不存在')
     sandbox.enforce_limits(sandbox_mode=True,turns=b.rounds)
     if len(names)>12:
         raise ValueError("网页一次最多支持 12 席")
     targets={f'{key}_{target}_{v["id"]}': target
              for key,row in ((source.get('blueprint') or {}).get('actions') or {}).items()
              for target in row.get('targets') or [] for v in row['variants']}
+    return s,b,ops,digest,ui,names,targets
+
+
+async def run(raw, name, seed, controls, random_roles, changes, seat=None):
+    return await play(prepare(raw,name,controls),name,seed,random_roles,changes,seat)
+
+
+async def play(prepared,name,seed,random_roles,changes,seat=None):
+    if type(seed) is not int or not 0 <= seed <= 2**32-1:
+        raise ValueError('种子越界')
+    s,b,ops,digest,ui,names,targets=prepared
+    if set(random_roles)-set(names):
+        raise ValueError('策略席位不存在')
     seats = {i: ScriptSeat(random=names[i] in random_roles) for i in b.actors}
     game = Session(b,seats.copy(),seed,ops)
     if seat is not None and (type(seat) is not int or seat not in seats):

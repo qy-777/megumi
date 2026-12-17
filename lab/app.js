@@ -1,3 +1,4 @@
+import {theater} from './life/theater.js'
 import {watchGame} from './night.js'
 import {planMenu} from './menu.js'
 
@@ -5,7 +6,7 @@ const $=q=>document.querySelector(q)
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;').replaceAll('>','&gt;')
 const fmt=n=>typeof n==='number'?String(Number(n.toFixed(4))):esc(n)
 const txt=(obj,k)=>Object.hasOwn(obj,k)?obj[k]:k
-const labels={time:'时间',attention:'精力',travel_slot:'移动机会'}
+const labels={energy:'心力',slot:'行动机会',time:'时间',attention:'精力',travel_slot:'移动机会'}
 const axis=k=>esc(txt(labels,k))
 const tags={accurate:'准确',distorted:'失真',content_missing:'仅见联络',unobserved:'未察觉',relayed:'转述'}
 const tones={accurate:'#097d68',distorted:'#cc5335',content_missing:'#aa7014',unobserved:'#708292',relayed:'#5d63b4'}
@@ -149,6 +150,14 @@ function graph(f){
       <text class="nodename" y="50">${esc(a.slice(0,10))}</text>
       </g>`}).join('')}</svg></div>`
 }
+function explain(e){
+  if(e.observed==='∅')return '对方没有察觉，信息没有进入传递链。'
+  if(e.observed==='⊥')return '对方只知道发生了联络，没有收到具体内容。'
+  const stages=[e.truth,e.out,e.base,e.observed]
+  const changed=['表达','传播','理解'].filter((_,i)=>stages[i]!==stages[i+1])
+  if(!changed.length)return '每一步都保留了原意。'
+  return changed.join('、')+'发生了变化。'+(e.truth===e.observed?'几次变化互相抵消，最后与原意一致。':'看看接收方接下来怎么做。')
+}
 function inbox(f){
   const rows=events(f).filter(e=>e.actor===focus),selected=rows[edge]
   return `<div class="row"><h2>${name(focus)} · 本步发出</h2><small>全局视角</small></div>
@@ -160,7 +169,7 @@ function inbox(f){
       const v=[selected.truth,selected.out,selected.base,selected.observed]
       return `<div><small>${k}</small><strong class="${j&&v[j]!==v[j-1]?'change':''}">${symbol(v[j])}</strong></div>`
     }).join('')}</div></div>
-    <p class="hint">${selected.observed==='∅'?'对方没有察觉，信息没有进入传递链。':selected.observed==='⊥'?'对方只知道发生了联络，没有收到具体内容。':selected.truth!==selected.observed?'原意和收到的消息不同。点下一步，看接收方怎么做。':'收到的内容与原意一致。'}</p>`:''}`
+    <p class="hint">${explain(selected)}</p>`:''}`
 }
 function privateView(f){
   const users=lens==='pair'?run.roles.map((_,i)=>i):[lens]
@@ -324,7 +333,7 @@ function poster(){
 
 $('#world').onchange=e=>openWorld(catalog[+e.target.value])
 $('#configure').onclick=settings
-$('#share').onclick=()=>isNight()?night.share():share()
+$('#share').onclick=()=>living()?life.share():isNight()?night.share():share()
 document.addEventListener('change',e=>{
   if(e.target.id==='layer'){layer=e.target.value;render()}
   if(e.target.id==='perspective'){lens=e.target.value===''?'all':+e.target.value;render()}
@@ -397,9 +406,21 @@ function restore(){
     })
   }catch{notify('分享链接无法识别，已保留当前实验')}
 }
-let night
+let night,life
+const living=()=>document.body.classList.contains('living')
 const isNight=()=>document.body.classList.contains('night')
+function showLife(){
+  pause()
+  document.body.classList.remove('night')
+  document.body.classList.add('living')
+  $('#home').setAttribute('aria-pressed','true')
+  for(const id of ['#watch','#explore'])$(id).setAttribute('aria-pressed','false')
+  life.render()
+}
 function mode(flag){
+  life.cancel()
+  document.body.classList.remove('living')
+  $('#home').setAttribute('aria-pressed','false')
   pause()
   document.body.classList.toggle('night',flag)
   $('#share').textContent=flag?'分享挑战 ↗':'分享实验 ↗'
@@ -409,6 +430,18 @@ function mode(flag){
   else if(run)render()
   else openWorld(catalog[0])
   window.scrollTo(0,0)
+}
+function inspectStory(w,config,hash){
+  const untouched={...config,changes:[]}
+  compute(w,untouched,original=>compute(w,config,result=>{
+    if(result.bundle.fingerprint!==hash)throw Error('复盘版本不一致，请刷新页面')
+    mode(false)
+    openWorld(w)
+    base=original
+    prior={run:base,request:untouched,step:0,prior:null}
+    request=config;run=result
+    select(0)
+  }))
 }
 function inspectShift(c,r){
   if(!c)return mode(false)
@@ -429,16 +462,22 @@ function inspectShift(c,r){
   })
 }
 async function init(){
-  const [data,items]=await Promise.all(['watch','examples'].map(k=>fetch('./'+k+'.json').then(r=>r.json())))
+  const [data,items,stories]=await Promise.all(['watch','examples','stories'].map(k=>fetch('./'+k+'.json').then(r=>r.json())))
   catalog=items
   night=watchGame({root:$('#root'),data,modal,replay:inspectShift,download,pickSeat})
+  life=theater({root:$('#root'),stories,catalog,modal,esc,download,notify,showLife,
+    watch:()=>mode(true),inspect:inspectStory})
+  $('#home').onclick=()=>{life.home();showLife()}
+  $('#craft').onclick=()=>life.edit()
   night.start(location.hash)
   $('#watch').onclick=()=>mode(true)
   $('#explore').onclick=()=>mode(false)
   $('#status').textContent='本机推演 · 题目已核对重放'
-  const incoming=location.hash&&!location.hash.startsWith('#night/')
-  mode(!incoming)
-  if(incoming)restore()
+  if(!location.hash||location.hash.startsWith('#life/')){
+    showLife()
+    if(location.hash)life.restore(location.hash)
+  }else if(location.hash.startsWith('#night/'))mode(true)
+  else{mode(false);restore()}
 }
 init().catch(e=>notify('页面加载失败，请刷新。'+e.message))
 
