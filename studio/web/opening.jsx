@@ -16,7 +16,7 @@ export function Opening({name,source,values,seats,prompts,modes,secret,apply}){
   const [code,write]=useState(''),[share,include]=useState(false),[message,note]=useState('')
   const {s,u}=source
   function validate(data){
-    requireValid(data.world===name&&same(Object.keys(data).sort(),['actors','modes','prompts','values','world']))
+    requireValid(data.world===name&&same(Object.keys(data).sort(),['actors','identity','modes','prompts','values','world']))
     const allowed=u.tuning?[...Object.keys(u.tuning.controls),'master_seed']:Object.keys(u.sliders)
     requireValid(data.values&&data.values.constructor===Object&&Object.entries(data.values)
       .every(([k,v])=>allowed.includes(k)&&Number.isFinite(v)))
@@ -30,10 +30,11 @@ export function Opening({name,source,values,seats,prompts,modes,secret,apply}){
     if((key&&text.includes(key))||/sk-[A-Za-z0-9_-]{6,}|bearer\s+\S+|api[_-]?key/i.test(text))
       throw Error('提示词疑似包含凭据，已停止分享或载入')
   }
-  function exportCode(){
+  const identity=v=>call('worlds/identity',{template:name,...configFor(u,v)})
+  async function exportCode(){
     try{
       const actors=Object.keys(projectRoster(s,u,values).s.actors)
-      const data={world:name,actors,modes:seats,values,prompts:share?
+      const data={world:name,identity:await identity(values),actors,modes:seats,values,prompts:share?
         Object.fromEntries(Object.entries(prompts).filter(([i])=>seats[i]==='llm')):{}}
       validate(data)
       write(encode(data))
@@ -44,7 +45,7 @@ export function Opening({name,source,values,seats,prompts,modes,secret,apply}){
     try{
       const data=decode(code.trim())
       validate(data)
-      await call('validate',{template:name,...configFor(u,data.values)})
+      requireValid(same(data.identity,await identity(data.values)))
       if(secret.current)secret.current.value=''
       apply(data)
       note('已载入。请检查座位和提示词后手动开始。')

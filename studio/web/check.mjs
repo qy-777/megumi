@@ -37,7 +37,7 @@ const scenario=parse(templates[0].scenario)
 await import('./dist'+document.querySelector('script').getAttribute('src'))
 async function until(fn){
  for(let n=0;n<140;n++){if(fn())return;await pause(50)}
- throw Error(document.body.textContent.slice(0,400))
+ throw Error(document.body.textContent.slice(0,400)+' … '+document.body.textContent.slice(-350))
 }
 const click=text=>{
  const b=Array.from(document.querySelectorAll('button')).find(x=>x.textContent.includes(text))
@@ -373,6 +373,9 @@ await until(()=>$('.seatbox').textContent.includes('自动围观'))
 click('生成开局码')
 await until(()=>$('[aria-label=开局码]').value.startsWith('MG1.'))
 const opening=$('[aria-label=开局码]').value
+const versioned=JSON.parse(Buffer.from(opening.slice(4),'base64').toString())
+assert.equal(versioned.identity.identities.length,versioned.actors.length)
+assert.equal(versioned.identity.physics.length,32)
 assert.ok(!Buffer.from(opening.slice(4),'base64').toString().includes('api_key'))
 const seat=$('.seatbox fieldset select')
 seat.value='human';seat.dispatchEvent(new Event('change',{bubbles:true}))
@@ -381,7 +384,7 @@ click('载入开局码')
 await until(()=>$('.seatbox').textContent.includes('已载入')&&seat.value==='script')
 console.log('Selection effects, roster pruning and opening code PASS')
 click('推进一轮')
-await until(()=>$('.seatbox').textContent.includes('进入 '+richer))
+await until(()=>$$('.seatbox button').some(b=>!b.disabled&&b.textContent.includes('进入 '+richer)))
 click('进入 '+richer)
 await until(()=>$('.seatbox').textContent.includes('放弃接力'))
 switchToScript()

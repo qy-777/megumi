@@ -1,7 +1,7 @@
 import {parse,stringify} from 'yaml'
 
-export const docsOf=t=>({name:t.name,single:t.single,scenario:t.scenario,ui:t.ui})
-export const parseDocs=d=>({s:parse(d.scenario),u:parse(d.ui)})
+export const docsOf=t=>({name:t.name,manifest:t.manifest,single:t.single,scenario:t.scenario,ui:t.ui})
+export const parseDocs=d=>({s:{edges:[],controls:{},noise:[1,1,1],...parse(d.scenario)},u:parse(d.ui)})
 export const stringifyWorld=(s,u)=>({scenario:stringify(s),ui:stringify(u)})
 
 export const labels=(u,k)=>u.role_actions?.[k]||u.actions

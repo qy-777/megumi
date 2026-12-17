@@ -167,7 +167,8 @@ class ReplayBundle:
         acts = raw["actions"]
         if not isinstance(acts, (list, tuple)):
             raise ValueError("ReplayBundle.actions must be a list")
-        if len(acts) > 24 * 12 * 12:
+        from .sandbox import effective
+        if effective(False) and len(acts) > 24 * 12 * 12:
             raise ValueError("too many action rows")
         coords = set()
         parsed = []

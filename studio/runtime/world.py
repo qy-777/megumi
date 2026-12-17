@@ -13,14 +13,15 @@ def require_supported(s):
         raise ValueError('unsupported seat runtime options: '+', '.join(unsupported))
 
 
-def points(y,truth,false_cost):
+def points(y,truth,false_cost,signal_count=2):
     """Shared Studio payoff for scalars and vector batches."""
-    return 1.*((y==1)&(truth==1))-false_cost*((y>=0)&(y<2)&(truth!=y))
+    return 1.*((y==1)&(truth==1))-false_cost*((y>=0)&(y<signal_count)&(truth!=y))
 
 
 @dataclass(frozen=True)
 class StudioPreference:
     false_cost: float
+    signal_count: int
 
     def __call__(self,history,i):
         scores=[]
@@ -30,7 +31,7 @@ class StudioPreference:
                 if key[0] != i:
                     continue
                 trace = rec.channel_trace.get(key)
-                edges.append(points(y,trace[0],self.false_cost)
+                edges.append(points(y,trace[0],self.false_cost,self.signal_count)
                              if trace and y not in (ABSENT,CONTACT) else 0.)
             scores.append(sum(edges)/max(1,len(edges)))
         return sum(scores)/max(1,len(scores))
@@ -58,7 +59,7 @@ def resource_layout(s):
 
 def scripted_choice(s,i,legal,info,draw,verify):
     """Sample a declared conditional row on the legal subset; default to behavioral controls."""
-    from schemas.policies import SYMBOLS
+    SYMBOLS=(ABSENT,CONTACT,*map(str,range(s.signal_count)))
     name=list(s.actors)[i]
     actor=s.actors[name]
     t = info['turn']
@@ -129,7 +130,7 @@ class WorldCompiler:
         if layer=='out' and self.audit(actions[i],i,len(H),rng)[0]:
             u=0
         row=matrices[('out','base','in').index(layer)][int(u)]
-        return dict(zip((0,1,CONTACT),row))
+        return dict(zip((*range(self.scenario.signal_count),CONTACT),row))
 
     def audit(self, action, actor, turn, rng):
         from .channels import audit_outcome
@@ -152,7 +153,7 @@ class WorldCompiler:
         if 'info' not in decl:
             changes['info']=private_filter
         if "preference" not in decl and "objective" not in decl:
-            changes['preference']=StudioPreference(s.false_cost)
+            changes['preference']=StudioPreference(s.false_cost,s.signal_count)
         options=s.runtime
         meta=dict(scenario=s,declared_slots=tuple(decl),actor_spaces=self.spaces,compiler=self,options=options,
                   personas={i:a.persona for i,a in enumerate(s.actors.values())})
@@ -240,8 +241,8 @@ def prune(s,options,mask):
     for k in removed:
         del doc['actors'][k]
     doc['edges']=[e for e in doc['edges'] if not removed.intersection((e['source'],e['target']))]
-    if not doc['edges']:
-        raise ValueError('请保留至少两位有连线的角色')
+    if not doc['actors']:
+        raise ValueError('请保留至少一个座位')
     if removed.intersection(doc['focus'] or ()):
         doc['focus']=None
     runtime=doc['runtime']
@@ -309,8 +310,13 @@ def tune(s,u,settings):
             raise ValueError('invalid noise multiplier')
         e=result.edges[i]
         layers=list(raw_matrices(result,e,result.controls))
-        layers[k]=[[1-min(1,factor*row[1]),min(1,factor*row[1])] if j==0 else
-                   [min(1,factor*row[0]),1-min(1,factor*row[0])] for j,row in enumerate(layers[k])]
+        adjusted=[]
+        for j,row in enumerate(layers[k]):
+            error=sum(v for col,v in enumerate(row) if col!=j)
+            new_error=min(1.,factor*error)
+            ratio=new_error/error if error else 0.
+            adjusted.append([v*ratio if col!=j else 1-new_error for col,v in enumerate(row)])
+        layers[k]=adjusted
         e.matrices=tuple(tuple(tuple(row) for row in layer) for layer in layers)
     return prune(result,*selection) if selection else result
 
@@ -339,5 +345,5 @@ def local_value(b,i,bundle):
             for layer in layers:
                 p=[sum(q*x for q,x in zip(p,col)) for col in zip(*layer)]
             scores.append(compiler.detection[pair]*s.controls.reach*sum(
-                x*points(k,v,s.false_cost) for k,x in enumerate(p[:-1])))
+                x*points(k,v,s.false_cost,s.signal_count) for k,x in enumerate(p[:-1])))
     return sum(scores)/max(1,len(scores))

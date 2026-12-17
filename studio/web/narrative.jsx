@@ -9,7 +9,7 @@ export function projectRoster(s,u,values){
   const entry=Object.entries(u.tuning?.controls||{}).find(([,d])=>d.kind==='multi_select')
   if(!entry)return {s,u}
   const [key,d]=entry,mask=values[key]??d.default
-  const keep=id=>!d.options.includes(id)||(mask&(1<<d.options.indexOf(id)))
+  const keep=id=>!d.options.includes(id)||Math.floor(mask/2**d.options.indexOf(id))%2
   const filter=obj=>Object.fromEntries(Object.entries(obj).filter(([id])=>keep(id)))
   return {s:{...s,actors:filter(s.actors)},u:{...u,roles:filter(u.roles)}}
 }
@@ -24,7 +24,7 @@ export function Dials({spec,values,adjust,roles}){
       </select></label>
     if(d.kind==='multi_select')return <fieldset key={k}><legend>{d.label}</legend>
       {d.options.map((id,i)=><label key={id}><input type="checkbox" aria-label={roles[id]}
-        checked={!!(value&(1<<i))} onChange={()=>change(value^(1<<i))}/>{roles[id]}</label>)}
+        checked={!!(Math.floor(value/2**i)%2)} onChange={e=>change(value+(e.target.checked?1:-1)*2**i)}/>{roles[id]}</label>)}
     </fieldset>
     return <label key={k}>{d.label}
       {d.kind==='switch'?<input type="checkbox" checked={!!value} onChange={e=>change(+e.target.checked)}/>:

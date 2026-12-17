@@ -4,7 +4,7 @@ import re
 import yaml
 from engine.adapter import build_runtime
 from engine.replay_bundle import hash_config
-from runtime.files import read_folder, world_name, YAML_SUFFIXES
+from runtime.files import read_folder, world_name, YAML_SUFFIXES, ARCHIVES, decode
 from runtime.world import tune, apply_overrides
 from schemas import ScenarioTemplate, UITemplate
 
@@ -13,23 +13,19 @@ ROOT = Path(__file__).resolve().parents[1] / 'templates'
 
 
 def parse(scenario, ui):
-    # No aliases: bound document expansion for editor submissions.
-    for raw in (scenario, ui):
-        if len(raw)>32000 or any(isinstance(e,yaml.AliasEvent) for e in yaml.parse(raw)):
-            raise ValueError('YAML exceeds 32000 characters or uses aliases')
-    s = ScenarioTemplate.model_validate(yaml.safe_load(scenario))
-    u = UITemplate.model_validate(yaml.safe_load(ui))
+    s = ScenarioTemplate.model_validate(decode(scenario,'world.yaml'))
+    u = UITemplate.model_validate(decode(ui,'ui.yaml'))
     u.match(s)
     return s,u
 
 
 def folder_for(world_id):
     path = Path(world_id)
-    if path.suffix.lower() in YAML_SUFFIXES and not path.is_dir():
+    if path.suffix.lower() in YAML_SUFFIXES+ARCHIVES and not path.is_dir():
         if path.is_symlink() or not path.is_file():
             raise ValueError('invalid YAML file')
         return path.resolve()
-    if path.is_absolute() or path.parent != Path('.'):
+    if path.is_dir() or path.is_absolute() or path.parent != Path('.'):
         return path.resolve()
     if not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_]{0,31}', str(path)):
         raise ValueError('invalid world id')
@@ -46,10 +42,16 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
     folder = docs.get('folder', docs.get('path'))
     manifest = dict(docs.get('manifest') or {})
     hook = Path(folder)/'hooks.py' if folder and Path(folder).is_dir() else None
-    if hook and hook.is_file() and not hook.is_symlink() and manifest.get('engine'):
+    local_parser=scenario.runtime and (scenario.runtime.parser=='hook' or
+                                       'objective' in scenario.runtime.observation)
+    if hook and hook.is_file() and not hook.is_symlink() and (manifest.get('engine') or local_parser):
         import hashlib
         manifest.setdefault('hook_sha256', hashlib.sha256(hook.read_bytes()).hexdigest())
-    spec = {key:manifest[key] for key in ('engine','events','hook_sha256') if key in manifest}
+    # Parser-only code selects intents. Replaying settled actions must not need
+    # that code (or its original bytes). Track it separately for new decisions.
+    spec = {key:manifest[key] for key in ('engine','events') if key in manifest}
+    if manifest.get('engine') and manifest.get('hook_sha256'):
+        spec['hook_sha256']=manifest['hook_sha256']
     # Ordered actor names matter for action logs despite stable random coordinates.
     physics = hash_config(SEMANTICS, list(scenario.actors), scenario.model_dump(mode='json'), spec)
     digest = hash_config(physics, manifest.get('ui_protocol',{}))

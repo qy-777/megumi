@@ -79,7 +79,7 @@ temporary_saves=ContextVar('temporary_saves',default=None)
 
 
 def seat_slot(template, *, public, data=None):
-    """One private, replaceable checkpoint per world. No client file paths."""
+    """Private checkpoint per world and declared slot. No client file paths."""
     if public:
         slots=temporary_saves.get()
         if slots is None:

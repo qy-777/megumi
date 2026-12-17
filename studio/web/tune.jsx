@@ -25,7 +25,7 @@ function Comparison({stats,baseline,u}){
 export default function Tune({docs,values,adjust,baseline,pin,onPlay}){
   const {s,u}=useMemo(()=>parseDocs(docs),[docs])
   const roster=projectRoster(s,u,values)
-  const enhanced=!!(docs.manifest?.engine||roster.s!==s||s.runtime||!s.focus||Object.values(s.actors).some(a=>!a.budget||typeof a.budget==='object'||a.hidden_objectives?.length)||u.narrative||u.relationships||u.endings?.length)
+  const enhanced=!!(docs.manifest?.engine||docs.manifest?.events||s.signal_count>2||roster.s!==s||s.runtime||!s.focus||Object.values(s.actors).some(a=>!a.budget||typeof a.budget==='object'||a.hidden_objectives?.length)||u.narrative||u.relationships||u.endings?.length)
   const keys=u.tune?.sliders?.length?u.tune.sliders:Object.keys(u.sliders)
   const [role,target]=useState(Object.keys(u.roles)[0]),[iterations,setIterations]=useState(200)
   const [stats,setStats]=useState(null),[error,warn]=useState('')

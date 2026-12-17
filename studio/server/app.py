@@ -45,7 +45,7 @@ _libraries=OrderedDict()
 async def sandbox_deadline(request, call_next):
     if not engine_sandbox.effective(sandbox_mode):
         return await call_next(request)
-    transfer=request.url.path in ('/api/worlds/import','/api/worlds/export')
+    transfer=request.url.path in ('/api/worlds/import','/api/worlds/export','/api/worlds/identity')
     if request.url.path.startswith('/mods/') or (not transfer and request.method=='POST' and
             request.url.path.startswith(('/api/worlds/', '/api/ai-presets','/api/llm/'))):
         return JSONResponse({'detail':'local only'},403)
@@ -135,6 +135,8 @@ def checked(req):
         docs.append(raw)
     try:
         s, u = parse(*docs)
+        if engine_sandbox.effective(sandbox_mode):
+            engine_sandbox.enforce_shape(s)
         from runtime.world import tune
         s=tune(s,u,req.settings)
         Controls.model_validate({**s.controls.model_dump(), **req.overrides})
@@ -147,6 +149,13 @@ def effective(req):
     s, u = checked(req)
     s.controls = Controls.model_validate({**s.controls.model_dump(), **req.overrides})
     return s, u
+
+
+@app.post('/api/worlds/identity')
+def world_identity(req: Request):
+    ctx=_replay_context(world_id=req.template,settings=req.settings,overrides=req.overrides)
+    b=ctx['bindings']
+    return dict(physics=b.meta['physics_hash'],identities=[str(i) for i in b.meta['stable_ids']])
 
 
 @app.post('/api/validate')

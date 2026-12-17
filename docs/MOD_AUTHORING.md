@@ -47,7 +47,8 @@ env.close()
 ### 分享与导入
 
 - **单文件**。直接分享原 YAML，或用「导出 YAML」把当前调参写为新默认值。用旧战报重放时保留当时的文件和选项次序，改动默认值会改变配置摘要。
-- **ZIP**。单文件导出的 ZIP 根目录只含 `signal_lab.yaml`。也可将 `world.yaml`（或 `scenario.yaml`）与 `ui.yaml` 放在 ZIP 根目录，压缩包文件名作为 ID。不要同时提供两个 UI 来源。原有 `.megumi` 和含清单的目录包仍可用。依赖图片或定制网页的 Mod 请保留原资源包。
+- **本地验真**。在仓库根目录执行 `python -m studio validate signal_lab.yaml` 查看字段接线，执行 `python -m studio smoke signal_lab.yaml` 完成脚本席位一局并重放核对指纹。默认启用沙箱，受信任的本地扩展可加 `--trusted-local`。环境变量强制沙箱时此选项无效。仅使用规则席位，无需模型密钥。
+- **ZIP**。SDK 和上述命令支持直接传入数据压缩包的路径，内存解码，不解压代码。单文件导出的 ZIP 根目录只含 `signal_lab.yaml`。也可将 `world.yaml`（或 `scenario.yaml`）与 `ui.yaml` 放在 ZIP 根目录，压缩包文件名作为 ID。不要同时提供两个 UI 来源。原有 `.megumi` 和含清单的目录包仍可用。依赖图片或定制网页的 Mod 请保留原资源包。
 - **HTTP**。向 `POST /api/worlds/import` 发送文件原始字节，并设 `X-Filename: signal_lab.yaml` 或 `X-Filename: signal_lab.zip`。也可发送 JSON 的 `filename` 和 Base64 编码的 `content`。向 `POST /api/worlds/export` 发送 `{"template":"signal_lab","format":"zip"}`，格式可选 `yaml`、`zip`、`megumi`。导入遇到不同内容的同名世界会拒绝覆盖，更新本地文件后请热重载。
 - **公网沙箱**。只接收纯数据，不安装 Python 或自定义脚本。上传和存档由当前浏览器的临时会话隔离，服务重启、Cookie 丢失或会话淘汰后失效。不要把临时会话作为唯一备份。
 
@@ -73,9 +74,9 @@ def resolve(events, ctx):
 
 ### 模板选择是否开放存档
 
-在已有 `runtime` 里加 `allow_saves: true`。每个世界一个进度位，默认关闭。用「推进一轮」并完成所有座位的当步选择，点击「保存进度」。重新进入同一世界后点「读取进度」。本地保存到 Studio 用户数据库。未结算的动作、挂起的父局和待回接的子局不能单独存档。
+在已有 `runtime` 里加 `allow_saves: true`。默认关闭。启用后每个世界默认一个进度位。增加 `save_slots: 3` 可分开存放三份进度。只有声明 `allow_takeover: true` 才能在读取时改用当前座位类型。用「推进一轮」并完成所有座位的当步选择，点击「保存进度」。重新进入同一世界后点「读取进度」。本地保存到 Studio 用户数据库。未结算的动作、挂起的父局和待回接的子局不能单独存档。
 
-服务端只接受 `POST /api/seats/save` 的 `{"session_id":"…"}` 和 `POST /api/seats/load` 的 `{"template":"signal_lab"}`。读档创建新会话，校验配置、断点、物理历史、预算和延迟队列。不会保存模型密钥、系统提示词、原始对话或独白。读档恢复历史观测符号，继续调用模型前需重新配置。存档含已执行动作和世界状态，不要公开用户数据库。
+使用 `POST /api/seats/save` 的 `{"session_id":"…"}` 和 `POST /api/seats/load` 的 `{"template":"signal_lab"}`。两者可附加 `slot`（从 1 开始）。允许接管时，读取请求可附带完整的 `seats` 映射。读档创建新会话，校验配置、断点、物理历史、预算和延迟队列。不会保存模型密钥、系统提示词、原始对话或独白。读档恢复历史观测符号，继续调用模型前需重新配置。存档含已执行动作和世界状态，不要公开用户数据库。
 
 ## 1. 给创作者与生成模型的交付约定
 
@@ -127,7 +128,7 @@ env.close()
 
 | 项目 | 当前约束与默认 |
 |---|---|
-| 必填 | `rounds` 为 1–24，`actors` 有 2–12 个角色，每人有 `budget`。必须有 1–32 条有向边，禁止自环和重复有向边。每条边含 `source`、`target`、`detection`。还需三层 `noise` 与 `controls` 中的 `visibility`、`verification`、`audit` |
+| 必填 | `rounds` 为正整数，`actors` 至少一个角色，每人有 `budget`。默认无边。边含 `source`、`target`、`detection`，禁止自环和重复边。默认三层无噪声、可披露、核实及抽查率为零 |
 | 可省 | `send` 默认为 0。给出 `focus` 时必须引用已存在的同向边。缺省 `runtime`、`ui.yaml` 和模型配置仍可运行 |
 | 默认动作 | 省略动作定义时生成 `send`、`check`、`idle`。默认成本分别为 [1,1]、[3,3]、[0,0]。发送与核实均发出 1，静默无内容 |
 | 旧式标量预算 | 0–200 的整数。正预算缺省注意力为 3 × rounds，零预算缺省注意力为 0。可额外指定 `attention`。旧式成本是两个非负整数 |
@@ -191,7 +192,7 @@ runtime:
 
 ### 信息、信念与时间
 
-- `noise: [1,1,1]` 表示表达、传播、解码均保真。二元对称层取 0 会翻转符号。边可配置 `matrices: [null, [[0.9, 0.1], [0.2, 0.8]], null]`，这会替换传播层，行表示输入 0、1，列表示输出 0、1，每行和为 1。当前 YAML 只收二元内容矩阵。
+- `noise: [1,1,1]` 表示表达、传播、解码均保真。二元对称层取 0 会翻转符号。边可配置 `matrices: [null, [[0.9, 0.1], [0.2, 0.8]], null]`，这会替换传播层，行表示输入 0、1，列表示输出 0、1，每行和为 1。顶层 `signal_count: K` 指定内容字母表大小，默认 2。信号取整数 0 至 K−1，各矩阵须为 K 阶方阵，接触缺失由编译器追加。倍率按原比例缩放非对角项。多值内容没有隐含大小关系，默认座位偏好仅奖励 1 正确送达，其他效用需显式定义。
 - 默认发现率是 `edge.detection × sender.presence × controls.reach`。发现后，披露率由 `edge.disclosure × controls.visibility` 编译到含 ⊥ 的转移核。接收方 `contact_only: true` 强制仅见接触。无需另写访问位。
 - ∅ 表示无观测记录，⊥ 表示看到了接触但没有内容，0 和 1 都是已解码的内容。开启对话也不保证有文字。默认只把准确解码的首事件台词给对应接收者，失真、缺失与未发现均不透传原文。
 - 默认私有事件发给声明的出边目标。群组通过 `runtime.groups` 和 `runtime.channels` 关联动作。确保发送方属于对应群组，并为预期接收者声明边。群组决定资格，发现与解码仍按信道计算。
@@ -279,7 +280,7 @@ endings:
 **界面规则**
 
 - `layout_preset` 取 classic、chat_feed 或 desk_panel。外观协议另有 theme、terminology、action_tags、hud_metrics、review_cards。action_tags 值限 production、verify、defense、broadcast、relay、unclassified。按语义标注，避免把未标注消耗当成零内耗。网页另读 `ui/protocol.yaml` 的优先级更高，SDK 读取根 ui.yaml 的标签。建议单一来源。
-- 完整 UI 的 roles 和 actions 必须与世界中的 ID 集合完全匹配。metrics 必须含且仅含 score、reserve、violation、alert，sliders 需 3–4 个合法控制键，values 恰好两个显示名。这些旧版展示字段不定义科研奖励。
+- 完整 UI 的 roles 和 actions 必须与世界中的 ID 集合完全匹配。metrics 必须含且仅含 score、reserve、violation、alert，sliders 可省略，values 有 signal_count 个显示名。这些旧版展示字段不定义科研奖励。
 - `tuning.controls` 支持 slider、switch。默认滑块要求 label、path、default。switch 只指向已有布尔值，默认和预设使用 0 或 1。不要把同一路径绑给两个控件。master_seed 是 tuning 下的独立字段。预设引用控件 ID，界面会应用 default，SDK 调用时显式传 settings。
 - 可用路径包括 `edges.0.detection`、`edges.0.disclosure`、`edges.0.noise_scale.1`、`noise.0`、`controls.visibility`、`actors.sender.presence`。noise_scale 是非对角错误概率倍率。命名预算的嵌套路径、select、multi_select 与 effects 目前不支持。避免调整边顺序后忘记更新路径。
 - relationships.keys 的行列是角色 ID，值是终局 state 中的标量键。它只负责显示，未定义的键显示破折号。不要把私人目标或未公开真值绑定到表格。第 3 节关系值默认固定为 0.4，只有另加结算逻辑才变化。
@@ -397,7 +398,7 @@ tuning:
 
 - `select` 从 0 编号。每个选项对应一组数值写入，可用空字典保留原值。不同控件不能写同一路径。倍率与边编号都以原图为准，写入后再裁剪。
 - `multi_select` 的第 i 项用数值的第 i 位表示，最低位对应第一项。两个可选席位全开用 3，全关用 0。未列出的角色始终保留。至少保留一条有效边。清空群组后频道仍关闭，空阶段保留物理时间。关系面板同步隐藏退出角色。自定义钩子使用稳定身份，不依赖裁剪前的数组下标。
-- 在体验页座位区展开「开局码」。MG1 记录世界 ID、当前覆盖参数、参战角色顺序、各座位类型，提示词需手动勾选才分享。它是可解码文本，禁止粘贴密钥。接收者先安装相同版本，检查提示词并自行配置模型。载入不发起推理，战报和断点另行保存。
+- 在体验页座位区展开「开局码」。MG1 校验物理配置哈希和有序稳定身份，记录世界 ID、当前覆盖参数、参战角色顺序、各座位类型，提示词需手动勾选才分享。它是可解码文本，禁止粘贴密钥。接收者先安装相同版本，检查提示词并自行配置模型。载入不发起推理，战报和断点另行保存。
 
 ## 8. 重放、接力和反事实
 

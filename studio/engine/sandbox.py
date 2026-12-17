@@ -154,3 +154,8 @@ __all__ = ["SANDBOX_ENV", "SandboxLimits", "LIMITS", "configure_from_env",
            "effective", "SandboxLimitError", "enforce_limits",
            "assert_no_external_code", "assert_builtin_declaration",
            "call_with_timeout"]
+
+
+def enforce_shape(s):
+    if (len(s.actors)>12 or len(s.edges)>32 or len(s.action_pool())>64 or s.signal_count>32):
+        raise SandboxLimitError('sandbox_limit_exceeded','sandbox world size exceeded',status=400)

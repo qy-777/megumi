@@ -10,15 +10,16 @@ export default function SeatBox({name,roles,labels,u,s,values,primary=false,pare
   const [seats,setSeats]=useState(roles.map((_,i)=>primary&&i===0?'human':'script'))
   const [text,say]=useState(''),[prompts,prompt]=useState({})
   const [child,openChild]=useState(null),[settled,setSettled]=useState(false)
+  const [slot,setSlot]=useState(1),[takeover,setTakeover]=useState(false)
   const saves=!!s.runtime?.allow_saves&&!parent
   async function checkpoint(){
     wait(true)
     try{
       if(sid){
-        const r=await call('seats/save',{session_id:sid})
+        const r=await call('seats/save',{session_id:sid,slot})
         note('已保存至第 '+r.next_step+' 步'+(r.temporary?'（仅限当前临时会话）':''))
       }else{
-        const r=await call('seats/load',{template:name})
+        const r=await call('seats/load',{template:name,slot,seats:takeover?Object.fromEntries(seats.entries()):undefined})
         const spec=r.setup
         adjust(u.tuning?{...spec.settings,master_seed:spec.seed}:spec.overrides)
         setSeats(Object.values(spec.seats))
@@ -144,9 +145,14 @@ export default function SeatBox({name,roles,labels,u,s,values,primary=false,pare
       {sid?<><button onClick={()=>run('pause')}>暂停</button>{!parent&&<button onClick={()=>run('abort')}>中止</button>}</>:
         !parent&&<button disabled={busy||seats.includes('human')} onClick={()=>run('batch')}>批量对照 · 3 局</button>}
     </div>}
+    {saves&&(!sid||settled)&&s.runtime.save_slots>1&&<label>存档位
+      <input value={slot} type="number" min="1" max={s.runtime.save_slots}
+        onChange={e=>setSlot(+e.target.value)}/> / {s.runtime.save_slots}</label>}
+    {saves&&!sid&&s.runtime.allow_takeover&&<label><input type="checkbox" checked={takeover}
+      onChange={e=>setTakeover(e.target.checked)}/>读取时改用当前座位</label>}
     {saves&&(!sid||settled)&&<button disabled={busy} onClick={checkpoint}>
       {sid?'保存进度':'读取进度'}</button>}
-    {links.map(link=>((link.return??link.back)!=null?(sid&&settled):!!report)&&
+    {!busy&&links.map(link=>((link.return??link.back)!=null?(sid&&settled):!!report)&&
       <button key={link.id} disabled={busy} onClick={()=>enter(link)}>进入 {link.target}</button>)}
     {parent&&<>
       {report&&parent.back&&<button disabled={busy} onClick={()=>leave(false)}>带回结果，继续原局</button>}

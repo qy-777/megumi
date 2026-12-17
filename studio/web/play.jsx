@@ -84,7 +84,7 @@ export default function Play({docs,params,adjust,onTune,onActive,studioRoot}){
   const roster=projectRoster(s,u,params.overrides)
   const seatProps={name:docs.name,roles:Object.keys(roster.s.actors).map(k=>u.roles[k]),labels:u.actions,u:roster.u,s:roster.s,
     source:{s,u},adjust,values:params.overrides}
-  if((docs.manifest?.engine||roster.s!==s||s.runtime||!s.focus||Object.values(s.actors).some(a=>!a.budget||typeof a.budget==='object'||a.hidden_objectives?.length)||u.narrative||u.relationships||u.endings?.length)&&!customMode)return <div className="lobby">
+  if((docs.manifest?.engine||docs.manifest?.events||s.signal_count>2||roster.s!==s||s.runtime||!s.focus||Object.values(s.actors).some(a=>!a.budget||typeof a.budget==='object'||a.hidden_objectives?.length)||u.narrative||u.relationships||u.endings?.length)&&!customMode)return <div className="lobby">
     <h1>{u.title}</h1><p>{u.narrative?.background||u.intro}</p>
     <SeatBox primary {...seatProps}/>{uiSwitch}</div>
   if(customMode)return <div className="match">

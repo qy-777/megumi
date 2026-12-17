@@ -15,8 +15,8 @@ def with_contact(kernels, q):
     return Kernels(*(extend(m, q if k == 2 else 1.) for k,m in enumerate(kernels)))
 
 
-def symmetric(p):
-    return ((p,1-p),(1-p,p))
+def symmetric(p,n=2):
+    return tuple(tuple(p if i==j else (1-p)/(n-1) for j in range(n)) for i in range(n))
 
 
 def raw_matrices(s,e,c):
@@ -30,9 +30,9 @@ def raw_matrices(s,e,c):
     if receiver.decoding is not None:
         decode=receiver.decoding
     rates=(out,base,decode)
-    matrices=list(s.theory.matrices) if s.theory.matrices else [symmetric(p) for p in rates]
+    matrices=list(s.theory.matrices) if s.theory.matrices else [symmetric(p,s.signal_count) for p in rates]
     if e.noise is not None:
-        matrices=[symmetric(q) if q is not None else m for m,q in zip(matrices,e.noise)]
+        matrices=[symmetric(q,s.signal_count) if q is not None else m for m,q in zip(matrices,e.noise)]
     if e.matrices is not None:
         matrices=[q if q is not None else m for m,q in zip(matrices,e.matrices)]
     return Kernels(*matrices)

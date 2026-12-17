@@ -298,7 +298,7 @@ def audit_bindings(b: Bindings, *, tol: float = TOL) -> Dict[str, Any]:
     # Channel rows over representative value symbols.
     symbols = list(getattr(b.channel, "values", ()) or ())
     if not symbols:
-        symbols = [0, 1]
+        symbols = range(getattr(b.meta.get('scenario'),'signal_count',2))
     for layer in ("out", "base", "in"):
         ok, loc = True, locate(b.channel, f"channel.{layer}")
         detail = f"row-stochastic over {layer}"

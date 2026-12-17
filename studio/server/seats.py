@@ -36,11 +36,19 @@ class Start(Setup):
     link_id: str | None=None
 
 
-class Save(BaseModel,extra='forbid'):
+class Slot(BaseModel,extra='forbid'):
+    slot: int=Field(default=1,ge=1,strict=True)
+
+    def key(self,name):
+        return name if self.slot==1 else f'{name}:{self.slot}'
+
+
+class Save(Slot):
     session_id: str
 
 
-class Load(BaseModel,extra='forbid'):
+class Load(Slot):
+    seats: dict[int,Literal['human','solver','cfr','llm','script','random']] | None=None
     template: str=Field(pattern=r'^[A-Za-z][A-Za-z0-9_]{0,31}$')
 
 
@@ -101,6 +109,8 @@ def install(app,resolve,limits,public):
     def open_session(req,checkpoint=None):
         ctx,seats=setup(req)
         b=ctx['bindings']
+        if checkpoint is not None and checkpoint.bundle['config_hash']!=ctx['config_hash']:
+            raise HTTPException(409,'世界已变化')
         if bool(req.parent_id)!=bool(req.link_id) or (req.previous and req.parent_id):
             raise HTTPException(400,'ambiguous continuation')
         if len(sessions)>=128:
@@ -162,11 +172,13 @@ def install(app,resolve,limits,public):
         opts=game.line.bindings.meta.get('options')
         if not opts or not opts.allow_saves:
             raise HTTPException(403,'此世界未开放存档')
-        if req.session_id in chains or game.state!='PAUSED' or game.pending or not game.line.t:
+        if req.slot>opts.save_slots:
+            raise HTTPException(400,'未开放的存档槽')
+        if req.session_id in chains or game.lock.locked() or game.state!='PAUSED' or game.pending or not game.line.t:
             raise HTTPException(409,'仅可在原局整步结算后存档')
         cp=game.checkpoint(name,cfg)
-        data=dict(setup=specs[req.session_id],checkpoint=cp.model_dump(mode='json'))
-        seat_slot(name,public=public(),data=json.dumps(dict(data=data,digest=digest(data)),allow_nan=False))
+        data=dict(slot=req.slot,hook=game.line.bindings.meta.get('hook_sha256'),setup=specs[req.session_id],checkpoint=cp.model_dump(mode='json'))
+        seat_slot(req.key(name),public=public(),data=json.dumps(dict(data=data,digest=digest(data)),allow_nan=False))
         return dict(next_step=cp.next_step,temporary=public())
 
     @app.post('/api/seats/load')
@@ -176,20 +188,30 @@ def install(app,resolve,limits,public):
         from engine.replay_bundle import hash_config
         from runtime.continuation import digest
         from runtime.checkpoint import SessionCheckpoint
-        raw=seat_slot(req.template,public=public())
+        raw=seat_slot(req.key(req.template),public=public())
         if not raw:
             raise HTTPException(404,'没有可读取的存档')
         payload=json.loads(raw)
         data=payload['data']
-        if payload['digest']!=digest(data):
+        if payload['digest']!=digest(data) or data.get('slot',1)!=req.slot:
             raise HTTPException(409,'存档校验失败')
         cp=SessionCheckpoint.model_validate(data['checkpoint'])
         spec=Start.model_validate(data['setup'])
         entry=read(req.template)
-        if not entry or spec.template!=req.template or cp.bundle['world_id']!=req.template or (
-            resolve(world_id=req.template,settings=spec.settings,overrides=spec.overrides)['config_hash']!=cp.bundle['config_hash']):
+        if not entry or spec.template!=req.template or cp.bundle['world_id']!=req.template:
+            raise HTTPException(409,'存档世界不匹配')
+        ctx=resolve(world_id=req.template,settings=spec.settings,overrides=spec.overrides)
+        if (ctx['config_hash']!=cp.bundle['config_hash']
+                or ctx['bindings'].meta.get('hook_sha256')!=data.get('hook')):
             raise HTTPException(409,'世界或钩子已变化，无法读取旧存档')
-        return dict(**open_session(spec,cp),next_step=cp.next_step,setup=data['setup'])
+        opts=ctx['s'].runtime
+        if not opts or not opts.allow_saves or req.slot>opts.save_slots:
+            raise HTTPException(403,'未开放的存档槽')
+        if req.seats is not None:
+            if not opts.allow_takeover:
+                raise HTTPException(403,'此世界未开放接管')
+            spec=spec.model_copy(update=dict(seats=req.seats))
+        return dict(**open_session(spec,cp),next_step=cp.next_step,setup=spec.model_dump(mode='json'))
 
     @app.post('/api/seats/return')
     async def return_to_parent(req:Return):

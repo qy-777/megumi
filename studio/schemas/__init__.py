@@ -9,25 +9,25 @@ METRICS = ('score', 'reserve', 'violation', 'alert')
 
 
 def _stochastic_rows(value):
-    """Accept a 2x2 row-stochastic matrix as plain YAML lists."""
+    """Accept a square row-stochastic matrix as plain YAML lists."""
     if value is None:
         return None
     rows = tuple(tuple(float(x) for x in row) for row in value)
-    if len(rows) != 2 or any(len(row) != 2 for row in rows):
-        raise ValueError('expected a 2x2 matrix')
+    if len(rows) < 2 or any(len(row) != len(rows) for row in rows):
+        raise ValueError('expected a square matrix')
     if any(abs(sum(row)-1) > 1e-6 for row in rows):
         raise ValueError('matrix rows must sum to one')
     return rows
 
 
-Matrix = Annotated[tuple[tuple[Prob,Prob], tuple[Prob,Prob]], BeforeValidator(_stochastic_rows)]
+Matrix = Annotated[tuple[tuple[Prob,...], ...], BeforeValidator(_stochastic_rows)]
 
 
 class Model(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
 
 
-Symbol = Literal['∅','⊥','0','1']
+Symbol = Annotated[str, Field(pattern=r'^(∅|⊥|0|[1-9][0-9]*)$')]
 Amount = Annotated[int, Field(ge=0, le=200)]
 
 
@@ -43,7 +43,7 @@ class Action(Model):
     def silent(self):
         values=self.cost.values() if isinstance(self.cost,dict) else self.cost
         return not any(values) and self.signal is None and not self.verify
-    signal: Literal[0,1] | None
+    signal: int | None = Field(default=None,ge=0,strict=True)
     verify: bool = False
 
 
@@ -106,9 +106,9 @@ class Edge(Model):
 
 
 class Controls(Model):
-    visibility: Prob
-    verification: Prob
-    audit: Prob
+    visibility: Prob = 1
+    verification: Prob = 0
+    audit: Prob = 0
     reach: Prob = 1
     friction: Prob = 0
     suspicion: Prob = 0
@@ -129,6 +129,8 @@ from runtime.continuation import Bounds, ContinuationLink
 
 
 class RuntimeOptions(Model):
+    save_slots: int = Field(default=1, ge=1, strict=True)
+    allow_takeover: bool = Field(default=False,strict=True)
     allow_saves: bool = Field(default=False,strict=True)
     exports: list[Key] = Field(default_factory=list,max_length=128)
     imports: dict[Key,Bounds] = Field(default_factory=dict,max_length=128)
@@ -154,7 +156,7 @@ class RuntimeOptions(Model):
 
 class ScenarioTemplate(Model):
     runtime: RuntimeOptions | None = None
-    actions: list[Action] = Field(default_factory=list,max_length=13)
+    actions: list[Action] = Field(default_factory=list)
 
     def repertoire(self):
         return self.actions or [
@@ -182,12 +184,13 @@ class ScenarioTemplate(Model):
     @staticmethod
     def action_id(x):
         return x if isinstance(x,str) else x.id
-    rounds: int = Field(ge=1, le=24)
-    actors: dict[Key, Actor] = Field(min_length=2, max_length=12)
-    edges: list[Edge] = Field(min_length=1, max_length=32)
+    rounds: int = Field(ge=1)
+    signal_count: int = Field(default=2,ge=2,strict=True)
+    actors: dict[Key, Actor] = Field(min_length=1)
+    edges: list[Edge] = Field(default_factory=list)
     focus: tuple[Key, Key] | None = None
-    noise: tuple[Prob, Prob, Prob]
-    controls: Controls
+    noise: tuple[Prob, Prob, Prob] = (1,1,1)
+    controls: Controls = Field(default_factory=Controls)
     check_cost: Budget = 2
     send_cost: Budget = 1
     false_cost: float = Field(default=2, ge=0, le=10)
@@ -212,6 +215,16 @@ class ScenarioTemplate(Model):
                 set(p.active)-self.actors.keys() or len(set(p.active))!=len(p.active) for p in phases):
             raise ValueError('invalid phases')
         pool=self.action_pool()
+        if self.runtime and not self.runtime.allow_saves and (
+                self.runtime.save_slots!=1 or self.runtime.allow_takeover):
+            raise ValueError('save options require runtime.allow_saves')
+        if any(a.signal is not None and a.signal >= self.signal_count for a in pool):
+            raise ValueError('action signal outside signal_count')
+        for layers in [self.theory.matrices,*(e.matrices for e in self.edges)]:
+            if layers and any(m and len(m)!=self.signal_count for m in layers):
+                raise ValueError('matrix width must equal signal_count')
+        if self.signal_count**2*max(1,len(self.edges))*3 > 6000000:
+            raise ValueError('channel table too large to materialize')
         named=any(isinstance(a.budget,dict) for a in self.actors.values()) or any(
             isinstance(a.cost,dict) for a in pool)
         if named and self.runtime is None:
@@ -246,6 +259,8 @@ class ScenarioTemplate(Model):
             if not any(a.id in own and a.silent for a in pool):
                 raise ValueError(f'actors.{who}.actions needs a free silent action')
             for symbol, weights in actor.policy.items():
+                if symbol.isdecimal() and int(symbol)>=self.signal_count:
+                    raise ValueError('policy outside signal_count')
                 if weights.keys()-own or abs(sum(weights.values())-1)>1e-6:
                     raise ValueError(f'actors.{who}.policy.{symbol}: use actions in A_i and probabilities summing to 1')
         pairs = {(e.source, e.target) for e in self.edges}
@@ -348,7 +363,7 @@ class Dial(Model):
         if len(set(self.options))!=len(self.options) or any(not x for x in self.options):
             raise ValueError('duplicate or empty option')
         if self.kind=='multi_select':
-            if self.path!='active_seats' or not 1<=len(self.options)<=12 or self.effects:
+            if self.path!='active_seats' or not 1<=len(self.options)<=52 or self.effects:
                 raise ValueError('multi_select needs active_seats and actor ids')
         elif self.kind=='select':
             if (self.path is not None or len(self.options)<2 or
@@ -387,10 +402,12 @@ class UITemplate(Model):
     roles: dict[Key, str]
     actions: dict[Key, str]
     metrics: dict[Key, str]
-    sliders: dict[Key, str] = Field(min_length=3, max_length=4)
-    values: tuple[str,str]
+    sliders: dict[Key, str] = Field(default_factory=dict)
+    values: tuple[str,...]
 
     def match(self, s):
+        if len(self.values)!=s.signal_count:
+            raise ValueError("ui.values must match signal_count")
         if self.relationships:
             for name, row in self.relationships.keys.items():
                 if name not in s.actors or set(row)-s.actors.keys():

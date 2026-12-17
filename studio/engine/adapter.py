@@ -85,7 +85,11 @@ def load_hooks(folder: str | Path | None, *, sandbox: bool | None = None, expect
         path = path / "hooks.py"
     elif path.suffix != '.py' or path.is_symlink():
         raise ValueError('invalid hook path')
+    if path.is_symlink():
+        raise ValueError('invalid linked hook')
     if not path.is_file():
+        if expected_sha256:
+            raise ValueError('missing declared hook')
         return None
     key = str(path.resolve())
     source = path.read_bytes()
@@ -259,11 +263,14 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
     """
     manifest = manifest or {}
     decl = manifest.get("engine", {}) if isinstance(manifest, Mapping) else {}
-    decl = decl if isinstance(decl, Mapping) else {}
+    if not isinstance(decl,Mapping):
+        raise ValueError('engine must be a mapping')
     unknown=set(decl)-set(SLOTS)-{'initial_budget','events','action_model','interventions'}
     if unknown:
         raise ValueError('unsupported engine field '+str(sorted(unknown)))
     sb = _sb(sandbox)
+    if sb:
+        _sandbox.enforce_shape(scenario)
     _sandbox.assert_no_external_code(folder, sandbox_mode=sb)
     _sandbox.enforce_limits(sandbox_mode=sb, turns=scenario.rounds)
     opts=getattr(scenario,'runtime',None)

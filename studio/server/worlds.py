@@ -357,13 +357,13 @@ def package(name, scenario=None, ui=None, *, protocol=None):
             folder = found[0] / 'assets'
             if folder.is_dir():
                 for file in sorted(folder.rglob('*')):
-                    if file.is_file() and file.stat().st_size <= MAX_ENTRY:
+                    if file.is_file() and not file.is_symlink() and folder.resolve() in file.resolve().parents and file.stat().st_size <= MAX_ENTRY:
                         z.write(file, 'assets/' + file.relative_to(folder).as_posix())
             # Optional custom game UI (declarative config + component script).
             ui_dir = found[0] / 'ui'
             if ui_dir.is_dir():
                 for file in sorted(ui_dir.rglob('*')):
-                    if file.is_file() and not file.is_symlink() \
+                    if file.is_file() and not file.is_symlink() and file.resolve().parent==ui_dir.resolve() and not (protocol and file.name=='protocol.yaml') \
                             and file.stat().st_size <= UI_MAX_ENTRY \
                             and file.suffix.lower() in ('.js', '.json', '.css', '.md', '.yaml'):
                         z.write(file, 'ui/' + file.relative_to(ui_dir).as_posix())
@@ -445,19 +445,8 @@ def portable(name,source,scenario,ui,fmt):
 def _archive(z,filename):
     """Validate paths and expansion before reading any member. Never extract code."""
     from engine.adapter import _sb
-    names=[n for n in z.namelist() if not n.endswith('/')]
-    if len(z.infolist())>128 or sum(i.file_size for i in z.infolist())>MAX_PACKAGE:
-        raise ValueError('包解压后超出限制')
-    if len({n.casefold() for n in names})!=len(names):
-        raise ValueError('压缩包内文件重名')
-    for i in z.infolist():
-        n=i.filename
-        if ('\\' in n or ':' in n or any(p in ('','.','..') or p.endswith((' ','.'))
-                for p in n.rstrip('/').split('/')) or (i.external_attr>>16)&0o170000==0o120000
-                or i.flag_bits&1 or i.file_size>MAX_ENTRY):
-            raise ValueError('压缩包成员路径、类型或大小不合法')
-        if n.lower().endswith(('.py','.pyc','.pyd','.so','.dll')):
-            _executable('Python 钩子仅限可信本地文件')
+    from runtime.files import archive_members
+    names=archive_members(z)
     if len(names)==1 and '/' not in names[0] and names[0].lower().endswith(YAML_SUFFIXES):
         member=names[0]
         return install_single(Path(member).stem,z.read(member).decode('utf-8-sig'))
@@ -503,7 +492,7 @@ def _archive(z,filename):
             proto,errors=validate_ui_protocol(yaml.safe_load(text),strict=True)
             if errors:
                 raise ValueError('invalid UI protocol')
-            item['protocol']=proto.to_dict()
+            item['protocol']=manifest['ui_protocol']=proto.to_dict()
         _temporary(item)
         urls=[]
     else:
