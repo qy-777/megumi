@@ -5,7 +5,7 @@
 | 机制 | 在本模板里的位置 |
 |---|---|
 | 同阶段盲选齐出 | `manifest.json` → `engine.events.simultaneous: true`，`hooks.py:demo_bundles` |
-| 预算内多动作组合 | `events.max_bundle: 2`，`scenario.yaml` 的 `actions[].cost`，`hooks.py` 的 `("whisper","encrypt")` |
+| 预算内多动作组合 | `scenario.yaml` 的 `actions[].cost`，`hooks.py` 的 `("whisper","encrypt")` |
 | 互斥 / 动态可行域 | `events.mutex`、`hooks.py:demo_feasible`（读 `W_t.state.cooldown`） |
 | `private` / `broadcast` / `group` / `ambient` | `events.scopes` 与 `events.groups` |
 | 延迟泄漏 `ScheduleEffect` | `hooks.py:demo_resolver`（广播后两期触发 `StatePatch`） |

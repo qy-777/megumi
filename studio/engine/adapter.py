@@ -206,7 +206,7 @@ def parse_action_model(raw: Any, hooks: ModuleType | None = None,
                        *, sandbox: bool | None = None) -> ActionModel | None:
     """Parse the declarative ``engine.events`` block into an ``ActionModel``.
 
-    Supported fields: ``simultaneous``, ``max_bundle``, ``default_scope``,
+    Supported fields: ``simultaneous``, ``default_scope``,
     ``scopes`` (action id -> scope), ``groups`` (name -> actor indices),
     ``mutex`` (list of mutually exclusive action-id lists),
     ``ambient_detection``, ``relay`` and ``bundle_policy`` (a hook reference).
@@ -217,6 +217,15 @@ def parse_action_model(raw: Any, hooks: ModuleType | None = None,
         return None
     if not isinstance(raw, Mapping):
         raise ValueError("engine.events must be a mapping")
+    known={"simultaneous","default_scope","scopes","groups","mutex","ambient_detection",
+           "relay","receipt_visible","bundle_policy","interventions"}
+    if set(raw)-known:
+        raise ValueError(f"unsupported engine.events fields {sorted(set(raw)-known)}")
+    for key in ('simultaneous','relay','receipt_visible'):
+        if key in raw and type(raw[key]) is not bool:
+            raise ValueError(f'engine.events.{key} must be boolean')
+    if raw.get('bundle_policy') and not raw.get('simultaneous',True):
+        raise ValueError('bundle policy requires simultaneous events')
     scopes = {str(k): str(v) for k, v in (raw.get("scopes") or {}).items()}
     unknown = sorted({v for v in scopes.values() if v not in SCOPES})
     if unknown:
@@ -232,7 +241,6 @@ def parse_action_model(raw: Any, hooks: ModuleType | None = None,
         bundle_policy = _resolve(raw["bundle_policy"], "policy", hooks, sandbox=sandbox)
     model = ActionModel(
         simultaneous=bool(raw.get("simultaneous", True)),
-        max_bundle=max(1, int(raw.get("max_bundle", 3))),
         default_scope=default_scope, scopes=scopes, groups=groups, mutex=mutex,
         ambient_detection=float(raw.get("ambient_detection", 0.0)),
         relay=bool(raw.get("relay", True)),
@@ -312,11 +320,17 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
         b = b.replace(**overrides)
     # Optional simultaneous multi-action / broadcast model. The model lives in
     # Bindings.meta so do() interventions and fork() inherit it copy-on-write.
+    if sum(x is not None for x in (decl.get('events'),decl.get('action_model'),manifest.get('events')))>1:
+        raise ValueError('ambiguous events declaration')
     events_decl = decl.get("events", decl.get("action_model"))
     if events_decl is None and isinstance(manifest, Mapping):
         events_decl = manifest.get("events")
     model = parse_action_model(events_decl, hooks, sandbox=sb)
     if model is not None:
+        if set(model.scopes)-set(b.actions) or any(set(g)-set(b.actions) for g in model.mutex):
+            raise ValueError('unknown event action')
+        if any(set(g)-set(b.actors) for g in model.groups.values()):
+            raise ValueError('unknown event actor')
         b = b.replace_meta(action_model=model)
         # In-game do() operators that a JointResolver may mount at runtime.
         library = {}

@@ -117,11 +117,13 @@ class RuntimeGuard:
         self.strict_info = strict_info
         self.tol = tol
         self.report = GuardReport()
+        self.history=()
         # Key on (info set, legal mask): a policy may legitimately differ when
         # the feasible action set differs, even under the same information.
         self._info_memory: Dict[tuple, Mapping] = {}
 
     def pre_step(self, b, H_t, budgets, t):
+        self.history=H_t
         if not isinstance(H_t, tuple):
             self.report.violations.append(dict(
                 code="mutable_history", message="history must be an immutable tuple",
@@ -144,7 +146,7 @@ class RuntimeGuard:
                 code="empty_legal", message=f"empty feasible set for actor {i}",
                 actor=i, t=t, loc=locate(b.cost, f"legal[{i}]", t)))
         for a, ok in legal_mask.items():
-            c = b.cost(a, (), i, t)
+            c = b.cost(a, self.history, i, t)
             check_resource(c, where=f"cost[{i}].{a}",
                            loc=locate(b.cost, f"cost[{i}].{a}", t), tol=self.tol)
             bigger = ResourceVec(tuple(v + 1.0 for v in budget.values))
@@ -198,7 +200,7 @@ class RuntimeGuard:
             if p <= self.tol or tuple(bundle) in legal:
                 continue
             ids = [str(a) for a in bundle]
-            costs = [b.cost(a, (), actor, t).values for a in bundle]
+            costs = [b.cost(a, self.history, actor, t).values for a in bundle]
             cost = [sum(float(c[k]) for c in costs if k < len(c))
                     for k in range(b.resource_dim)]
             if budget is not None and any(c > v + self.tol for c, v in

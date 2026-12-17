@@ -2,6 +2,11 @@
 
 总入口见仓库根目录 [`README.md`](../README.md)，架构契约见 [`ARCHITECTURE.md`](ARCHITECTURE.md)。本目录集中全部说明、复现与学术文档。
 
+## M3 入口
+
+- [Mod 编写与自检](MOD_AUTHORING.md) — 单文件、纯数据 ZIP、可选钩子、开局码、断点与回接。
+- [无头实验与归档](../studio/benchmark/README.md) — 扫描、轮换、续跑、重放与统计口径。
+
 ## 架构与规范
 - [ARCHITECTURE.md](ARCHITECTURE.md) — 目录职责、调用方向与红线（冻结科研层 / studio 软件层 / docs 文档层 / paper 规范层）。
 - [ENGINE.md](ENGINE.md) — 形式化语义与内核规范。
@@ -9,7 +14,6 @@
 - [LLM_MOD_PROMPT.md](LLM_MOD_PROMPT.md) — **开箱即用的系统提示词**：复制给任意 LLM 即可生成合法 `world.yaml` + `ui.yaml`（含字段表、引擎规则与黄金模板）。
 - [API.md](API.md) — 产品化端点：`sandbox_mode`、战报包、遥测、一键反事实、声明式 UI 协议与 `format=llm_fix`。
 - [MOD_TEMPLATE_GUIDE.md](MOD_TEMPLATE_GUIDE.md) — 自定义 UI 契约、`.megumi` 包格式与补充钩子示例。
-- [API.md](API.md) — Studio JSON 接口 v1。
 
 ## 复现与审计
 - [REPRODUCE.md](REPRODUCE.md) — 环境、全量复现命令与论文编译。

@@ -1,10 +1,10 @@
-"""python -m studio.benchmark validate|run|resume|report PLAN [--output DIR]"""
+"""python -m studio.benchmark validate|run|resume|report|verify PLAN [--output DIR]"""
 import argparse
 from .runner import compile_plan, run
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('command', choices=['validate','run','resume','report'])
+    cli.add_argument('command', choices=['validate','run','resume','report','verify'])
     cli.add_argument('plan')
     cli.add_argument('--output',default='benchmark_run')
     args = cli.parse_args()

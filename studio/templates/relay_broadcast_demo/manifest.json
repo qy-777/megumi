@@ -13,7 +13,6 @@
     "visibility": "hooks:demo_visibility",
     "events": {
       "simultaneous": true,
-      "max_bundle": 2,
       "default_scope": "private",
       "scopes": {
         "whisper": "private",

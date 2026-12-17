@@ -68,7 +68,7 @@ values: [含糊, 如实]
   "actors": ["alice", "bob"],
   "engine": {
     "initial_budget": [3, 3],
-    "events": {"simultaneous": true, "max_bundle": 1, "default_scope": "private"}
+    "events": {"simultaneous": true, "default_scope": "private"}
   }
 }
 ```
@@ -143,7 +143,7 @@ values: [含糊, 如实]
 | 键 | 类型 | 默认 | 取值范围 / 语义 |
 |---|---|---|---|
 | `simultaneous` | bool | true | 开启同步提交：同阶段各主体看不到彼此本期行动，全部收齐后才结算 |
-| `max_bundle` | int | 3 | ≥1；单个主体同回合最多几个原子动作 |
+| `max_bundle` | 已移除 | — | 改用有正消耗的资源维度，旧字段会被拒绝 |
 | `default_scope` | enum | `private` | 未显式声明 scope 的动作采用此值 |
 | `scopes` | map<动作id, enum> | `{}` | 动作 → `private`/`group`/`broadcast`/`ambient` |
 | `groups` | map<string, list\<int\>> | `{}` | 群组名 → 参与人**索引**列表（0 起） |
@@ -246,7 +246,7 @@ values: [含糊, 如实]
 ## 5. 博弈与剧本设计配方（如何写「有戏」）
 
 1. **同步行动冲突**：`simultaneous: true` + 互斥组 `mutex: [["私聊","公开"]]`，让双方都必须在看不到对方本期选择时押注；把 `detection` 设在 0.6–0.9 制造「我说了但他可能没听见」的紧张。
-2. **预算内多动作取舍**：设 `initial_budget: [6, 6]`，让「私聊 + 加密」(2) 与「广播 + 转发」(3) 都能做，但连续几期做会耗尽资源；`max_bundle: 2` 制造「这一期只能保一头」的两难。
+2. **预算内多动作取舍**：设 `initial_budget: [6, 6]`，让「私聊 + 加密」(2) 与「广播 + 转发」(3) 都能做，但连续几期做会耗尽资源；为可组合动作声明稀缺资源成本，制造「这一期只能保一头」的两难。
 3. **私密与公开广播温差**：`whisper: private`、`broadcast: broadcast`、`encrypt: group`、`relay: ambient`。同一条消息经四种 scope 会走出完全不同的接收集合；配合三层信道的 `⊥` 与误读，接收者看到的世界天然不一致。
 4. **转发歪楼**：用 `relay_from` 指向旧事件 + `ScheduleEffect` 做「两期后自动泄漏」，让第 1 期的私信在第 3 期变成公开信息；`StatePatch` 写 `cooldown`/`blackout`，让 `feasible` 与 `visibility` 读 $W_t$ 动态改规则。
 5. **二阶回执开关**：`receipt_visible: true` 让行动者知道「谁已读」，但**不改变**接收者观测；这是最干净的反事实对照实验（只改发言人的信息集 $I_{i,t+1}$）。
@@ -260,7 +260,7 @@ values: [含糊, 如实]
 
 | 错误码 | 含义 | 修复 |
 |---|---|---|
-| `bundle_over_budget` | 同回合组合 $\sum c(a) > b_{it}$，单动作合法但组合超支 | 调高 `engine.initial_budget`、降低动作 `cost`、或把 `max_bundle` 设为 1；也可在 `mutex` 里禁止该组合 |
+| `bundle_over_budget` | 同回合组合 $\sum c(a) > b_{it}$，单动作合法但组合超支 | 调高 `engine.initial_budget`、降低动作 `cost`、或为操作增加一维稀缺资源；也可在 `mutex` 里禁止该组合 |
 | `mutex_conflict` | 同回合提交互斥组内的两个动作 | 在 `bundle_policy` 里过滤 `ctx.legal_bundles`；内核已自动排除，通常是自定义钩子绕过了 `legal_bundles` |
 | `infeasible_action` | 动作不在动态可行域 $A_i(W_t,H_t,b_{it})$（冷却/前置/预算） | 让 `bundle_policy` 只从 `ctx.legal_bundles` 取组合；检查 `feasible` 钩子是否把该动作置 False |
 | `illegal_bundle_mass` / `illegal_action_mass` | 策略把概率质量放在不可行组合/动作上 | 返回前用 `set(ctx.legal_bundles)` 或 `legal_mask` 过滤，并重新归一化 |
@@ -269,7 +269,7 @@ values: [含糊, 如实]
 | `infeasible_action` 伴 `empty_legal` | 没有任何合法动作 | `scenario.yaml` 必须保留一个 `cost: [0,0]`、`signal: null` 的自由静默动作 |
 | `bad_scope` / `self_reception` / `unknown_recipient` / `private_without_targets` | scope 非法、路由回发送者、路由到未知主体、`private` 无目标 | `scopes` 只能用四种枚举；`groups` 用 0 起主体索引；`private` 动作要有边或显式 `targets`；自定义 `visibility` 不要向发送者加键 |
 | `bad_resource` / `negative_resource` / `negative_budget` | 成本/增益返回类型错误或负分量 | 用 `ResourceVec((...))`，分量非负、维度等于 `resource_dim`（通常 2） |
-| `bad_bundle_policy` / `bad_action_model` / `bad_discovery_prob` / `bad_info` | 静态探测阶段钩子抛错或越界 | 检查钩子签名与第 3 章一致；`ambient_detection` ∈ [0,1]；`max_bundle ≥ 1`；`discovery` 的 $p\in[0,1]$ |
+| `bad_bundle_policy` / `bad_action_model` / `bad_discovery_prob` / `bad_info` | 静态探测阶段钩子抛错或越界 | 检查钩子签名与第 3 章一致；`ambient_detection` ∈ [0,1]；`discovery` 的 $p\in[0,1]$ |
 | `resolution_error` | `hooks:名字` 找不到、`module:attr` 导入失败、YAML/JSON 解析错误 | 核对 `hooks.py` 内的函数名与 `manifest.json` 声明；热重载后再体检 |
 | `unknown_effect` / `effect_depth` | `resolver` 返回了 5 种 `Effect` 之外的对象，或 `ScheduleEffect` 嵌套超过 2 层 | 只返回 3.3 表中的类型；把延迟链拆成多次挂载 |
 | `non_monotone_history` / `mutable_history` / `mutable_record` | 历史被改写或期次倒退 | 不要修改 `H_t`/`StepRecord`；状态一律用 `StatePatch` 生成新 `WorldState` |

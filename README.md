@@ -16,6 +16,8 @@ python studio/desktop/app.py --check   # 只验服务健康与静态资源，不
 
 | 入口 | 内容 |
 | --- | --- |
+| [创作与自检](docs/MOD_AUTHORING.md) | 单文件、压缩包、加载和断点接管，运行 `python -m studio smoke <路径>` |
+| [无头实验](studio/benchmark/README.md) | 参数扫描、角色轮换、跨局实验和独立归档核验 |
 | [前端说明](studio/web/README.md) | 两层 UI：体验 (Play) / 调参 (Tune) 与 Mod 库 |
 | [AI 生成 Mod 提示词包](docs/LLM_MOD_PROMPT.md) | 复制给任意 LLM 即可生成合法剧本 + 专属界面：引擎规则、字段表、黄金模板与自愈修复包 |
 | [Mod 开发指南](docs/MOD_DEV_GUIDE.md) | 零源码依赖：Hello Mod、字段字典、阶段栅栏钩子契约、5 种 Effect 与体检排错表 |
@@ -49,7 +51,7 @@ python studio/desktop/app.py --check   # 只验服务健康与静态资源，不
 megumi/
 ├── README.md · LICENSE · CITATION.cff   # 根目录仅此三个入口文件
 ├── paper/          # 规范层：MEGUMI_formal_spec{,_zh,_en}.{tex,pdf}
-├── studio/         # 软件层：desktop/ server/ schemas/ web/ api/ packaging/ templates/
+├── studio/         # 软件层：engine/ runtime/ schemas/ benchmark/ desktop/ server/ web/ packaging/ templates/
 ├── docs/           # 文档层：架构、复现、接口、学术博客与验收报告
 ├── core/ solvers/ scenarios/ experiments/   # 冻结科研层（SHA-256 保护）
 ├── results/ reruns/ scripts/                # 封存数据、新输出与科研脚本

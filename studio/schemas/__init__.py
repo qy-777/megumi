@@ -218,6 +218,13 @@ class ScenarioTemplate(Model):
         if self.runtime and not self.runtime.allow_saves and (
                 self.runtime.save_slots!=1 or self.runtime.allow_takeover):
             raise ValueError('save options require runtime.allow_saves')
+        if self.runtime:
+            if any(set(g)-self.actors.keys() for g in self.runtime.groups.values()):
+                raise ValueError('unknown runtime group member')
+            if self.runtime.parser!='passthrough' and not self.runtime.dialogue:
+                raise ValueError('parser requires dialogue')
+            if self.runtime.rules and self.runtime.parser!='rules':
+                raise ValueError('runtime.rules requires rules parser')
         if any(a.signal is not None and a.signal >= self.signal_count for a in pool):
             raise ValueError('action signal outside signal_count')
         for layers in [self.theory.matrices,*(e.matrices for e in self.edges)]:
@@ -355,7 +362,7 @@ class Dial(Model):
     max: float = 1
     step: float = Field(default=0.01,gt=0)
     default: float
-    options: list[str] = Field(default_factory=list,max_length=32)
+    options: list[str] = Field(default_factory=list,max_length=52)
     effects: dict[str,dict[TuningPath,float]] = Field(default_factory=dict)
 
     @model_validator(mode='after')

@@ -54,20 +54,29 @@ def measures(game, scenario, report):
             out[f'resource.{name}.{dim}'] = remaining
     for k,v in player_values.items():
         out['world.player_mean.'+k] = statistics.fmean(v)
-    effort = telemetry['effort']
-    out['resource.internal_fraction'] = (effort['internal_fraction']
-                                         if effort['total'] and 'unclassified' not in
-                                         {k for k,v in effort['by_tag'].items() if v} else None)
+    # Resource dimensions have independent units. UI labels never define an estimand.
+    for i,name in enumerate(scenario.actors):
+        for j,axis in enumerate(bindings.meta['resource_names']):
+            out[f'spent.{name}.{axis}']=math.fsum(r.costs[i].values[j] for r in history)
     for k,v in telemetry['label_counts'].items():
         out['information.'+k] = v/telemetry['events'] if telemetry['events'] else None
     probes = defaultdict(list)
     models = []
+    decisions=defaultdict(list)
     for rec in history:
         for i,m in rec.decision_meta.items():
+            decisions[i].append(m)
             for name,(metric,_,loss) in m['belief'].items():
                 probes[f'information.{name}.{metric}'].append(loss)
             if isinstance(game.seats[i],LLMSeat):
                 models.append(m)
+    for i,name in enumerate(scenario.actors):
+        out[f'information.{name}.decisions']=len(decisions[i])
+        out[f'information.{name}.tremble_rate']=(statistics.fmean(m['trembled'] for m in decisions[i])
+                                                  if decisions[i] else None)
+        for action in bindings.meta['actor_spaces'][i]:
+            out[f'actions.{name}.{action}.executed']=sum(m['actual'].count(action) for m in decisions[i])
+            out[f'actions.{name}.{action}.intended']=sum(m['intent'].count(action) for m in decisions[i])
     for k,v in probes.items():
         row = stats(v)
         out[k],out[k+'.n'] = row['mean'],row['n']
@@ -82,28 +91,39 @@ def measures(game, scenario, report):
 
 
 def export(folder, manifest, rows):
-    groups = defaultdict(list)
+    groups = defaultdict(dict)
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(['case_id','world','noise','model','seed','metric','value'])
+    writer.writerow(['case_id','world','noise','model','role','seed','metric','value'])
     for row in rows:
-        group = (row['world'], row['noise'], row['model'])
+        group = (row['world'], row['noise'], row['model'], row['role'])
         for key,value in row['metrics'].items():
-            groups[group+(key,)].append(value)
+            series=groups[group+(key,)]
+            if row['seed'] in series:
+                raise ValueError('duplicate experimental unit')
+            series[row['seed']]=value
             writer.writerow([row['case_id'],*group,row['seed'],key,value])
-    records = [dict(world=w,noise=n,model=m,metric=k,**stats(values))
-               for (w,n,m,k),values in sorted(groups.items())]
-    base = {(r['world'],r['noise'],r['metric']):r for r in records if r['model']=='local_cfr_plus'}
-    table = ['# Per-dimension estimates', '',
-             '|World|Noise|Model|Metric|n|Mean|Sample variance|Lower CVaR10|Δ mean vs local CFR+|',
-             '|---|---|---|---|---:|---:|---:|---:|---:|']
+    records=[]
+    table=['# Paired comparisons per metric','',
+           '|World|Condition|Model|Role|Metric|n|Mean|Sample variance|Lower CVaR10|Pairs|Mean Δ vs local CFR+|SE of Δ|',
+           '|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|']
     def fmt(x):
+        if isinstance(x,str):
+            return x.replace('|',r'\|').replace('\n',' ')
         return '—' if x is None else f'{x:.7g}'
-    for r in records:
-        ref = base.get((r['world'],r['noise'],r['metric']))
-        r['delta_local_cfr_plus'] = (r['mean']-ref['mean'] if ref and r['n'] and
-                                    ref['n']==r['n']==len(manifest['plan']['seeds']) else None)
-        table.append('|'+'|'.join(str(x) if isinstance(x,str) else fmt(x) for x in r.values())+'|')
+    for (w,n,m,role,k),series in sorted(groups.items()):
+        ref=groups.get((w,n,'local_cfr_plus',role,k),{})
+        paired=stats(v-ref[seed] for seed,v in series.items()
+                     if v is not None and ref.get(seed) is not None)
+        full=paired['n']==len(manifest['plan']['seeds'])
+        se=math.sqrt(paired['variance']/paired['n']) if full and paired['n']>1 else None
+        rec=dict(world=w,noise=n,model=m,role=role,metric=k,**stats(series.values()),
+                 paired_n=paired['n'],delta_local_cfr_plus=paired['mean'] if full else None,
+                 paired_se=se)
+        records.append(rec)
+        table.append('|'+'|'.join(map(fmt,rec.values()))+'|')
+    atomic(folder/'episodes.jsonl',''.join(json.dumps(row,sort_keys=True,ensure_ascii=False,
+           allow_nan=False)+'\n' for row in rows))
     atomic(folder/'metrics.csv',buf.getvalue())
     atomic(folder/'summary.json',encode(dict(completed=len(rows),statistics=records)))
     atomic(folder/'leaderboard.md','\n'.join(table)+'\n')
@@ -113,8 +133,13 @@ def export(folder, manifest, rows):
              'Indexed case hashes in checkpoint.sqlite. One observation per seed.',
              'Sample variance uses n−1. Lower CVaR integrates fractional empirical mass.',
              'Player means omit observer/environment. Missing observations stay null.',
-             'Local CFR+ uses sampled one-information-set continuations. No validated equilibrium certificate.',
+             'Local CFR+ uses one-step public-rules values. No equilibrium certificate.',
              'Request tokens are provider-reported. Missing usage propagates to null.']
-    for name in ['run_manifest.json','metrics.csv','summary.json','leaderboard.md']:
-        audit.append(f"- {name} {sha256((folder/name).read_bytes()).hexdigest()}")
+    hashes={}
+    for name in ['run_manifest.json','metrics.csv','summary.json','leaderboard.md','episodes.jsonl']:
+        hashes[name]=sha256((folder/name).read_bytes()).hexdigest()
+        audit.append(f"- {name} {hashes[name]}")
+    audit.append("Paired differences require identical complete seed sets, conditional on world, role and treatment.")
     atomic(folder/'audit_pack.md','\n'.join(audit)+'\n')
+    hashes['audit_pack.md']=sha256((folder/'audit_pack.md').read_bytes()).hexdigest()
+    atomic(folder/'sha256.json',encode(hashes))

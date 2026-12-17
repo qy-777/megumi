@@ -47,7 +47,7 @@ class ScriptSeat(LocalSeat):
 
 
 class SolverSeat:
-    """One-information-set CFR+ with sampled continuations or pure best response."""
+    """One-information-set regret matching+ or pure best response to the local payoff row."""
     async def decide(self,info,legal,**context):
         return await asyncio.to_thread(self.choose,info,legal,**context)
 

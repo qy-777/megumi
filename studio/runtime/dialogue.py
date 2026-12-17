@@ -21,22 +21,27 @@ def deliver(rec,texts):
 def project(b,ctx,i,rows):
     opts=b.meta.get('options')
     info=dict(actor=i,turn=ctx.t,observations=ctx.info_sets[i].observations)
+    width=(len(opts.phases) or 1) if opts else 1
+    start=0
+    if opts and opts.memory_window is not None:
+        start=max(0,(ctx.t//width-opts.memory_window)*width)
+    model=b.meta.get('action_model')
+    if model and model.receipt_visible:
+        info['receipts']=[(r.t,target,event) for r in ctx.history[start:]
+                          for sender,target,event in r.receipts.get(i,()) if sender==i]
     if not opts:
         return info
     from collections import Counter
-    width=len(opts.phases) or 1
     if opts.phases:
         info.update(logical_round=ctx.t//width,phase=opts.phases[ctx.t%width].id)
     if opts.belief_probe:
         info['probes']={k:(v.classes if v.metric=='log_loss' else v.metric)
                         for k,v in opts.belief_probe.items()}
-    start=0
     projected=ctx.info_sets[i]
     if opts.memory_window is not None:
         from .world import private_filter
         if b.info is not private_filter:
             raise ValueError('window requires timestamped private filter')
-        start=max(0,(ctx.t//width-opts.memory_window)*width)
         if opts.summary=='counts':
             info['summary']=dict(Counter(str(v) for t,_,v in projected.observations if t<start))
         projected=private_filter(ctx.history[start:],i,ctx.t)
@@ -84,4 +89,3 @@ async def resolve(b,info,legal,act,text,config,budget,transport=None):
     if choice not in legal:
         raise ValueError('parser violated legal action mask')
     return choice,{}
-

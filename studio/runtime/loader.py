@@ -63,6 +63,7 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
     b, seq = build_runtime(scenario, manifest, folder, sandbox=True if data_only else sandbox)
     tags = manifest.get('ui_protocol',{}).get('action_tags',{})
     b = b.replace_meta(settings=settings, overrides=overrides, action_tags=tags,
+                       controls_map=ui.tuning.controls if ui.tuning else {},
                        physics_hash=physics, config_hash=digest, semantics=SEMANTICS,
                        hook_sha256=manifest.get('hook_sha256'))
     return scenario, b, tuple(seq.ops), digest
