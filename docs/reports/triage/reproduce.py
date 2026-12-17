@@ -89,11 +89,20 @@ def rebuild(folder):
     if (len(cal), len(test), len({r['idx'] for r in cal + test})) != (40, 70, 110):
         raise ValueError('Unexpected split or duplicate IDs')
     results = {k: score(test, k) for k in rules}
+    changes = []
+    for row in test:
+        mode = winner.split('/')[int(row['flag'] != 'supported')]
+        first = mode.removeprefix('ask_')
+        pull = mode.startswith('ask_') and row[first + '_request'] == '1'
+        final = row[('full' if pull else first) + '_outcome']
+        if final != row['short_outcome']:
+            changes.append(dict(id=int(row['idx']), before=row['short_outcome'],
+                                after=final, requested=pull))
     groups = {label: requests([r for r in test if (r['flag'] == 'supported') == supported])
               for label, supported in [('supported', True), ('other', False)]}
     savings = [round(100 * (1 - t[winner]['tokens'] / t[FULL]['tokens']), 1)
                for t in (table, results)]
-    return dict(rule=winner, calibration=table, test=results, groups=groups,
+    return dict(rule=winner, calibration=table, test=results, groups=groups, changes_vs_short=changes,
                 all_requests=requests(test), savings_pct=savings)
 
 
@@ -121,6 +130,13 @@ def main():
         x = data['test'][rule]
         print(name, *(f'{x[k]:,}' for k in ('pull', 'correct', 'error', 'hold', 'tokens')), sep=' | ')
     print('与每题都附原记录相比，Token 节省比例预计 {}%，实测 {}%。'.format(*data['savings_pct']))
+    base, chosen = data['test']['short/short'], data['test'][data['rule']]
+    print('与只看摘要相比，Token 差值 {:+,}，答对 {:+}，答错 {:+}，未答 {:+}。'.format(
+        *(chosen[k] - base[k] for k in ('tokens', 'correct', 'error', 'hold'))))
+    labels = {'correct': '答对', 'error': '答错', 'hold': '未答'}
+    for item in sorted(data['changes_vs_short'], key=lambda x: x['id']):
+        print(item['id'], labels[item['before']], '→', labels[item['after']],
+              '追问过' if item['requested'] else '未追问')
 
 
 if __name__ == '__main__':
