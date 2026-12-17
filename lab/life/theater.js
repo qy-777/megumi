@@ -1,11 +1,14 @@
+import {checkout} from './checkout.js'
+
 // The live view uses only the player's prefix. The terminal record unlocks the debrief.
-export function theater({root,stories,catalog,modal,esc,download,notify,showLife,watch,inspect}){
+export function theater({root,stories,catalog,modal,esc,download,notify,showLife,watch,inspect,playback}){
   const {items,choices,times,modes}=stories
   const $=q=>document.querySelector(q)
   const modesText={normal:'照常传话',clear:'尽量说清楚',haze:'话传着传着就变了味'}
   const byId=id=>items.find(s=>s.id===id)
   const endings=e=>(e.offer===1?0:2)+(e.reply===1?0:1)
   const cache=new Map()
+  let room
   let s,table,seed,path=[],mode='normal',patch,previous,order=0
   const fill=t=>esc(t.replace(/\{([0-3])\}/g,(_,i)=>s.names[i]))
   const route=(a,i)=>fill(s.routes[3*i+choices[i].indexOf(a)])
@@ -14,6 +17,7 @@ export function theater({root,stories,catalog,modal,esc,download,notify,showLife
   const seeds=(story,m)=>m==='normal'?story.seeds:story.seeds.slice(0,2)
   const url=()=>location.origin+location.pathname
   function home(){
+    room?.dispose();room=null
     order++
     s=null;patch=null;previous=null;path=[]
     history.replaceState(null,'',url())
@@ -42,6 +46,9 @@ export function theater({root,stories,catalog,modal,esc,download,notify,showLife
     s={...story,...patch,lines:{...story.lines}}
     if(patch)choices[0].forEach((k,i)=>s.lines[k]=patch.first[i])
     path=[];previous=null
+    room?.dispose()
+    room=s.reservation?checkout({s,table,patch,fill,esc,modal,notify,playback,inspect,autopsy,
+      world:catalog.find(w=>w.id===s.id),config:{seed,controls:s.settings[m],random_roles:[]}}):null
     showLife()
     window.scrollTo(0,0)
   }
@@ -129,6 +136,8 @@ export function theater({root,stories,catalog,modal,esc,download,notify,showLife
   }
   function render(){
     $('#share').textContent=s?'分享同题 ↗':'分享剧场 ↗'
+    document.body.classList.toggle('reading',Boolean(room))
+    if(room)return room.mount(root)
     root.innerHTML=!s?gallery():`<article class="episode">${path.length===3?endPage():choicePage()}</article>`
     if(s&&path.length===3){
       const first=root.querySelector('summary .flip')||root.querySelector('summary .lost')||root.querySelector('summary b')
@@ -167,7 +176,7 @@ export function theater({root,stories,catalog,modal,esc,download,notify,showLife
         ${choices[0].map((a,i)=>`<label>${current.values[[1,2,0][i]]}<input required maxlength="80" name="first" value="${esc(current.lines[a])}"></label>`).join('')}
       </details>
       <label>③ 选传话方式<select name="mode">${Object.entries(modesText).map(([k,v])=>`<option value="${k}" ${m===k?'selected':''}>${v}</option>`).join('')}</select></label>
-      <p>这一步会改变消息能否读到、会不会听岔。私人联络仍有可能只被旁人看到痕迹。</p>
+      <p>设定传话时有多容易听岔。室友局只改变口头转述，微信原文不会变。</p>
       <button class="solid">试玩我的版本 →</button>
       <small>试玩后点「分享同题」，勾选包含改写文字。请用昵称，不要填写隐私。</small>
     </form>`)
@@ -208,7 +217,7 @@ export function theater({root,stories,catalog,modal,esc,download,notify,showLife
       window.scrollTo(0,0)
     }catch(e){notify(e.message)}
   })
-  return {home,render,edit,restore,share,cancel:()=>order++}
+  return {home,render,edit,restore,share,cancel:()=>{order++;room?.dispose();room=null;document.body.classList.remove('reading')}}
 }
 
 async function invitation(story,link,download){

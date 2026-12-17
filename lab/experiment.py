@@ -37,7 +37,7 @@ async def run(raw, name, seed, controls, random_roles, changes, seat=None):
     return await play(prepare(raw,name,controls),name,seed,random_roles,changes,seat)
 
 
-async def play(prepared,name,seed,random_roles,changes,seat=None):
+async def play(prepared,name,seed,random_roles,changes,seat=None,*,stop_at=None):
     if type(seed) is not int or not 0 <= seed <= 2**32-1:
         raise ValueError('种子越界')
     s,b,ops,digest,ui,names,targets=prepared
@@ -59,6 +59,8 @@ async def play(prepared,name,seed,random_roles,changes,seat=None):
     frames = []
     while game.state != 'FINISHED':
         step = game.line.t
+        if stop_at is not None and step==stop_at[0]:
+            return projection(game,stop_at[1])
         if seat is not None and step not in overrides:
             menu = projection(game,seat)
             if menu['active'] and menu['legal'] and menu['legal']!=['idle']:

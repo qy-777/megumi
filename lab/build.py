@@ -13,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 BASE = HERE.parent
 SRC = BASE/'studio'
 OUT = BASE/'dist'/'lab'
+sys.path.insert(0, str(BASE))
 sys.path.insert(0, str(SRC))
 os.environ['MEGUMI_SANDBOX_MODE']='1'
 from experiment import run, prepare, play

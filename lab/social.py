@@ -10,10 +10,26 @@ TIMES=(0,3,5)
 CHOICES=(('direct','ask','post'),('frank','soft','open'),('yes','no','idle'))
 
 
+def choices(story):
+    if 'reservation' in story:
+        reservation=story['reservation']
+        return (*CHOICES[:2], (*CHOICES[2], reservation['action'],reservation['twin']))
+    return CHOICES
+
+
+def settings(story, mode):
+    controls = MODES[mode].copy()
+    # Direct text is always legible. Presets affect only relayed speech.
+    if 'reservation' in story:
+        controls.pop('visibility', None)
+    return controls
+
+
 def world(story):
     """Each seat reacts to its own received symbols and its previous decisions."""
     lead,peer,friend,other=NAMES
-    actors={key:dict(actions=[],reactions=[],budget=dict(slot=1,energy=4 if key==lead else 6))
+    booking=story.get('reservation')
+    actors={key:dict(actions=[],reactions=[],budget=dict(slot=1,energy=(5 if booking else 4) if key==lead else 6))
             for key in NAMES}
     options=dict(phases=[],renewable=['slot'],groups={},channels={},contact_traces={},
                  initial_state=dict(tick=0,stance=2,promise=2,offer=2,reply=2),
@@ -45,13 +61,19 @@ def world(story):
             **(dict(sender=sender,signals=cues) if sender else {})))
 
     for group,t in zip(CHOICES,TIMES):
+        if booking and t==5:
+            continue
         choose(lead,t,{group[0]:.5,group[1]:.3,group[2]:.2})
     act('direct',lead,0,1,[peer],[other],2)
     act('ask',lead,0,2,[friend],[peer])
     act('post',lead,0,0,[peer,friend,other])
     act('frank',lead,3,1,[peer],[friend],2)
     act('soft',lead,3,2,[peer])
-    act('open',lead,3,1,[peer,friend,other])
+    act('open',lead,3,0 if booking else 1,[peer,friend,other])
+    if booking:
+        act(booking['action'],lead,5,2,[peer],patch={'offer':1})
+        act(booking['twin'],lead,5,2,[peer],patch={'offer':0})
+        choose(lead,5,{'yes':.3,'no':.2,'idle':.1,booking['action']:.2,booking['twin']:.2})
     for bit,key in enumerate(['no','yes']):
         act(key,lead,5,None if story.get('joint') else bit,
             [] if story.get('joint') else [peer],energy=bit,patch={'offer':bit})
@@ -102,7 +124,12 @@ def world(story):
         if story.get('joint'):
             act(key,peer,5,None,patch={'reply':j})
         else:
-            act(key,peer,6,j,[lead],patch={'reply':j})
+            act(key,peer,6,None if booking else j,[] if booking else [lead],patch={'reply':j})
+    if booking:
+        # A clear yes reserves the seat. For ambiguity, remember the prior plan.
+        choose(peer,6,{'in':1},lead,['1'])
+        for j,chance in enumerate(story['accept']):
+            choose(peer,6,{'in':chance,'out':1-chance},lead,['2'],promise=j)
     if story.get('evidence'):
         choose(peer,6,{'in':.87,'out':.13},lead,['1'],proof=1)
     if story.get('joint'):
@@ -111,7 +138,7 @@ def world(story):
     for j,chance in enumerate(story['accept']):
         if story.get('joint'):
             choose(peer,5,{'in':chance,'out':1-chance},promise=j)
-        else:
+        elif not booking:
             choose(peer,6,{'in':chance,'out':1-chance},lead,['1'],promise=j)
     if not story.get('joint'):
         choose(peer,6,{'out':1},lead,['0'])
@@ -121,14 +148,21 @@ def world(story):
         (lead,peer,1,.96),(lead,friend,.97,.92),(lead,other,.80,.91),
         (friend,peer,.93,.89),(other,peer,.85,.88),(peer,lead,1,.94),
         (friend,lead,.97,.94),(other,lead,.91,.89)]]
+    if booking:
+        for edge in edges:
+            edge.update(detection=1,disclosure=1)
+            if edge['target']!=peer or edge['source']==lead:
+                edge['noise']=[1,1,1]
     return dict(actors=actors,edges=edges,rounds=1,actions=actions,runtime=options,
                 signal_count=3,noise=story['noise'],
                 ui=dict(title=story['title'],intro=story['intro'],roles=dict(zip(NAMES,story['names'])),
                         values=story['values'],actions=labels))
 
 
-def source(story):
+def source(story, *, hide_contact=False):
     data=world(story)
+    if hide_contact:
+        data['runtime']['contact_traces'].pop('ask')
     def fill(text):
         return text.format(*story['names'])
     ui=data['ui']
@@ -168,12 +202,21 @@ async def paths(story,seed,controls,prepare,play):
         n=len(path)
         if n==len(TIMES):
             table[prefix]=compact(game)
+            if 'reservation' in story:
+                from lab.booking import booking_view
+                table[prefix]['desk']=booking_view(story,game['frames'][5]['private'][1])
+                # Payment is the final step. Verify both alternatives against the kernel.
+                opposite='out' if table[prefix]['reply']==1 else 'in'
+                other=await play(prepared,key,seed,[],changes+[[6,1,[opposite]]])
+                if other['frames'][:-1]!=game['frames'][:-1] or other['frames'][-1]['state']['reply']==table[prefix]['reply']:
+                    raise ValueError('invalid payment fork')
+                table[prefix]['otherHash']=other['bundle']['fingerprint']
             return
         menu=game['decision']
         if menu['step']!=TIMES[n]:
             raise ValueError('unexpected decision boundary')
         info=menu['info']
-        legal=[k for k in CHOICES[n] if (k,) in menu['plans']]
+        legal=[k for k in choices(story)[n] if (k,) in menu['plans']]
         if not legal:
             raise ValueError('unreachable decision')
         table[prefix]=dict(legal=legal,energy=info['budget'][info['resource_names'].index('energy')],
@@ -191,9 +234,11 @@ async def build_cases(out,prepare,play):
         cases={}
         for mode,overrides in MODES.items():
             for seed in (story['seeds'] if mode=='normal' else story['seeds'][:2]):
-                cases[f'{mode}-{seed}']=await paths(story,seed,overrides,prepare,play)
+                cases[f'{mode}-{seed}']=await paths(story,seed,settings(story,mode),prepare,play)
         print(key,len(cases),'sets of branches',flush=True)
         (out/f'{key}.json').write_text(json.dumps(cases,ensure_ascii=False,separators=(',',':')),'utf8')
+        if 'reservation' in story:
+            story=dict(story,choices=choices(story),settings={m:settings(story,m) for m in MODES})
         items.append(story)
     (out/'stories.json').write_text(json.dumps(dict(items=items,modes=MODES,choices=CHOICES,times=TIMES),
                                            ensure_ascii=False,separators=(',',':')),'utf8')

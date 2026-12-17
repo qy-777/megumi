@@ -1,0 +1,57 @@
+.reading .modes,.reading footer.wrap{display:none}
+.reading{background:radial-gradient(ellipse at top,#353553,#121526 80%);--paper:#fcf8ef;--plum:#252339;--red:#9c493b}
+.reading header{background:none;border:0}
+.reading .wrap{max-width:980px}
+.room{display:grid;grid-template-columns:40% 1fr;margin:10px auto 44px;border-radius:22px;overflow:hidden;background:var(--paper);box-shadow:0 24px 60px #06081470;overflow-wrap:anywhere}
+.room-art{background:linear-gradient(#0a0d2533,transparent 44%,#0f1027d9),var(--art) 82% 50%/cover;display:flex;align-items:start;justify-content:space-between;flex-direction:column;min-height:575px;padding:28px}
+.room-art button,.room-art button:hover{color:white;background:#151731aa;border-color:#ffffff42;font-size:14px}
+.room-art h1{font:700 clamp(26px,2.8vw,36px)/1.5 "Songti SC",SimSun,serif;letter-spacing:2px}
+.reading .room-art small{color:#ffdfa9;font-size:15px}
+.room-page{color:var(--plum);padding:clamp(22px,3.4vw,46px);min-width:0;align-self:center}
+.room-page .room-time{font-size:14px;letter-spacing:1px;color:var(--red);font-weight:650;margin-bottom:20px}
+.room-page h2,.room-page h1{margin:22px 0 14px;font-size:21px;line-height:1.5}
+.room-page h1{font-size:28px}
+.reading .room-page p{color:#525063;font-size:15px;line-height:1.8}
+.reading .room-page .room-intro{font:500 19px/1.85 "Songti SC",SimSun,serif;color:var(--plum)}
+.reading .room-beat{margin-top:13px}
+.room-choices,.room-talk{display:grid;gap:10px}
+.room-page button{border:1px solid #e0d8cb;border-radius:12px;background:#fffdf8;color:var(--plum);font-weight:500}
+.room-page button:enabled:hover,.bet button[aria-pressed=true]{background:#fff0db;border-color:#b87142}
+.room-choices button{text-align:left;display:grid;gap:3px;padding:11px 16px}
+.room-choices b{font-size:13px;color:var(--red)}
+.room-talk{margin-bottom:19px;padding:6px 0 16px;border-bottom:1px solid #e5dacb}
+.reading .room-talk p{margin:0;display:flex;align-items:baseline;gap:12px;color:var(--plum);font-size:16px}
+.room-talk b{color:#5f637e;font-size:14px;flex:0 0 3em}
+.room-page details{font-size:14px;color:#615969;padding:10px 0}
+.room-page summary{font-weight:650}
+.room-page .trail b{color:#236358}
+.room-page .trail .flip,.room-page .trail .lost{color:var(--red)}
+.room-page .trail .stages{background:#eee6d9;color:var(--plum)}
+.room-page .trail{border-color:#dcd6c8}
+.room-page blockquote,.receipt,.contrast{margin:18px 0;padding:15px 18px;border-radius:10px;background:#efe8db;line-height:1.7}
+.room-page blockquote{font-size:18px}
+.room-page .bet,.room-tools{display:flex;gap:10px;margin-top:18px}
+.room-page :is(.bet,.room-tools) button{flex:1}
+.room-page .bet button{font-weight:bold;padding:14px}
+.room-page .pay,.room-page .byok,.room-page .minor{width:100%;padding:12px;margin-top:12px}
+.room-page .pay,.room-page .pay:hover:enabled{background:#30314d;color:white}
+.room-page .pay:hover:enabled{background:#454568}
+.room-page .minor{border:0;background:none;font-size:14px}
+.receipt b{border-top:1px dashed #c7b99d;display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px}
+.receipt strong{font-size:24px;color:var(--red)}
+.reading .room-page small{color:#695748}
+.room-page .contrast p{margin:0 0 6px}
+#own-key{flex:1}
+@media(max-width:760px){
+ .room{display:block;max-width:530px;margin-top:0;border-radius:14px}
+ .room-art{min-height:126px;background-position:0,60% 53%;padding:14px 18px;flex-direction:row-reverse;align-items:end}
+ .room-art button{padding:5px 9px;font-size:12px;align-self:start}
+ .room-art h1{font-size:23px}
+ .reading .room-art small{font-size:13px;text-shadow:0 1px 4px #12152d}
+ .room-page{padding:20px 18px}
+ .reading .room-page .room-intro{font-size:17px;line-height:1.7}
+ .room-page h2{font-size:18px;margin:15px 0}
+ .room-page .room-time{margin-bottom:9px;font-size:13px}
+ .room-choices button{padding:9px 12px}
+ .reading .head{height:auto;min-height:56px;max-width:530px}
+}

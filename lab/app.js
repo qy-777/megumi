@@ -466,7 +466,7 @@ async function init(){
   catalog=items
   night=watchGame({root:$('#root'),data,modal,replay:inspectShift,download,pickSeat})
   life=theater({root:$('#root'),stories,catalog,modal,esc,download,notify,showLife,
-    watch:()=>mode(true),inspect:inspectStory})
+    watch:()=>mode(true),inspect:inspectStory,playback:compute})
   $('#home').onclick=()=>{life.home();showLife()}
   $('#craft').onclick=()=>life.edit()
   night.start(location.hash)
