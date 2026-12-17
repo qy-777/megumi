@@ -5,10 +5,27 @@ export const configFor=(u,v)=>u.tuning?
   {seed:v.master_seed??u.tuning.master_seed??20261215,settings:Object.fromEntries(Object.entries(u.tuning.controls)
     .map(([k,d])=>[k,v[k]??d.default]))}:{overrides:v}
 
-export function Dials({spec,values,adjust}){
+export function projectRoster(s,u,values){
+  const entry=Object.entries(u.tuning?.controls||{}).find(([,d])=>d.kind==='multi_select')
+  if(!entry)return {s,u}
+  const [key,d]=entry,mask=values[key]??d.default
+  const keep=id=>!d.options.includes(id)||(mask&(1<<d.options.indexOf(id)))
+  const filter=obj=>Object.fromEntries(Object.entries(obj).filter(([id])=>keep(id)))
+  return {s:{...s,actors:filter(s.actors)},u:{...u,roles:filter(u.roles)}}
+}
+
+export function Dials({spec,values,adjust,roles}){
   function control([k,d]){
     const value=values[k]??d.default
     const change=v=>adjust({...values,[k]:v})
+    if(d.kind==='select')return <label key={k}>{d.label}
+      <select aria-label={d.label} value={value} onChange={e=>change(+e.target.value)}>
+        {d.options.map((name,i)=><option key={name} value={i}>{name}</option>)}
+      </select></label>
+    if(d.kind==='multi_select')return <fieldset key={k}><legend>{d.label}</legend>
+      {d.options.map((id,i)=><label key={id}><input type="checkbox" aria-label={roles[id]}
+        checked={!!(value&(1<<i))} onChange={()=>change(value^(1<<i))}/>{roles[id]}</label>)}
+    </fieldset>
     return <label key={k}>{d.label}
       {d.kind==='switch'?<input type="checkbox" checked={!!value} onChange={e=>change(+e.target.checked)}/>:
         <><output>{value}</output><input type="range" min={d.min??0} max={d.max??1} step={d.step??0.01}
@@ -16,7 +33,7 @@ export function Dials({spec,values,adjust}){
     </label>
   }
   const entries=Object.entries(spec.controls)
-  const advanced=([,d])=>d.path.includes('noise')
+  const advanced=([,d])=>d.path?.includes('noise')
   return <>
     {Object.entries(spec.presets||{}).map(([k,p])=><button key={k} onClick={()=>adjust({...p})}>{k}</button>)}
     {entries.filter(x=>!advanced(x)).map(control)}
@@ -28,7 +45,7 @@ export function Dials({spec,values,adjust}){
   </>
 }
 
-export function Inbox({pending,roles,story}){
+export function Inbox({pending,roles,story,values}){
   const {info}=pending
   return <section>
     <h3>第 {(info.logical_round??info.turn)+1} 轮 · {roles[info.actor]}</h3>
@@ -38,7 +55,7 @@ export function Inbox({pending,roles,story}){
     {story?.rounds?.[info.turn+1]&&<blockquote>{story.rounds[info.turn+1]}</blockquote>}
     {info.messages?info.messages.map((m,j)=><p key={j}>
       {roles[m.sender]} · {({private:'私聊',broadcast:'广播',group:'群聊',ambient:'环境'})[m.scope]}
-      {' · '}{m.symbol==='⊥'?'仅知接触':m.text??'收到信号 '+m.symbol}</p>):
+      {' · '}{m.symbol==='⊥'?'仅知接触':m.text??values?.[m.symbol]??'收到信号 '+m.symbol}</p>):
       info.observations.map(([t,i,v],j)=><p key={j}>第 {t+1} 轮 · {roles[i]} · {v}</p>)}
   </section>
 }
@@ -64,8 +81,8 @@ function contrast(decision,chain,roles){
 const statusText={missing:'仅知接触',accurate:'准确',distorted:'失真'}
 export function Review({report,u,roles}){
   const panel=u.relationships
-  const ids=Object.keys(panel?.keys||{})
-  const columns=[...new Set(Object.values(panel?.keys||{}).flatMap(Object.keys))]
+  const ids=Object.keys(panel?.keys||{}).filter(i=>Object.hasOwn(u.roles,i))
+  const columns=[...new Set(ids.flatMap(i=>Object.keys(panel.keys[i])))].filter(i=>Object.hasOwn(u.roles,i))
   const metrics={internal_fraction:report.telemetry.effort.internal_fraction,
     score:report.scores[0],remaining:report.remaining[0].reduce((a,b)=>a+b,0)}
   const ending=u.endings?.find(x=>({lt:metrics[x.metric]<x.value,gt:metrics[x.metric]>x.value,eq:metrics[x.metric]===x.value})[x.op])
@@ -74,7 +91,7 @@ export function Review({report,u,roles}){
   return <>
     {ending&&<h2>{ending.title}</h2>}
     {report.model_usage?.decisions>0&&<p>模型决策 {report.model_usage.decisions} 次 · 发生重试 {(100*report.model_usage.retry_rate).toFixed(1)}% · 降级 {(100*report.model_usage.fallback_rate).toFixed(1)}%</p>}
-    {panel&&<div style={{overflow:'auto'}}><table><caption>{panel.title}</caption>
+    {panel&&ids.length>0&&columns.length>0&&<div style={{overflow:'auto'}}><table><caption>{panel.title}</caption>
       <thead><tr><th>发送方 / 接收方</th>{columns.map(i=><th key={i}>{u.roles[i]}</th>)}</tr></thead>
       <tbody>{ids.map(i=><tr key={i}><th>{u.roles[i]}</th>{columns.map(j=>
         <td key={j}>{report.state_values[panel.keys[i][j]]??'—'}</td>)}</tr>)}</tbody></table></div>}

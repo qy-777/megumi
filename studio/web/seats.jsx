@@ -1,20 +1,41 @@
 import React,{useState,useRef,useEffect} from 'react'
+import {Opening} from './opening'
 import {parseDocs} from './util'
 import {call,download} from './api'
 
-import {Inbox,Review,configFor} from './narrative'
+import {Inbox,Review,configFor,projectRoster} from './narrative'
 
 const modes={script:'规则',random:'随机',human:'人类',solver:'最佳回应',cfr:'局部 CFR+',llm:'语言模型'}
-export default function SeatBox({name,roles,labels,u,s,values,primary=false,parent=null}){
+export default function SeatBox({name,roles,labels,u,s,values,primary=false,parent=null,source,adjust}){
   const [seats,setSeats]=useState(roles.map((_,i)=>primary&&i===0?'human':'script'))
   const [text,say]=useState(''),[prompts,prompt]=useState({})
   const [child,openChild]=useState(null),[settled,setSettled]=useState(false)
+  const saves=!!s.runtime?.allow_saves&&!parent
+  async function checkpoint(){
+    wait(true)
+    try{
+      if(sid){
+        const r=await call('seats/save',{session_id:sid})
+        note('已保存至第 '+r.next_step+' 步'+(r.temporary?'（仅限当前临时会话）':''))
+      }else{
+        const r=await call('seats/load',{template:name})
+        const spec=r.setup
+        adjust(u.tuning?{...spec.settings,master_seed:spec.seed}:spec.overrides)
+        setSeats(Object.values(spec.seats))
+        configure({provider:'ollama'});prompt({});say('');ask(null)
+        if(key.current)key.current.value=''
+        finish(null);pick(0);show([]);start(r.session_id);setSettled(true)
+        note('已恢复第 '+r.next_step+' 步'+(Object.values(spec.seats).includes('llm')||modelParser?'，请重新填写模型配置。':''))
+      }
+    }catch(e){note(e.message)}finally{wait(false)}
+  }
   const links=parent?[]:s.runtime?.links||[]
   async function enter(link){
     try{
       const doc=(await call('templates')).find(d=>d.name===link.target)
       if(!doc)throw Error('请先安装目标世界 '+link.target)
-      openChild({...parseDocs(doc),link})
+      const data=parseDocs(doc)
+      openChild({...projectRoster(data.s,data.u,{}),link})
     }catch(e){note(e.message)}
   }
   async function leave(cancel){
@@ -99,6 +120,8 @@ export default function SeatBox({name,roles,labels,u,s,values,primary=false,pare
         close:cancel=>{openChild(null);note(cancel?'已返回原局':'接力完成')}}}/>
     </section>
   return <details className="seatbox" open={primary||undefined}><summary>{primary?'参与方式':'混编测试盒 · 逐轮观察与批量对照'}</summary>
+    {source&&!sid&&!busy&&!report&&<Opening {...{name,source,values,seats,prompts,modes}} secret={key}
+      apply={data=>{adjust(data.values);setSeats(data.modes);prompt(data.prompts);configure({provider:'ollama'})}}/>}
     <fieldset disabled={busy||!!sid} className="row">{roles.map((role,i)=><label key={i}>{role}
       <select value={seats[i]} onChange={e=>setSeats(seats.map((s,j)=>i===j?e.target.value:s))}>
         {Object.entries(modes).map(([id,l])=><option key={id} value={id}>{l}</option>)}</select></label>)}</fieldset>
@@ -114,13 +137,15 @@ export default function SeatBox({name,roles,labels,u,s,values,primary=false,pare
       <input ref={key} aria-label="服务密钥" type="password" autoComplete="off" placeholder="密钥（本地可留空）"/>
       <button disabled={busy} onClick={()=>run('probe')}>检测连接</button></div>}
     {!(parent&&report)&&<div className="row">
-      {pending?<div><Inbox pending={pending} roles={roles} story={u.narrative}/>
+      {pending?<div><Inbox pending={pending} roles={roles} story={u.narrative} values={u.values}/>
         {s.runtime?.dialogue&&<input aria-label="台词" maxLength={500} placeholder="可选台词" value={text} onChange={e=>say(e.target.value)}/>}
-        {pending.legal.map((a,i)=><button key={i} disabled={busy} onClick={()=>run(primary&&!links.length?'auto':'step',{[pending.info.actor]:a})}>{a.map(x=>labels[x]||x).join(' + ')||'等待'}</button>)}</div>:
+        {pending.legal.map((a,i)=><button key={i} disabled={busy} onClick={()=>run(primary&&!saves&&!links.length?'auto':'step',{[pending.info.actor]:a})}>{a.map(x=>labels[x]||x).join(' + ')||'等待'}</button>)}</div>:
         <><button disabled={busy} onClick={()=>run('step')}>推进一轮</button><button disabled={busy} onClick={()=>run('auto')}>{seats.includes('human')?'开始 / 继续':'自动围观'}</button></>}
       {sid?<><button onClick={()=>run('pause')}>暂停</button>{!parent&&<button onClick={()=>run('abort')}>中止</button>}</>:
         !parent&&<button disabled={busy||seats.includes('human')} onClick={()=>run('batch')}>批量对照 · 3 局</button>}
     </div>}
+    {saves&&(!sid||settled)&&<button disabled={busy} onClick={checkpoint}>
+      {sid?'保存进度':'读取进度'}</button>}
     {links.map(link=>((link.return??link.back)!=null?(sid&&settled):!!report)&&
       <button key={link.id} disabled={busy} onClick={()=>enter(link)}>进入 {link.target}</button>)}
     {parent&&<>

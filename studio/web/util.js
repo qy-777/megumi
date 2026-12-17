@@ -1,6 +1,6 @@
 import {parse,stringify} from 'yaml'
 
-export const docsOf=t=>({name:t.name,scenario:t.scenario,ui:t.ui})
+export const docsOf=t=>({name:t.name,single:t.single,scenario:t.scenario,ui:t.ui})
 export const parseDocs=d=>({s:parse(d.scenario),u:parse(d.ui)})
 export const stringifyWorld=(s,u)=>({scenario:stringify(s),ui:stringify(u)})
 

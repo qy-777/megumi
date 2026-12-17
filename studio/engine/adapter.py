@@ -68,10 +68,10 @@ SLOTS = ("cost", "gain", "value", "info", "shock", "discovery",
 HOOK_CACHE: Dict[str, Tuple[str, ModuleType]] = {}
 
 
-def load_hooks(folder: str | Path | None, *, sandbox: bool | None = None) -> ModuleType | None:
-    """Load ``<folder>/hooks.py`` by path, bypassing Python's import cache.
+def load_hooks(folder: str | Path | None, *, sandbox: bool | None = None, expected_sha256=None) -> ModuleType | None:
+    """Load a trusted directory hook or a single-world companion by path.
 
-    Hot reload is supported: the module name embeds the file's mtime hash so a
+    Hot reload is supported: the module name embeds the source digest so a
     freshly edited hooks.py always produces a new module object. Syntax or
     runtime errors during execution propagate as structured diagnostics from
     the caller (never silently swallowed). In sandbox mode the import is
@@ -80,15 +80,17 @@ def load_hooks(folder: str | Path | None, *, sandbox: bool | None = None) -> Mod
     _sandbox.assert_no_external_code(folder, sandbox_mode=_sb(sandbox))
     if not folder:
         return None
-    path = Path(folder) / "hooks.py"
+    path = Path(folder)
+    if path.is_dir():
+        path = path / "hooks.py"
+    elif path.suffix != '.py' or path.is_symlink():
+        raise ValueError('invalid hook path')
     if not path.is_file():
         return None
-    try:
-        stamp = f"{path.stat().st_mtime_ns}-{path.stat().st_size}"
-    except OSError:
-        stamp = "0"
     key = str(path.resolve())
     source = path.read_bytes()
+    if expected_sha256 and hashlib.sha256(source).hexdigest()!=expected_sha256:
+        raise ValueError('hook changed during compilation')
     digest = hashlib.blake2b(source, digest_size=8).hexdigest()
     cached = HOOK_CACHE.get(key)
     if cached and cached[0] == digest:
@@ -263,7 +265,7 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
     _sandbox.enforce_limits(sandbox_mode=sb, turns=scenario.rounds)
     opts=getattr(scenario,'runtime',None)
     needs_hooks=opts and (opts.parser=='hook' or 'objective' in opts.observation)
-    hooks=load_hooks(folder,sandbox=sb) if decl or needs_hooks else None
+    hooks=load_hooks(folder,sandbox=sb,expected_sha256=manifest.get('hook_sha256')) if decl or needs_hooks else None
     actors = list(scenario.actors)
     idx = {name: k for k, name in enumerate(actors)}
     actions = [a.id for a in scenario.action_pool()]

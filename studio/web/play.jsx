@@ -3,12 +3,12 @@ import {UserRound} from 'lucide-react'
 import {call} from './api'
 import {parseDocs,describe,labels} from './util'
 import {applyAppearance,metricsOf,termOf} from './customui'
-import {configFor} from './narrative'
+import {configFor,projectRoster} from './narrative'
 import SeatBox from './seats'
 import CustomPlay from './customplay'
 import Report from './report'
 
-export default function Play({docs,params,onTune,onActive,studioRoot}){
+export default function Play({docs,params,adjust,onTune,onActive,studioRoot}){
   const {s,u}=useMemo(()=>parseDocs(docs),[docs])
   const [role,target]=useState(''),[endings,setEndings]=useState(null),[presets,setPresets]=useState([])
   const [enabled,toggle]=useState(false),[preset,pick]=useState('')
@@ -81,8 +81,10 @@ export default function Play({docs,params,onTune,onActive,studioRoot}){
     <small>{uiNote||(customMode?'自定义界面已启用':'使用默认界面')}</small>
     <button onClick={()=>setCustom(!customMode)}>{customMode?'切回默认体验界面':'启用自定义界面'}</button>
   </div>
-  const seatProps={name:docs.name,roles:Object.keys(s.actors).map(k=>u.roles[k]),labels:u.actions,u,s,values:params.overrides}
-  if((s.runtime||!s.focus||Object.values(s.actors).some(a=>!a.budget||typeof a.budget==='object'||a.hidden_objectives?.length)||u.narrative||u.relationships||u.endings?.length)&&!customMode)return <div className="lobby">
+  const roster=projectRoster(s,u,params.overrides)
+  const seatProps={name:docs.name,roles:Object.keys(roster.s.actors).map(k=>u.roles[k]),labels:u.actions,u:roster.u,s:roster.s,
+    source:{s,u},adjust,values:params.overrides}
+  if((docs.single||roster.s!==s||s.runtime||!s.focus||Object.values(s.actors).some(a=>!a.budget||typeof a.budget==='object'||a.hidden_objectives?.length)||u.narrative||u.relationships||u.endings?.length)&&!customMode)return <div className="lobby">
     <h1>{u.title}</h1><p>{u.narrative?.background||u.intro}</p>
     <SeatBox primary {...seatProps}/>{uiSwitch}</div>
   if(customMode)return <div className="match">

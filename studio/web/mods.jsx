@@ -46,7 +46,7 @@ export default function Mods({items,name,docs,onSelect,values,active}){
     }catch(e){setNote(e.message)}
     finally{wait(false)}
   }
-  async function save(){
+  async function save(format){
     wait(true)
     try{
       const {s,u}=parseDocs(docs)
@@ -54,9 +54,10 @@ export default function Mods({items,name,docs,onSelect,values,active}){
         for(const [k,d] of Object.entries(u.tuning.controls))d.default=values[k]??d.default
         u.tuning.master_seed=values.master_seed??u.tuning.master_seed??20261215
       }else if(include)Object.assign(s.controls,values)
-      const data=await blob('worlds/export',{name,template:name,...stringifyWorld(s,u)})
-      download(data,name+'.megumi','application/octet-stream')
-      setNote('已导出 '+name+'.megumi（manifest.json + 两份 YAML）')
+      const data=await blob('worlds/export',{name,template:name,format,
+        ...(include&&Object.keys(values).length?stringifyWorld(s,u):{})})
+      download(data,name+'.'+format,'application/octet-stream')
+      setNote('已导出 '+name+'.'+format)
     }catch(e){setNote(e.message)}
     finally{wait(false)}
   }
@@ -91,12 +92,14 @@ export default function Mods({items,name,docs,onSelect,values,active}){
       {note&&<p role="status">{note}</p>}
       <div className="drop" onDragOver={e=>e.preventDefault()}
         onDrop={e=>{e.preventDefault();load(e.dataTransfer?.files?.[0])}}>
-        <Upload/><span>拖拽或选择 .megumi / .zip 包热加载</span>
-        <input type="file" accept=".megumi,.zip" aria-label="导入 .megumi"
+        <Upload/><span>拖入 YAML、ZIP 或 .megumi 文件</span>
+        <input type="file" accept=".yaml,.yml,.megumi,.zip" aria-label="导入 .megumi"
           onChange={e=>load(e.target.files?.[0])}/>
       </div>
       <label><input type="checkbox" checked={include} onChange={e=>tick(e.target.checked)}/> 包含当前调参</label>
-      <div className="row"><button onClick={save}><Download/> 导出当前配置为 .megumi</button>
+      <div className="row"><button disabled={busy} onClick={()=>save('yaml')}><Download/> 导出 YAML</button>
+        <button disabled={busy} onClick={()=>save('zip')}>导出 ZIP</button>
+        <button disabled={busy} onClick={()=>save('megumi')}>导出当前配置为 .megumi</button>
         <button onClick={check}><Stethoscope/> 世界体检</button></div>
       {health&&<p className={'lint '+health}>体检状态：{health}</p>}
     </aside>}

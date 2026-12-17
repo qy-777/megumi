@@ -208,7 +208,35 @@ def apply_overrides(s, overrides):
     s.controls=Controls.model_validate({**s.controls.model_dump(),**values})
 
 
+def prune(s,options,mask):
+    if set(options)-s.actors.keys():
+        raise ValueError('unknown optional seat')
+    removed={k for i,k in enumerate(options) if not mask & (1<<i)}
+    if not removed:
+        return s
+    doc=s.model_dump(mode='json')
+    for k in removed:
+        del doc['actors'][k]
+    doc['edges']=[e for e in doc['edges'] if not removed.intersection((e['source'],e['target']))]
+    if not doc['edges']:
+        raise ValueError('请保留至少两位有连线的角色')
+    if removed.intersection(doc['focus'] or ()):
+        doc['focus']=None
+    runtime=doc['runtime']
+    if runtime:
+        for key,group in runtime['groups'].items():
+            # Empty groups stay closed. Deleting a channel would make it public.
+            runtime['groups'][key]=[x for x in group if x not in removed]
+        for phase in runtime['phases']:
+            phase['active']=[x for x in phase['active'] if x not in removed]
+        if runtime['phases'] and not any(p['active'] for p in runtime['phases']):
+            raise ValueError('no active seats in schedule')
+    return ScenarioTemplate.model_validate(doc)
+
+
 def tune(s,u,settings):
+    if u.tuning and any(d.kind in ('select','multi_select') for d in u.tuning.controls.values()):
+        settings={**{k:d.default for k,d in u.tuning.controls.items()},**settings}
     if not settings:
         return s
     if not u.tuning:
@@ -216,11 +244,26 @@ def tune(s,u,settings):
     from schemas.world import raw_matrices
     doc=s.model_dump(mode='json')
     scales=[]
+    selection=None
+    patches=[]
     for key,value in settings.items():
         d=u.tuning.controls.get(key)
-        if not d or not d.min<=value<=d.max:
+        if not d or type(value) not in (int,float):
             raise ValueError('invalid tuning value')
-        path=d.path.split('.')
+        if d.kind in ('multi_select','select'):
+            size=len(d.options)
+            if not 0<=value<(1<<size if d.kind=='multi_select' else size) or value!=int(value):
+                raise ValueError('invalid selection')
+            if d.kind=='multi_select':
+                selection=(d.options,int(value))
+            else:
+                patches.extend((p,x,'effect') for p,x in d.effects[d.options[int(value)]].items())
+        elif d.min<=value<=d.max:
+            patches.append((d.path,value,d.kind))
+        else:
+            raise ValueError('invalid tuning value')
+    for target,value,kind in sorted(patches):
+        path=target.split('.')
         if 'noise_scale' in path:
             scales.append((int(path[1]),int(path[-1]),value))
             continue
@@ -231,9 +274,11 @@ def tune(s,u,settings):
             index=int(path[-1]) if isinstance(root,list) else path[-1]
             if not isinstance(root[index],(bool,int,float)):
                 raise ValueError('non-numeric target')
-            if d.kind=='switch' and (value not in (0,1) or type(root[index]) is not bool):
+            if kind=='switch' and (value not in (0,1) or type(root[index]) is not bool):
                 raise ValueError('invalid switch')
-            root[index]=bool(value) if d.kind=='switch' else value
+            if type(root[index]) is bool and (kind=='slider' or value not in (0,1)):
+                raise ValueError('invalid boolean effect')
+            root[index]=bool(value) if type(root[index]) is bool else value
         except (KeyError,TypeError,IndexError) as exc:
             raise ValueError('invalid tuning path') from exc
     result=ScenarioTemplate.model_validate(doc)
@@ -244,6 +289,6 @@ def tune(s,u,settings):
         layers=list(raw_matrices(result,e,result.controls))
         layers[k]=[[1-min(1,factor*row[1]),min(1,factor*row[1])] if j==0 else
                    [min(1,factor*row[0]),1-min(1,factor*row[0])] for j,row in enumerate(layers[k])]
-        e.matrices=tuple(layers)
-    return result
+        e.matrices=tuple(tuple(tuple(row) for row in layer) for layer in layers)
+    return prune(result,*selection) if selection else result
 

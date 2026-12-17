@@ -1,4 +1,5 @@
 """Local HTTP API for MEGUMI Studio. No PyWebView bridge is required or used."""
+from collections import OrderedDict
 import asyncio
 import base64
 import secrets
@@ -37,17 +38,35 @@ async def sandbox_error(_request, exc: engine_sandbox.SandboxLimitError):
     return JSONResponse(status_code=exc.status, content={'detail': exc.detail})
 
 
+_libraries=OrderedDict()
+
+
 @app.middleware('http')
 async def sandbox_deadline(request, call_next):
     if not engine_sandbox.effective(sandbox_mode):
         return await call_next(request)
-    if request.url.path.startswith('/mods/') or (request.method=='POST' and request.url.path.startswith(('/api/worlds/', '/api/ai-presets','/api/llm/'))):
+    transfer=request.url.path in ('/api/worlds/import','/api/worlds/export')
+    if request.url.path.startswith('/mods/') or (not transfer and request.method=='POST' and
+            request.url.path.startswith(('/api/worlds/', '/api/ai-presets','/api/llm/'))):
         return JSONResponse({'detail':'local only'},403)
     import time
     engine_sandbox.deadline.set(time.monotonic()+engine_sandbox.LIMITS.request_timeout_s)
+    token=request.cookies.get('megumi_mods')
+    fresh=request.url.path in ('/api/worlds/import','/api/seats/save') and token not in _libraries
+    if fresh:
+        token=secrets.token_urlsafe(24)
+        _libraries[token]=({}, {})
+        if len(_libraries)>32:
+            _libraries.popitem(last=False)
+    library,saves=_libraries.get(token,(None,None))
+    scope=worlds.temporary_library.set(library)
+    save_scope=storage.temporary_saves.set(saves)
     try:
-        return await asyncio.wait_for(
+        response=await asyncio.wait_for(
             call_next(request), timeout=engine_sandbox.LIMITS.request_timeout_s)
+        if fresh:
+            response.set_cookie('megumi_mods',token,httponly=True,samesite='strict')
+        return response
     except asyncio.TimeoutError:
         return JSONResponse(status_code=400, content={'detail': dict(
             code='sandbox_request_timeout', sandbox=True, status=400,
@@ -56,6 +75,9 @@ async def sandbox_deadline(request, call_next):
             violated_invariant='wall clock <= request_timeout_s',
             expected_example={'paths': 32})})
 
+    finally:
+        worlds.temporary_library.reset(scope)
+        storage.temporary_saves.reset(save_scope)
 
 def sandbox_limits(**limits):
     try:
@@ -222,6 +244,7 @@ class LintRequest(Request):
 
 class ExportRequest(Request):
     name: Key = 'my_world'
+    format: Literal['megumi','zip','yaml'] = 'megumi'
 
 
 class SaveRequest(Model):
@@ -475,18 +498,25 @@ def world_list():
 def export(req: ExportRequest):
     scenario = req.scenario
     ui = req.ui
+    source=worlds.read(req.template)
+    name=req.name if 'name' in req.model_fields_set else req.template
+    if source and source.get('single') and source['manifest'].get('hook_file'):
+        raise HTTPException(422,'此世界依赖本地 Python，请手动保留 YAML 和钩子文件')
     if scenario is None or ui is None:
-        entry = worlds.read(req.template)
-        if entry is None:
+        if source is None:
             raise HTTPException(422, 'Unknown template')
-        scenario = scenario or entry['scenario']
-        ui = ui or entry['ui']
+        scenario = scenario or source['scenario']
+        ui = ui or source['ui']
     try:
-        data = worlds.package(req.name, scenario, ui)
+        if req.format=='yaml' or (req.format=='zip' and source and source.get('single')):
+            data=worlds.portable(name,req.template,scenario,ui,req.format)
+        else:
+            protocol=source['manifest'].get('ui_protocol') if source and source.get('single') else None
+            data=worlds.package(name,scenario,ui,protocol=protocol)
     except (ValueError, yaml.YAMLError, RecursionError) as exc:
         raise HTTPException(422, str(exc)) from exc
     return Response(data, media_type='application/octet-stream',
-                    headers={'Content-Disposition': f'attachment; filename="{req.name}.megumi"'})
+                    headers={'Content-Disposition': f'attachment; filename="{name}.{req.format}"'})
 
 
 @app.post('/api/worlds/save')
@@ -508,19 +538,31 @@ def save_world(req: SaveRequest):
 @app.post('/api/worlds/import')
 async def import_world(request: HTTPRequest):
     content_type = request.headers.get('content-type', '')
+    # Bound the envelope before buffering compressed or base64 payloads.
+    chunks=bytearray()
+    async for chunk in request.stream():
+        if len(chunks)+len(chunk)>worlds.MAX_PACKAGE*4//3+4096:
+            raise HTTPException(413,'包大小超出限制')
+        chunks.extend(chunk)
     if 'application/json' in content_type:
-        body = await request.json()
+        import json
+        try:
+            body=json.loads(chunks)
+        except (ValueError,RecursionError) as exc:
+            raise HTTPException(422,'invalid JSON') from exc
+        if not isinstance(body,dict):
+            raise HTTPException(422,'invalid upload')
         try:
             data = base64.b64decode(body.get('content', ''), validate=True)
         except (ValueError, TypeError) as exc:
             raise HTTPException(422, 'content 需为 base64') from exc
         filename = body.get('filename', 'world.megumi')
     else:
-        data = await request.body()
-        filename = request.headers.get('x-filename', 'world.megumi')
+        data = bytes(chunks)
+        filename = request.headers.get('x-filename','world.yaml' if 'yaml' in content_type else 'world.megumi')
     try:
         entry = worlds.import_package(filename, data)
-    except (ValueError, OSError, UnicodeDecodeError) as exc:
+    except (ValueError, OSError, TypeError, RecursionError, OverflowError, yaml.YAMLError) as exc:
         raise HTTPException(422, str(exc)) from exc
     return dict(**entry, worlds=worlds.listing())
 
@@ -564,6 +606,7 @@ def _replay_context(req=None, world_id=None, data_only=False, settings=None, ove
     settings=(extension or {}).get('settings',settings or {})
     overrides=(extension or {}).get('overrides',overrides or {})
     s=tune(s,labels,settings)
+    sandbox_limits(turns=s.rounds*(len(s.runtime.phases) or 1) if s.runtime else s.rounds)
     if data_only and extension and s.runtime and (s.runtime.parser=='hook' or 'objective' in s.runtime.observation) and not engine_sandbox.effective(sandbox_mode):
         # Resolved action IDs suffice for a parser-only Mod. Never import the parser.
         s.runtime=s.runtime.model_copy(update={'parser':'passthrough'})

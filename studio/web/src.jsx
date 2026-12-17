@@ -40,7 +40,7 @@ function App(){
       <Mods {...{items,docs,values,active}} name={docs.name} onSelect={select}/>
     </header>
     <Suspense fallback="加载中…">
-      {mode==='play'?<Play key={version} docs={docs} params={{overrides:values}} onTune={()=>enter('tune')} onActive={setActive}/>:
+      {mode==='play'?<Play adjust={adjust} key={version} docs={docs} params={{overrides:values}} onTune={()=>enter('tune')} onActive={setActive}/>:
        <Tune key={version} {...{docs,values,adjust,baseline,pin}} onPlay={()=>enter('play')}/>}
     </Suspense>
   </main>

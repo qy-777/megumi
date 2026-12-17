@@ -3,6 +3,7 @@
 Nothing here leaves the machine. API keys are excluded from preset writes and only ever
 returned in a masked form through the HTTP API.
 """
+from contextvars import ContextVar
 import json
 import secrets
 import sqlite3
@@ -72,6 +73,28 @@ def init():
         for row in DEFAULTS:
             db.execute('INSERT OR IGNORE INTO ai_presets VALUES (?,?,?,?,?)', row)
     return DB
+
+
+temporary_saves=ContextVar('temporary_saves',default=None)
+
+
+def seat_slot(template, *, public, data=None):
+    """One private, replaceable checkpoint per world. No client file paths."""
+    if public:
+        slots=temporary_saves.get()
+        if slots is None:
+            return None
+        if data is not None:
+            if template not in slots and len(slots)>=8:
+                raise ValueError('save capacity exceeded')
+            slots[template]=data
+        return slots.get(template)
+    with open_db() as db:
+        db.execute('CREATE TABLE IF NOT EXISTS seat_saves(template TEXT PRIMARY KEY, data TEXT NOT NULL)')
+        if data is not None:
+            db.execute('INSERT OR REPLACE INTO seat_saves VALUES (?,?)',(template,data))
+        row=db.execute('SELECT data FROM seat_saves WHERE template=?',(template,)).fetchone()
+        return row[0] if row else None
 
 
 def new_id():

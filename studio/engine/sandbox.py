@@ -85,7 +85,7 @@ def assert_no_external_code(folder: str | Path | None, *, sandbox_mode: bool,
     """Refuse a Mod shipping executable Python BEFORE importing anything."""
     if not effective(sandbox_mode) or not folder:
         return
-    path = Path(folder) / "hooks.py"
+    path = Path(folder) if Path(folder).is_file() else Path(folder) / "hooks.py"
     if path.is_file():
         raise SandboxLimitError(
             "sandbox_external_code_forbidden",

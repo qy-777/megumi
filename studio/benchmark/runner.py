@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from engine import sandbox
 from engine.seats import LLMSeat, ScriptSeat, SolverSeat
 from engine.session import Session
-from .environment import load, folder_for
+from .environment import load, folder_for, world_name
 from .metrics import atomic, encode, export, measures
 
 
@@ -148,7 +148,7 @@ def play(case, plan, manifest, limiter, transport):
         sandbox.check_deadline()
     if game.state!='FINISHED':
         raise ValueError('unfinished case')
-    report = game.report(folder_for(world).name,cfg)
+    report = game.report(world_name(folder_for(world)),cfg)
     metrics = measures(game,s,report)
     metrics['cost.elapsed_s'] = time.perf_counter()-start
     return dict(world=world,seed=seed,noise=json.dumps(noise,sort_keys=True),model=model.label,

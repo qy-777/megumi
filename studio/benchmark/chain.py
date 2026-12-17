@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from engine.session import Session
 from runtime.continuation import child_seed,digest,state_hash,transfer
-from .environment import load,folder_for
+from .environment import load,folder_for,world_name
 
 
 def link_for(parent,link_id):
@@ -28,7 +28,7 @@ class Chain:
         link=link_for(parent,link_id)
         if compiled is None:
             target=target or link.target
-            if folder_for(target).name!=link.target:
+            if world_name(folder_for(target))!=link.target:
                 raise ValueError('child world mismatch')
             _,bindings,ops,child_config=load(target)
         else:

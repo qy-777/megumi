@@ -116,7 +116,7 @@ class Controls(Model):
 
 class Phase(Model):
     id: Key
-    active: list[Key] = Field(min_length=1)
+    active: list[Key]  # empty phase preserves time coordinates after seat pruning
 
 
 class Probe(Model):
@@ -129,6 +129,7 @@ from runtime.continuation import Bounds, ContinuationLink
 
 
 class RuntimeOptions(Model):
+    allow_saves: bool = Field(default=False,strict=True)
     exports: list[Key] = Field(default_factory=list,max_length=128)
     imports: dict[Key,Bounds] = Field(default_factory=dict,max_length=128)
     links: list[ContinuationLink] = Field(default_factory=list,max_length=32)
@@ -328,14 +329,34 @@ class PairPanel(Model):
     keys: dict[Key,dict[Key,Key]]
 
 
+TuningPath = Annotated[str,Field(pattern=r'^(controls\.[a-z_]+|actors\.\w+\.\w+|edges\.\d+\.(detection|disclosure|noise_scale\.[012])|theory\.\w+|noise\.[012]|check_cost|send_cost|false_cost|rounds)$')]
+
+
 class Dial(Model):
     label: str
-    path: str = Field(pattern=r'^(controls\.[a-z_]+|actors\.\w+\.\w+|edges\.\d+\.(detection|disclosure|noise_scale\.[012])|theory\.\w+|noise\.[012]|check_cost|send_cost|false_cost|rounds)$')
-    kind: Literal['slider','switch'] = 'slider'
+    path: TuningPath | Literal['active_seats'] | None = None
+    kind: Literal['slider','switch','select','multi_select'] = 'slider'
     min: float = 0
     max: float = 1
     step: float = Field(default=0.01,gt=0)
     default: float
+    options: list[str] = Field(default_factory=list,max_length=32)
+    effects: dict[str,dict[TuningPath,float]] = Field(default_factory=dict)
+
+    @model_validator(mode='after')
+    def validate_options(self):
+        if len(set(self.options))!=len(self.options) or any(not x for x in self.options):
+            raise ValueError('duplicate or empty option')
+        if self.kind=='multi_select':
+            if self.path!='active_seats' or not 1<=len(self.options)<=12 or self.effects:
+                raise ValueError('multi_select needs active_seats and actor ids')
+        elif self.kind=='select':
+            if (self.path is not None or len(self.options)<2 or
+                    set(self.options)!=self.effects.keys()):
+                raise ValueError('select needs one effects map per option')
+        elif not self.path or self.path=='active_seats' or self.options or self.effects:
+            raise ValueError('invalid scalar control')
+        return self
 
 
 class Tuning(Model):
@@ -377,11 +398,22 @@ class UITemplate(Model):
         if self.tuning:
             from runtime.world import tune
             dials=self.tuning.controls
-            if 'master_seed' in dials or len({d.path for d in dials.values()})!=len(dials):
+            targets=set()
+            for dial in dials.values():
+                owned={dial.path} if dial.path else set().union(*dial.effects.values())
+                if targets & owned:
+                    raise ValueError('conflicting effects or duplicate tuning path')
+                targets.update(owned)
+            if 'master_seed' in dials:
                 raise ValueError('reserved name or duplicate tuning path')
-            tune(s,self,{k:d.default for k,d in dials.items()})
+            defaults={k:d.default for k,d in dials.items()}
+            tune(s,self,defaults)
+            for k,d in dials.items():
+                if d.kind=='select':
+                    for i in range(len(d.options)):
+                        tune(s,self,{**defaults,k:i})
             for preset in self.tuning.presets.values():
-                tune(s,self,preset)
+                tune(s,self,{**defaults,**preset})
         for name, keys in [('roles',s.actors), ('actions',[a.id for a in s.action_pool()]),
                            ('metrics',METRICS)]:
             if set(getattr(self,name)) != set(keys):

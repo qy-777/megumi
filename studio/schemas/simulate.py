@@ -24,8 +24,9 @@ def parse(scenario, ui):
 
 
 def load(directory):
-    return parse(*[(Path(directory)/f'{name}.yaml').read_text(encoding='utf8')
-                   for name in ('scenario','ui')])
+    from runtime.files import read_folder
+    docs=read_folder(Path(directory),'local')
+    return parse(docs['scenario'],docs['ui'])
 
 
 def simulate(s,u,paths=1024,seed=20261215,overrides=None,device='cpu'):

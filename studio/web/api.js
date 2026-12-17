@@ -4,7 +4,7 @@ export async function call(path,body){
     body:JSON.stringify(body)}:{})
   const data=await res.json()
   if(!res.ok)throw Error(typeof data.detail==='string'?data.detail:
-    data.detail?.map(e=>e.loc.join('.')+' '+e.msg).join('\n')||'请求失败')
+    data.detail?.message||data.detail?.map?.(e=>e.loc.join('.')+' '+e.msg).join('\n')||'请求失败')
   return data
 }
 

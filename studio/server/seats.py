@@ -36,6 +36,14 @@ class Start(Setup):
     link_id: str | None=None
 
 
+class Save(BaseModel,extra='forbid'):
+    session_id: str
+
+
+class Load(BaseModel,extra='forbid'):
+    template: str=Field(pattern=r'^[A-Za-z][A-Za-z0-9_]{0,31}$')
+
+
 class Return(BaseModel):
     session_id: str
     cancel: bool=False
@@ -59,6 +67,7 @@ def install(app,resolve,limits,public):
     from benchmark.chain import Chain,link_for
     sessions=OrderedDict()
     chains={}
+    specs={}
 
     @app.get('/api/llm/presets')
     def presets():
@@ -87,6 +96,9 @@ def install(app,resolve,limits,public):
 
     @app.post('/api/seats/start')
     async def start(req:Start):
+        return open_session(req)
+
+    def open_session(req,checkpoint=None):
         ctx,seats=setup(req)
         b=ctx['bindings']
         if bool(req.parent_id)!=bool(req.link_id) or (req.previous and req.parent_id):
@@ -109,7 +121,14 @@ def install(app,resolve,limits,public):
                     initial[target]=state[source]
             b=b.replace_meta(initial_state=initial)
         sid=secrets.token_urlsafe(24)
-        if req.parent_id:
+        if checkpoint is not None:
+            if not ctx['s'].runtime or not ctx['s'].runtime.allow_saves:
+                raise HTTPException(403,'此世界未开放存档')
+            game=Session.from_checkpoint(checkpoint,seats,bindings=b,config_hash=ctx['config_hash'],
+                                         ops=ctx['ops'],tags=ctx['action_tags'])
+            if game.state!='PAUSED' or not game.line.t:
+                raise HTTPException(400,'不是可继续的断点')
+        elif req.parent_id:
             prior=sessions.get(req.parent_id)
             if not prior or req.parent_id in chains:
                 raise HTTPException(400,'invalid parent')
@@ -128,8 +147,49 @@ def install(app,resolve,limits,public):
         if len(sessions)>=128:
             sessions.pop(victim)
             chains.pop(victim,None)
+            specs.pop(victim,None)
+        specs[sid]=req.model_dump(mode='json',exclude={'parent_id','link_id','previous'})
         sessions[sid]=(game,req.template,ctx['config_hash'])
         return dict(session_id=sid,state=game.state)
+
+    @app.post('/api/seats/save')
+    async def save(req:Save):
+        from .storage import seat_slot
+        from runtime.continuation import digest
+        if req.session_id not in sessions:
+            raise HTTPException(404,'unknown session')
+        game,name,cfg=sessions[req.session_id]
+        opts=game.line.bindings.meta.get('options')
+        if not opts or not opts.allow_saves:
+            raise HTTPException(403,'此世界未开放存档')
+        if req.session_id in chains or game.state!='PAUSED' or game.pending or not game.line.t:
+            raise HTTPException(409,'仅可在原局整步结算后存档')
+        cp=game.checkpoint(name,cfg)
+        data=dict(setup=specs[req.session_id],checkpoint=cp.model_dump(mode='json'))
+        seat_slot(name,public=public(),data=json.dumps(dict(data=data,digest=digest(data)),allow_nan=False))
+        return dict(next_step=cp.next_step,temporary=public())
+
+    @app.post('/api/seats/load')
+    async def load_saved(req:Load):
+        from .storage import seat_slot
+        from .worlds import read
+        from engine.replay_bundle import hash_config
+        from runtime.continuation import digest
+        from runtime.checkpoint import SessionCheckpoint
+        raw=seat_slot(req.template,public=public())
+        if not raw:
+            raise HTTPException(404,'没有可读取的存档')
+        payload=json.loads(raw)
+        data=payload['data']
+        if payload['digest']!=digest(data):
+            raise HTTPException(409,'存档校验失败')
+        cp=SessionCheckpoint.model_validate(data['checkpoint'])
+        spec=Start.model_validate(data['setup'])
+        entry=read(req.template)
+        if not entry or spec.template!=req.template or cp.bundle['world_id']!=req.template or (
+            hash_config(entry['scenario'],entry['ui'],entry['manifest'])!=cp.bundle['config_hash']):
+            raise HTTPException(409,'世界或钩子已变化，无法读取旧存档')
+        return dict(**open_session(spec,cp),next_step=cp.next_step,setup=data['setup'])
 
     @app.post('/api/seats/return')
     async def return_to_parent(req:Return):

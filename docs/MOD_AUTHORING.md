@@ -1,10 +1,85 @@
-# MEGUMI Studio Mod 编写规范（M2 热修版）
+# MEGUMI Studio Mod 编写规范
 
-适用于 M2 基线 `6a6db8c` 之后的热修版。以下示例使用座位会话与 Python SDK。单独检出 M1 不能运行命名预算示例。第 8 节需要 M2.5 或更新版本。
+## 推荐起步：一个 YAML 文件
+
+把下列内容保存为 **`signal_lab.yaml`**，拖进 Studio 的「Mod 库」。也可以直接把文件放进本地 `~/.megumi_studio/worlds/`，点击「热重载 Mod 列表」。文件名去掉扩展名就是世界 ID，用英文字母开头，最多 32 位，可包含数字和下划线。支持 UTF-8 的 `.yaml` 和 `.yml`。文件名保持不变，方便朋友重放同一份战报。
+
+```yaml
+rounds: 2
+actors:
+  sender: {budget: {slot: 1}, actions: [send]}
+  reader: {budget: 0, actions: [idle]}
+actions:
+  - {id: send, cost: {slot: 1}, signal: 1}
+  - {id: idle, cost: {slot: 0}, signal: null}
+edges: [{source: sender, target: reader, detection: 1}]
+noise: [1, 1, 1]
+controls: {visibility: 1, verification: 0, audit: 0}
+runtime: {allow_saves: true}
+ui:
+  title: 单文件试验
+  layout_preset: chat_feed
+  action_tags: {send: broadcast}
+  tuning:
+    controls:
+      vision: {label: 内容可见度, path: controls.visibility, default: 1}
+```
+
+扮演 sender，第一步发信消耗唯一的 slot，下一步只能静默。reader 可以看到信号但没有发信资源。把可见度调到 0，reader 只能看见接触。删除整个 `ui` 段仍能运行。删除 `runtime` 这一行即可关闭存档。不要再套一层 `world:`；同一份文件只写一个 YAML 文档，不用锚点、别名或重复键。
+
+在仓库根目录，直接把相对路径或绝对路径交给 SDK。以下代码使用与网页相同的编译与重放校验。
+
+```python
+from studio.benchmark import make
+from engine.replay_bundle import import_bundle, replay_bundle, history_fingerprint
+
+env = make("signal_lab.yaml", role="sender")
+env.reset(seed=20261215)
+env.step("send")
+assert env.legal_actions() == (("idle",),)
+env.step("idle")
+report = env.replay()
+history = replay_bundle(import_bundle(report), env.bindings, config_hash=env.digest)
+assert history_fingerprint(history) == report["fingerprint"]
+env.close()
+```
+
+### 分享与导入
+
+- **单文件**。直接分享原 YAML，或用「导出 YAML」把当前调参写为新默认值。用旧战报重放时保留当时的文件和选项次序，改动默认值会改变配置摘要。
+- **ZIP**。单文件导出的 ZIP 根目录只含 `signal_lab.yaml`。也可将 `world.yaml`（或 `scenario.yaml`）与 `ui.yaml` 放在 ZIP 根目录，压缩包文件名作为 ID。不要同时提供两个 UI 来源。原有 `.megumi` 和含清单的目录包仍可用。依赖图片或定制网页的 Mod 请保留原资源包。
+- **HTTP**。向 `POST /api/worlds/import` 发送文件原始字节，并设 `X-Filename: signal_lab.yaml` 或 `X-Filename: signal_lab.zip`。也可发送 JSON 的 `filename` 和 Base64 编码的 `content`。向 `POST /api/worlds/export` 发送 `{"template":"signal_lab","format":"zip"}`，格式可选 `yaml`、`zip`、`megumi`。导入遇到不同内容的同名世界会拒绝覆盖，更新本地文件后请热重载。
+- **公网沙箱**。只接收纯数据，不安装 Python 或自定义脚本。上传和存档由当前浏览器的临时会话隔离，服务重启、Cookie 丢失或会话淘汰后失效。不要把临时会话作为唯一备份。
+
+### 本地可选 Python 扩展
+
+只在可信环境运行自己审阅过的 Python。与 `signal_lab.yaml` 并排放置 `signal_lab.py`，默认使用其中的 `resolve(events, ctx)`。如果只需要纯数据，确保没有同名 Python 文件。共享的 `hooks.py` 需要显式引用，避免同目录多个独立世界互相影响。也可把下面两行放在 YAML 顶层，指定同目录的文件和入口。
+
+```yaml
+hooks: rules.py
+engine: {resolver: "hooks:resolve"}
+```
+
+```python
+# rules.py
+from engine.defaults import StandardResolver
+from engine.protocols import StatePatch
+
+def resolve(events, ctx):
+    return (*StandardResolver()(events, ctx), StatePatch({"last_step": ctx.t}))
+```
+
+保留默认结算，追加一个状态值。钩子字段只接受同目录普通文件名和已知槽位的 `hooks:函数名`。使用 `runtime.parser: hook` 时按第 6 节提供对应函数。单文件的配置摘要包含钩子源码 SHA-256；源码变动后需重新开局。要复核带 Python 结算的战报，使用上面的本地 SDK 和相同源码。网页战报导入不执行外部 Python。不要通过网页上传钩子，即使压成 ZIP 也不会安装。
+
+### 模板选择是否开放存档
+
+在已有 `runtime` 里加 `allow_saves: true`。每个世界一个进度位，默认关闭。用「推进一轮」并完成所有座位的当步选择，点击「保存进度」。重新进入同一世界后点「读取进度」。本地保存到 Studio 用户数据库。未结算的动作、挂起的父局和待回接的子局不能单独存档。
+
+服务端只接受 `POST /api/seats/save` 的 `{"session_id":"…"}` 和 `POST /api/seats/load` 的 `{"template":"signal_lab"}`。读档创建新会话，校验配置、断点、物理历史、预算和延迟队列。不会保存模型密钥、系统提示词、原始对话或独白。读档恢复历史观测符号，继续调用模型前需重新配置。存档含已执行动作和世界状态，不要公开用户数据库。
 
 ## 1. 给创作者与生成模型的交付约定
 
-> 先生成一个可运行的 `world.yaml`。每段代码前写清相对文件名。除非用户需要展示、调参或复盘，省略 `ui.yaml`。仅在可信本地扩展确有必要时添加 `manifest.json` 和 `hooks.py`。不要把密钥、真实私密资料、任意 Python 表达式或未落地字段写进 YAML。说明玩家能观察什么、每个动作消耗什么、什么条件使它不可用。给出一条能被证伪的验收预期。未经运行，标为“待验证”。
+> 默认只生成一个可运行的 `<id>.yaml`，展示或调参写入可选的顶层 `ui`。下文目录示例供进阶扩展使用。仅在可信本地扩展确有必要时添加 `manifest.json` 和 `hooks.py`。不要把密钥、真实私密资料、任意 Python 表达式或未落地字段写进 YAML。说明玩家能观察什么、每个动作消耗什么、什么条件使它不可用。给出一条能被证伪的验收预期。未经运行，标为“待验证”。
 
 选择一条路径即可。
 
@@ -16,7 +91,7 @@
 | 延迟改变关系值 | 仅在本地添加第 6 节两个文件 | 检查下一物理步的状态 |
 | 分享可导入的压缩包 | 桌面端按其导出协议生成 | 在干净目录重新导入，不要直接压缩开发目录 |
 
-目录名和一般标识符使用正则 `^[a-zA-Z][a-zA-Z0-9_]{0,31}$`。中文显示名放在 UI。桌面本地默认目录为 `~/.megumi_studio/worlds/` 下的独立子目录。SDK 可直接读取绝对路径。两份世界文件同时存在时 `scenario.yaml` 优先，修改另一份不会生效。避免 YAML 别名、重复键和未加引号的 `on`、`off`、`yes`、`no`。解析器限制每份文档不超过 32,000 字符。
+目录名和一般标识符使用正则 `^[a-zA-Z][a-zA-Z0-9_]{0,31}$`。中文显示名放在 UI。进阶目录版放入 `~/.megumi_studio/worlds/` 下的独立子目录。SDK 可直接读取绝对路径。两份世界文件同时存在时 `scenario.yaml` 优先，修改另一份不会生效。避免 YAML 别名、重复键和未加引号的 `on`、`off`、`yes`、`no`。解析器限制每份文档不超过 32,000 字符。
 
 ## 2. 最小可运行世界
 
@@ -254,7 +329,7 @@ def settle(events, ctx):
 - `MEGUMI_SANDBOX_MODE=1` 下加载目录时，只要存在 hooks.py 就可能被拒绝，即使未声明入口。禁止动态 module:attr、外部 Python 和现场传入的回调。仅使用允许的内置能力和纯数据。不要给沙箱包加空 hooks.py。
 - 公网座位接口拒绝外部模型与模型解析器。模型桥也阻断相应网络调用。受信任的本地 Python 能执行宿主代码，装载前审查。应用内沙箱不能代替宿主网络策略。
 - 当前沙箱默认上限为 12 个物理步、64 局、200 次求解迭代，受超时保护的请求预算为 8 秒。少量逻辑回合也可能因 phases 超限。具体入口按实际限制检查，勿将整个批量任务视为单个网页请求。
-- 共享包导入要求根目录有 manifest.json、scenario.yaml、ui.yaml。开发目录可用 world.yaml，但导入包不能只含 world.yaml。保留本地全量源码。自定义 Python 不随普通导入包自动恢复。公开前用新目录验证导出再导入，检查 UI、动作标签、调参与资源行为。
+- 单文件和纯数据 ZIP 见开篇。旧版标准 .megumi 包根目录有 manifest.json、scenario.yaml、ui.yaml。保留本地全量源码。自定义 Python 不随普通导入包自动恢复。公开前用新目录验证导出再导入，检查 UI、动作标签、调参与资源行为。
 
 ## 7. 用最小实验检查真实接线
 
@@ -295,6 +370,35 @@ env.close()
 - 可用 `/api/lint` 的 `format: llm_fix` 读取 file、field_path、error_code、violated_invariant、expected_example。命名资源与 runtime 世界采用真实座位菜单检查，锁死率按该席实际获得的决策机会计算。
 - 已有的 `python -m studio.benchmark validate studio/benchmark/smoke.yaml` 只验证该计划，不会自动检查你的新目录。要验证自己的世界，复制计划并替换 worlds、role，再检查噪声覆盖项是否改动了预期信道。
 
+### 弹性席位与联动选项
+
+把下列内容并入 ui.yaml，替换 `witness` 为世界中的一个可选角色。选项顺序属于配置契约，改变顺序后需要重新生成开局码。
+
+```yaml
+tuning:
+  controls:
+    attendance:
+      kind: multi_select
+      path: active_seats
+      label: 可选席位
+      options: [witness]
+      default: 1
+    mode:
+      kind: select
+      label: 消息范围
+      options: [简报, 全文]
+      default: 0
+      effects:
+        简报: {controls.visibility: 0.3, controls.reach: 0.8}
+        全文: {controls.visibility: 1, controls.reach: 1}
+  presets:
+    两人密谈: {attendance: 0, mode: 0}
+```
+
+- `select` 从 0 编号。每个选项对应一组数值写入，可用空字典保留原值。不同控件不能写同一路径。倍率与边编号都以原图为准，写入后再裁剪。
+- `multi_select` 的第 i 项用数值的第 i 位表示，最低位对应第一项。两个可选席位全开用 3，全关用 0。未列出的角色始终保留。至少保留一条有效边。清空群组后频道仍关闭，空阶段保留物理时间。关系面板同步隐藏退出角色。自定义钩子使用稳定身份，不依赖裁剪前的数组下标。
+- 在体验页座位区展开「开局码」。MG1 记录世界 ID、当前覆盖参数、参战角色顺序、各座位类型，提示词需手动勾选才分享。它是可解码文本，禁止粘贴密钥。接收者先安装相同版本，检查提示词并自行配置模型。载入不发起推理，战报和断点另行保存。
+
 ## 8. 重放、接力和反事实
 
 ### 确定性重放
@@ -308,7 +412,7 @@ env.close()
 - `actions` 中每行是 `[物理步, 稠密角色下标, [实际动作ID...]]`。禁止重复坐标、缺行、越界角色和未知动作。重放检查实际动作序列。角色顺序变更后不能直接移植旧动作行。
 - 配置摘要和 v2 物理指纹均为 32 位小写十六进制。master_seed 按无符号 64 位范围校验，episode_id 按 32 位范围检查。v2 的 initial、settings、overrides 分别是最多 128 项的有限数值字典。initial 的键受声明限制。内嵌 interventions 最多 64 条，当前只接受声明式 clamp_budget。不要手写 Python 干预。
 - 物理历史摘要覆盖动作、观测、事件、预算、回执和结算效果等。台词、独白、探针附件、延迟和密钥不属于物理历史指纹。不要给顶层加 `messages`、`thought`、`latency_ms` 等字段。analysis 可以包含主观估计和损失，公开前审查。initial 也可能含敏感数值。
-- 保留原世界、UI、manifest、钩子源码和运行时版本。配置哈希不替代 Python 源码校验。重放使用解析和执行后的动作，不重新请求模型。调用模型重新决策是一条新轨迹。同物理指纹不证明隐藏状态、原始文字或模型决策过程完全相同。
+- 保留原世界、UI、manifest、钩子源码和运行时版本。目录版配置哈希不替代 Python 源码校验。重放使用解析和执行后的动作，不重新请求模型。调用模型重新决策是一条新轨迹。同物理指纹不证明隐藏状态、原始文字或模型决策过程完全相同。
 - 当前 `Session.resume(bundle, at_step, seats)` 重放已有战报并取 `history[:at_step]`。必须满足 `0 <= at_step < len(history)`。自定义目录需传原 bindings、ops、config_hash。能恢复历史符号，不能从物理战报还原原句，也不能把未结束的活动会话直接当成完整战报。
 - SDK 的 `reset` 默认开新局。Benchmark 的 resume 按已完成的 case 恢复任务，计划、世界或运行时摘要变更时应换输出目录。已完成 case 不重复，未提交的外部调用可能重新计费。
 
