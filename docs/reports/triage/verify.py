@@ -39,6 +39,11 @@ def main():
         for m in MODES:
             assert play(r,(m,m),trace=True)==play(swapped,(m,m),trace=True)
     primary=cfg['rule']
+    assert primary=='ask_tag/short'
+    supported_rows=[r for r in test if r['flag']=='supported']
+    assert (len(supported_rows),sum(r['original']=='0' for r in supported_rows))==(29,14)
+    assert round(100*(1-cfg['calibration'][primary]['tokens']/cfg['calibration']['full/full']['tokens']),1)==34.4
+    assert round(100*(1-tables[primary]['tokens']/tables['full/full']['tokens']),1)==35.1
     keys=list(dict.fromkeys([a+'/'+a for a in MODES]+[primary]))
     for k in keys: print(k,tables[k])
     for k in ['full/full',cfg['static']]:
@@ -55,6 +60,15 @@ def main():
         print('actual collection in/out', [sum(int(r[a+'_'+k]) for r in d for a in ('relay','short','tag','full')) for k in ['in','out']])
     for a,b in [('short','tag'),('tag','full'),('short','full')]:
         print(a,b,collections.Counter((r[a+'_outcome'],r[b+'_outcome']) for r in test))
+    for supported, expected in [(True, (5,2,[36],[59,99],2805)),
+                                (False,(41,38,[77],[60,100],45509))]:
+        group=[r for r in test if r['tag_request']=='1' and (r['flag']=='supported')==supported]
+        assert all(r['tag_outcome']=='hold' for r in group)
+        per_result={s:sorted(int(r['idx']) for r in group if r['full_outcome']==s)
+                    for s in ('hold','correct','error')}
+        extra=sum(int(r['full_in'])+int(r['full_out']) for r in group)
+        assert (len(group),len(per_result['hold']),per_result['correct'],per_result['error'],extra)==expected
+        print('Supported' if supported else 'Uncertain/conflict',len(group),'requests',extra,'tokens',per_result)
     print('flagged -> retained wrong',collections.Counter((a,r['flag'])for r in test for a in ['short','tag','full']
        if r[a+'_kept']=='1' and r[a+'_outcome']=='error'))
     print('All checks passed.')
