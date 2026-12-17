@@ -97,7 +97,8 @@ def world(story):
         k=f'mind{j}'
         act(k,peer,1,None,patch={'stance':j})
         labels[k]=['先不参与','愿意参与','再看看'][j]
-        choose(peer,1,{k:1},lead,[str(j)])
+        if j!=2:  # the default below also covers the uncertain signal
+            choose(peer,1,{k:1},lead,[str(j)])
     choose(peer,1,{'mind2':1})
     for t in (2,4):
         keys=[f'p{t}_{j}' for j in range(3)]
@@ -126,8 +127,10 @@ def world(story):
         else:
             act(key,peer,6,None if booking else j,[] if booking else [lead],patch={'reply':j})
     if booking:
-        # A clear yes reserves the seat. For ambiguity, remember the prior plan.
-        choose(peer,6,{'in':1},lead,['1'])
+        # A prior commitment shifts willingness to risk an empty place.
+        for j,chance in enumerate(booking['confirm']):
+            choose(peer,6,{'in':chance,'out':1-chance},lead,['1'],promise=j)
+        choose(peer,6,{'in':booking['hold'],'out':1-booking['hold']},lead,['0'],promise=1)
         for j,chance in enumerate(story['accept']):
             choose(peer,6,{'in':chance,'out':1-chance},lead,['2'],promise=j)
     if story.get('evidence'):
@@ -187,7 +190,7 @@ def compact(game):
                e['out'],e['base'],e['observed']]
               for t,f in enumerate(frames) for e in f['last']['observed']
               if game['signals'][e['action']] is not None]
-    return dict(messages=messages,reply=state['reply'],offer=state['offer'],
+    return dict(actions=[f['last']['actions'] for f in frames],messages=messages,reply=state['reply'],offer=state['offer'],
                 proof=state.get('proof'),hash=game['bundle']['fingerprint'])
 
 
@@ -205,12 +208,6 @@ async def paths(story,seed,controls,prepare,play):
             if 'reservation' in story:
                 from lab.booking import booking_view
                 table[prefix]['desk']=booking_view(story,game['frames'][5]['private'][1])
-                # Payment is the final step. Verify both alternatives against the kernel.
-                opposite='out' if table[prefix]['reply']==1 else 'in'
-                other=await play(prepared,key,seed,[],changes+[[6,1,[opposite]]])
-                if other['frames'][:-1]!=game['frames'][:-1] or other['frames'][-1]['state']['reply']==table[prefix]['reply']:
-                    raise ValueError('invalid payment fork')
-                table[prefix]['otherHash']=other['bundle']['fingerprint']
             return
         menu=game['decision']
         if menu['step']!=TIMES[n]:

@@ -33,11 +33,20 @@ def prepare(raw, name, controls):
     return s,b,ops,digest,ui,names,targets
 
 
-async def run(raw, name, seed, controls, random_roles, changes, seat=None):
-    return await play(prepare(raw,name,controls),name,seed,random_roles,changes,seat)
+async def run(raw, name, seed, controls, random_roles, changes, seat=None, until=None):
+    return await play(prepare(raw,name,controls),name,seed,random_roles,changes,seat,until=until)
 
 
-async def play(prepared,name,seed,random_roles,changes,seat=None,*,stop_at=None):
+def inbox(menu):
+    """Allowlist the active seat's own single actions and delivered symbols only."""
+    if not menu['active']:
+        return None
+    info = menu['info']
+    return dict(legal=[p[0] for p in menu['plans'] if len(p)==1],
+                events=[[e['turn'],e['sender'],e['symbol']] for e in info['events']])
+
+
+async def play(prepared,name,seed,random_roles,changes,seat=None,*,stop_at=None,until=None):
     if type(seed) is not int or not 0 <= seed <= 2**32-1:
         raise ValueError('种子越界')
     s,b,ops,digest,ui,names,targets=prepared
@@ -47,20 +56,26 @@ async def play(prepared,name,seed,random_roles,changes,seat=None,*,stop_at=None)
     game = Session(b,seats.copy(),seed,ops)
     if seat is not None and (type(seat) is not int or seat not in seats):
         raise ValueError('席位不存在')
+    if until is not None and (type(until) is not int or not 0<=until<b.rounds or seat is not None):
+        raise ValueError('无效决策时点')
     overrides = {}
     for t,i,plan in changes:
         if (type(t) is not int or not 0<=t<b.rounds or type(i) is not int or i not in seats
-                or not isinstance(plan,list) or not plan or t in overrides):
+                or not isinstance(plan,list) or not plan or i in overrides.get(t,{})):
             raise ValueError('无效干预')
         if seat is not None and i!=seat:
             raise ValueError('只能提交自己的行动')
-        overrides[t]=(i,plan)
+        overrides.setdefault(t,{})[i]=plan
 
     frames = []
     while game.state != 'FINISHED':
         step = game.line.t
         if stop_at is not None and step==stop_at[0]:
             return projection(game,stop_at[1])
+        if until==step:
+            if overrides:
+                raise ValueError('决策时点之后不能预填行动')
+            return dict(step=step, views=[inbox(projection(game,i)) for i in seats])
         if seat is not None and step not in overrides:
             menu = projection(game,seat)
             if menu['active'] and menu['legal'] and menu['legal']!=['idle']:
@@ -72,8 +87,7 @@ async def play(prepared,name,seed,random_roles,changes,seat=None,*,stop_at=None)
         before = inspect_world(game)
         game.seats = seats.copy()
         actions = {}
-        if step in overrides:
-            actor, plan = overrides.pop(step)
+        for actor, plan in overrides.pop(step,{}).items():
             if not menus[actor]['active']:
                 raise ValueError('该席本步不能行动')
             game.seats[actor] = HumanSeat()

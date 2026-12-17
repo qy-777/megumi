@@ -106,3 +106,39 @@ class SocialTests(unittest.TestCase):
             trail = self.trial('work','ask',action,'yes')['frames']
             self.assertEqual(trail[3]['state']['proof'],0)
             self.assertEqual(trail[-1]['state']['proof'],value)
+
+    def test_active_roommates_observe_only_their_inbox(self):
+        def inbox(changes, until):
+            return asyncio.run(run(source(self.stories['dorm']),'dorm',4,{},[],changes,until=until))
+        start=[[0,0,['ask']]]
+        stage=inbox(start,1)
+        self.assertEqual(set(stage),{'step','views'})
+        self.assertIsNone(stage['views'][0])
+        for i,events in enumerate([[[0,0,'⊥']],[[0,0,2]],[]],1):
+            self.assertEqual(set(stage['views'][i]),{'legal','events'})
+            self.assertEqual(stage['views'][i]['events'],events)
+        decisions=[[1,3,['o1_2']],[1,2,['f1_1']],[1,1,['mind1']]]
+        self.assertEqual(inbox(start+decisions,2),inbox(start+decisions[::-1],2))
+        with self.assertRaisesRegex(ValueError,'无效干预'):
+            inbox(start+decisions+decisions,2)
+        with self.assertRaisesRegex(ValueError,'预填'):
+            inbox(start+decisions,1)
+        with self.assertRaisesRegex(ValueError,'illegal'):
+            inbox(start+[[1,2,['out']]],2)
+
+    def test_mixed_seats_locked_actions_and_local_randomness(self):
+        raw=source(self.stories['dorm'])
+        def trial(seed,changes,controls=None):
+            return asyncio.run(run(raw,'dorm',seed,controls or {},[],changes))
+        moves=[[0,0,['ask']],[3,0,['soft']],[5,0,['yes']]]
+        self.assertEqual({trial(seed,moves)['frames'][-1]['state']['reply']
+                          for seed in self.stories['dorm']['seeds']},{0,1})
+        chosen=moves+[[1,2,['f1_1']],[1,3,['o1_0']],[1,1,['mind0']],[6,1,['out']]]
+        result=trial(4,chosen)
+        locked=[[t,i,p] for t,f in enumerate(result['frames'])
+                for i,p in f['last']['actions'].items() if p]
+        self.assertEqual(trial(4,locked)['bundle']['fingerprint'],result['bundle']['fingerprint'])
+        clear=trial(4,locked,settings(self.stories['dorm'],'clear'))
+        for a,b in zip(result['frames'],clear['frames']):
+            self.assertEqual(a['last']['actions'],b['last']['actions'])
+            self.assertFalse(any(e['classification']=='distorted' for e in b['last']['observed']))

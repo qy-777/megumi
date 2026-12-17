@@ -13,7 +13,7 @@ const tones={accurate:'#097d68',distorted:'#cc5335',content_missing:'#aa7014',un
 const fields={reach:'发现倍率',visibility:'内容可见度',noise_out:'表达保真度',noise_base:'传播保真度',noise_in:'解码保真度'}
 const sheet=$('#sheet'),body=$('#body')
 let catalog,world,run,base,request,step=0,lens='all',layer='information',focus=0,edge=0,playing,worker,toast,timeout,busy=false
-let prior,player
+let prior,player,failed
 const name=i=>esc(run.roles[i]??i)
 const action=x=>esc(txt(run.labels,x))
 const symbol=n=>n==null?'—':n==='∅'?'未察觉':n==='⊥'?'只知联络':esc(run.values[n]??n)
@@ -46,10 +46,12 @@ function lock(value){
 function fail(msg){
   clearTimeout(timeout);lock(false);$('#status').textContent='重新计算时将重试'
   worker?.terminate();worker=null
+  const callback=failed;failed=null;callback?.(Error("本机推演失败，请重试"))
   notify(String(msg).split('\n').filter(x=>x.trim()).slice(-4).join(' ').slice(0,290))
 }
-function compute(item,config,accept){
-  if(busy)return
+function compute(item,config,accept,onError){
+  if(busy)return onError?.(Error("本机正在推演"))
+  failed=onError
   pause()
   if(!worker)boot()
   lock(true)
@@ -57,8 +59,8 @@ function compute(item,config,accept){
   worker.onmessage=({data})=>{
     if(data.ready)return
     if(data.error)return fail(data.error)
-    clearTimeout(timeout);lock(false)
-    $('#status').textContent='● 本机计算就绪 · 重放一致'
+    clearTimeout(timeout);lock(false);failed=null
+    $('#status').textContent=config.until!=null?'● 已取得当前席位的收件箱':'● 本机计算就绪 · 重放一致'
     try{accept(data.result)}catch(e){notify(e.message)}
   }
   worker.postMessage({...config,raw:item.raw,name:item.id})
@@ -213,7 +215,7 @@ function differences(a,b){
 function comparison(){
   const rows=differences(base,run)
   return `<section class="compare"><div class="row"><h2>同种子对照</h2><small>原局 → 当前分支</small></div>
-    <p>从第 ${request.changes[0][0]+1} 步起替换决定，其他席位按原策略重新行动。下表列出行动、收信与世界状态的变化。</p>
+    <p>从第 ${request.changes[0][0]+1} 步起锁定 ${request.changes.length} 项决定，未锁定的席位按本地策略行动。下表列出行动、收信与世界状态的变化。</p>
     <div class="diff"><b>步骤 / 项目</b><b>原局</b><b>改写后</b></div>
     ${rows.map(([i,k,x,y])=>`<button class="diff" data-step="${Math.min(i,run.frames.length-1)}"><span>${pad(i+1)} · ${k}</span><span>${x}</span><b>${y}</b></button>`).join('')||'<p>三项对照没有差异。</p>'}
   </section>`
@@ -247,7 +249,7 @@ function fork(i=focus,picks=[],family='',to=''){
   body.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>fork(i,[...picks,shown[b.dataset.add]],family,to))
   body.querySelectorAll('[data-drop]').forEach(b=>b.onclick=()=>fork(i,picks.filter((_,j)=>j!==+b.dataset.drop),family,to))
   $('#apply').onclick=()=>{
-    const config={...request,changes:[...request.changes.filter(c=>c[0]<step),[step,i,exact]]}
+    const config={...request,changes:[...request.changes.filter(c=>c[0]<step||c[0]===step&&c[1]!==i),[step,i,exact]]}
     const prev={run,request,step,prior}
     compute(world,config,result=>{
       if(run.frames.slice(0,step).some((f,t)=>result.frames[t]?.fingerprint!==f.fingerprint))throw Error('分叉前缀不一致，已保留原局')
@@ -414,7 +416,7 @@ function showLife(){
   document.body.classList.remove('night')
   document.body.classList.add('living')
   $('#home').setAttribute('aria-pressed','true')
-  for(const id of ['#watch','#explore'])$(id).setAttribute('aria-pressed','false')
+  $('#explore').setAttribute('aria-pressed','false')
   life.render()
 }
 function mode(flag){
@@ -424,7 +426,7 @@ function mode(flag){
   pause()
   document.body.classList.toggle('night',flag)
   $('#share').textContent=flag?'分享挑战 ↗':'分享实验 ↗'
-  $('#watch').setAttribute('aria-pressed',String(flag))
+  $('#home').setAttribute('aria-pressed',String(flag))
   $('#explore').setAttribute('aria-pressed',String(!flag))
   if(flag)night.render()
   else if(run)render()
@@ -470,7 +472,7 @@ async function init(){
   $('#home').onclick=()=>{life.home();showLife()}
   $('#craft').onclick=()=>life.edit()
   night.start(location.hash)
-  $('#watch').onclick=()=>mode(true)
+
   $('#explore').onclick=()=>mode(false)
   $('#status').textContent='本机推演 · 题目已核对重放'
   if(!location.hash||location.hash.startsWith('#life/')){

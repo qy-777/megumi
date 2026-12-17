@@ -33,7 +33,7 @@ export function theater({root,stories,catalog,modal,esc,download,notify,showLife
   }
   async function start(id,m='normal',n,custom){
     const story=byId(id)
-    if(!story||!Object.hasOwn(modes,m)||!seeds(story,m).includes(n??story.seeds[0]))throw Error('这张邀请已失效，换一局试试。')
+    if(!story||!Object.hasOwn(modes,m)||(n!=null&&!(story.reservation?Number.isInteger(n)&&n>=0&&n<=4294967295:seeds(story,m).includes(n))))throw Error('这张邀请已失效，换一局试试。')
     const changes=sanitize(custom),ticket=++order
     if(!cache.has(id)){
       const response=await fetch('./'+id+'.json')
@@ -41,7 +41,9 @@ export function theater({root,stories,catalog,modal,esc,download,notify,showLife
       cache.set(id,await response.json())
     }
     if(ticket!==order)return
-    mode=m;seed=n??story.seeds[0];patch=changes
+    cursor=items.indexOf(story)
+    const pool=seeds(story,m)
+    mode=m;seed=n??(story.reservation&&!custom?pool[Math.floor(Math.random()*pool.length)]:pool[0]);patch=changes
     table=cache.get(id)[m+'-'+seed]
     s={...story,...patch,lines:{...story.lines}}
     if(patch)choices[0].forEach((k,i)=>s.lines[k]=patch.first[i])
@@ -58,16 +60,31 @@ export function theater({root,stories,catalog,modal,esc,download,notify,showLife
       await start(id,m,Number(n),data?JSON.parse(decodeURIComponent(data)):null)
     }catch(e){notify('邀请链接无效。可以从下方另开一局。')}
   }
+  // One shelf regardless of how many stories are installed.
+  const shelf=[...items,{id:'watch',title:'雾港夜航',tag:'救援',hook:'最后一班船要走了。你收到的雾情，和码头听到的一样吗？'}]
+  let cursor=0
   function gallery(){
+    const story=shelf[cursor]
+    const night=story.id==='watch'
     return `<section class="life-index">
-      <div class="welcome"><h1>如果是你，<em>这句怎么回？</em></h1>
-      <p>选一句话，看看它传到别人耳朵里变成了什么。三次选择，结局后可以改口。</p></div>
-      <div class="posters">${items.map((v,i)=>`<button class="poster" data-story="${v.id}" style="--art:url(./${v.id}.svg)">
-        <span class="chapter">0${i+1}　/　${v.tag}</span><strong>${v.title}</strong>
-        <span>${v.hook}</span><b>进入故事　→</b></button>`).join('')}</div>
-      <div class="life-links"><button data-life="edit">＋ 用自己的名字和台词改一局 <span>三步教程 →</span></button>
-      <button data-life="watch">雾港夜航　·　回到灯塔值班 →</button></div></section>`
+      <div class="shelf"><label>换个故事<select id="stories" aria-label="选择故事">
+        ${shelf.map((x,j)=>`<option value="${x.id}" ${cursor===j?'selected':''}>${esc(x.title)} · ${x.tag}</option>`).join('')}
+      </select></label><div><button data-slide="-1" aria-label="上一个故事">←</button>
+      <button data-slide="1" aria-label="下一个故事">→</button></div></div>
+      <div class="feature" style="--art:url(./${night?'../harbor':story.id}.svg)">
+        <span class="chapter">${story.tag}　/　${night?'你值守灯塔':'你是'+esc(story.names[0])}</span>
+        <h1>${esc(story.title)}</h1>
+        <p>${esc(story.hook)}</p>
+        <button ${night?'data-life="watch"':'data-story="'+story.id+'"'}>进入故事　→</button>
+        <small>${story.reservation?'三位室友各有主意，可选 AI 参演':night?'听无线电，决定要不要放行':'换一句话，再看另一种结局'}</small>
+      </div></section>`
   }
+  root.addEventListener('change',e=>{
+    if(e.target.id==='stories'){
+      cursor=e.target.selectedIndex
+      render()
+    }
+  })
   function banner(title,body,tag){
     return `<section class="life-head" style="--art:url(./${s.id}.svg)">
       <div class="chapter">${s.tag}　/　${tag}　·　${modesText[mode]}</div><h1>${title}</h1><p>${body}</p></section>`
@@ -81,7 +98,7 @@ export function theater({root,stories,catalog,modal,esc,download,notify,showLife
         <p class="beat">${fill(s.beats[i])}</p>
         ${i===0?`<div class="cast-list">${s.names.slice(1).map((name,k)=>`<div><b>${esc(name)}</b>${s.cast[k+1]}</div>`).join('')}</div>`:
         `<div class="speech mine"><small>刚才你选了 · ${route(path[i-1],i-1)}</small>${line(path[i-1])}</div>
-        ${conversation.map(([t,j,value])=>`<div class="speech"><small>${esc(s.names[j])} · ${s.cast[j]}</small>${value==='⊥'?'只看见对方发了消息，内容没传过来。':fill(s.voices[j===1?'p'+t:j===2?'f':'o'][value])}</div>`).join('')||'<p>暂时没收到回音。</p>'}`}
+        ${conversation.map(([t,j,value])=>`<div class="speech"><small>${esc(s.names[j])} · ${s.cast[j]}</small>${value==='⊥'?'只注意到对方跟人有往来，没听见谈话。':fill(s.voices[j===1?'p'+t:j===2?'f':'o'][value])}</div>`).join('')||'<p>暂时没收到回音。</p>'}`}
       </section><section class="life-box respond"><div class="power">心力 <span>${'●'.repeat(current.energy)}${'○'.repeat(4-current.energy)}</span>　${current.energy} / 4</div>
       <h2>${fill(s.questions[i])}</h2>
       ${current.legal.map(a=>{
@@ -94,7 +111,7 @@ export function theater({root,stories,catalog,modal,esc,download,notify,showLife
       ${i===2&&!current.energy?'<p>心力耗尽，已经没劲再主动争取了。</p>':''}
       </section></div>`
   }
-  function autopsy(row){
+  function autopsy(row,spoken){
     const [,a,b,key,input,out,base,received]=row
     const symbols=[input,out,base,received]
     const change=i=>i>0&&symbols[i]!==symbols[i-1]
@@ -106,7 +123,7 @@ export function theater({root,stories,catalog,modal,esc,download,notify,showLife
         edits.join('、')+(received===input?'有变化，最后抵消了':'变了')
     return `<details class="trail"><summary><span>${esc(s.names[a])} → ${esc(s.names[b])}</span>
       <b class="${lost?'lost':edits.length?'flip':''}">${tag}</b></summary>
-      <p>原话　${fill(voice)}</p>${lost?`<p>${received==='∅'?'对方没有察觉这次联络。':'对方只知道有联络，没有拿到这句话。'}</p>`:
+      <p>原话　${typeof spoken==="string"?esc(spoken):fill(voice)}</p>${lost?`<p>${received==='∅'?'对方没有察觉这次联络。':'对方只知道有联络，没有拿到这句话。'}</p>`:
       `<div class="stages">${symbols.map((v,i)=>`<div class="${change(i)?'flip':''}"><small>${stages[i]}</small>${s.values[v]}</div>`).join('')}</div>`}</details>`
   }
   function endPage(){
@@ -135,7 +152,7 @@ export function theater({root,stories,catalog,modal,esc,download,notify,showLife
       </section></div>`
   }
   function render(){
-    $('#share').textContent=s?'分享同题 ↗':'分享剧场 ↗'
+    $('#share').textContent=s?'分享同题 ↗':'分享故事 ↗'
     document.body.classList.toggle('reading',Boolean(room))
     if(room)return room.mount(root)
     root.innerHTML=!s?gallery():`<article class="episode">${path.length===3?endPage():choicePage()}</article>`
@@ -145,8 +162,9 @@ export function theater({root,stories,catalog,modal,esc,download,notify,showLife
     }
   }
   function share(){
-    const base=url()+(s?`#life/${s.id}/${mode}/${seed}`:'')
-    modal(s?'同一句话，朋友会怎么回？':'把剧场发给朋友',`<p>${s?'朋友从开场开始，随机条件相同。不会带上你的选择和结局。':'把四个故事一起发出去，让朋友挑一局。'}</p>
+    const card=s??shelf[cursor]
+    const base=url()+(s?`#life/${s.id}/${mode}/${seed}`:card.id==='watch'?'#night/':'#life/'+card.id+'/normal/'+card.seeds[0])
+    modal(s?'同一句话，朋友会怎么回？':'把剧场发给朋友',`<p>${s?'朋友从开场开始，本地随机条件相同。不会带上选择、结局、AI 设置或 Key。':'把当前选中的故事发给朋友。'}</p>
       ${patch?'<label><input type="checkbox" id="words"> 包含我改的名字和台词（拿到链接的人都能读到）</label>':''}
       <input readonly id="life-url" aria-label="分享链接"><button class="solid" id="copy-life">复制链接</button>
       ${navigator.share?'<button id="send-life" class="wide">分享到其他应用</button>':''}
@@ -162,7 +180,7 @@ export function theater({root,stories,catalog,modal,esc,download,notify,showLife
       catch{field.select();notify('已选中链接，请手动复制。')}
     }
   }
-  function edit(current=s??items[0],m=mode){
+  function edit(current=s??items[cursor]??items[0],m=mode){
     modal('给朋友出一题',`<form id="remix">
       <p>第一次试？选室友局，把阿禾换成朋友的昵称，选「尽量说清楚」，再点试玩。其他内容可以不动。</p>
       <label>① 选一个故事<select id="base-story">${items.map(item=>`<option value="${item.id}" ${item.id===current.id?'selected':''}>${item.title}</option>`).join('')}</select></label>
@@ -196,12 +214,17 @@ export function theater({root,stories,catalog,modal,esc,download,notify,showLife
     if(!btn||!document.body.classList.contains('living'))return
     const {story,say,alt,life}=btn.dataset
     try{
+      if(btn.dataset.slide){
+        cursor=(cursor+shelf.length+Number(btn.dataset.slide))%shelf.length
+        return render()
+      }
       if(story)return await start(story)
       if(say)path.push(say)
       else if(alt){previous={path,result:endings(node(path))};path=alt.split('/')}
       else if(life==='undo'){path=previous.path;previous=null}
       else if(life==='again'){path=[];previous=null}
       else if(life==='another'){
+        if(s.reservation)return await start(s.id,mode,crypto.getRandomValues(new Uint32Array(1))[0],patch)
         const list=seeds(s,mode)
         return await start(s.id,mode,list[(list.indexOf(seed)+1)%list.length],patch)
       }else if(life==='inspect'){
