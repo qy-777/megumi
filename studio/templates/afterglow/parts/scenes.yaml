@@ -20,6 +20,17 @@ narrative:
     8: 投稿页面的光标一闪一闪。最后半小时，只够再做一件事。
   contrast_card: true
 stage:
+  backgrounds:
+    1: screening.webp
+    4: hallway.webp
+    8: midnight.webp
+  poses:
+    zhou:
+      credit:
+        '1': tomoya_relief.webp
+    ning:
+      credit:
+        '1': megumi_relief.webp
   locations:
     1: 放映室　20:00
     2: 放映室　20:30
@@ -50,6 +61,7 @@ stage:
       title: 全员群
       missing: 投影上弹出一条群消息。有人切走了窗口，你只来得及看清发信人。
     direct:
+      kind: private
       title: 发给你的私信
       missing: 手机亮了一下。锁屏上只有发信人的名字，正文被折叠了。
     hall:

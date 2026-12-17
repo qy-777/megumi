@@ -1,4 +1,14 @@
 stage:
+  backgrounds:
+    1: hall.webp
+    2: ferry.webp
+    3: bank.webp
+    4: dawn.webp
+  tasks:
+    1: [核对本更能用的印签, 决定船队先运谁]
+    2: [查阅渡口来报, 核对余油]
+    3: [检查西堤回报, 为天明留油]
+    4: [核对最后一渡的安排]
   locations:
     1: 内堂 · 初更
     2: 渡口 · 二更
@@ -11,5 +21,6 @@ stage:
       title: 堂议
       missing: 帘外雨声忽然大了。看得见他站起来，听不清他说什么。
     private:
+      kind: private
       title: 单独呈递
       missing: 信封上署了名，内页的字被雨水洇成一片。

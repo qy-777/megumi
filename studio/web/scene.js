@@ -25,6 +25,22 @@ export function privateLines(info,u,ids,s){
       :route?.missing||'你看到对方在说话，没能听清内容。'
     // A decoded symbol from another channel must not reconstruct a private quote.
     const words=stage.lines?.[e.route]?.[actor]?.[symbol]??(e.route?lexicon.get([e.route,actor,symbol].join('/')):stage.voices?.[actor]?.[symbol])
-    return {id,turn,sender,symbol,name,channel,missing,text:missing?line:e.text??words??u.values[symbol]}
+    const kind=route?.kind||(e.scope==='private'?'private':'report')
+    return {id,turn,sender,symbol,name,channel,kind,missing,text:missing?line:e.text??words??u.values[symbol]}
   })
+}
+
+
+export function portraitURL(view,index,symbol,resolve){
+  const {ids,info,copy:{stage}}=view
+  const id=ids[index]
+  if(index===info?.actor&&symbol===undefined){
+    for(const [key,states] of Object.entries(stage.poses?.[id]||{})){
+      if(Object.hasOwn(info.visible||{},key)){
+        const img=resolve(states[info.visible[key]])
+        if(img)return img
+      }
+    }
+  }
+  return resolve(stage.reactions?.[id]?.[symbol])||resolve(stage.faces[id])
 }

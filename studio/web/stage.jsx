@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react'
 import {call,download} from './api'
 import './stage.css'
+import {portraitURL} from './scene.js'
 import {Reader} from './reader'
 import {ActionPlan,PrivateTurn} from './decision'
 
@@ -83,6 +84,15 @@ function Review({report,view,catalog,actor,compare,rewind,branch}){
         </p>)}
         {!received.length&&<p>这一轮没有经过你所在信道的发言。</p>}
       </details>
+      {received.filter(c=>c.observed!==c.truth&&c.truth!=null).map((c,i)=>{
+        const from=roles[c.actor],what=u.actions[c.action],heard=read(c.observed)
+        return <article className="stCompare" key={i}>
+          <strong>{from} · 实际行动</strong><p>{what}</p>
+          <strong>{roles[actor]} · 当时收到</strong><p>{heard}</p>
+          <button onClick={()=>poster(u.title,{title:'同一刻，两种版本',line:from+' · '+what},
+            ['第 '+(t+1)+' 轮',roles[actor]+' · '+heard],roles[actor])}>导出反差卡 PNG</button>
+        </article>
+      })}
       <p>原意 → 说出口 → 传过去 → 对方听见</p>
       {chain.map((c,j)=><div key={j} className={c.observed!==c.truth?'stTwist':''}>{roles[c.receiver]}　{c.observed==='∅'?'没有察觉这次行动':[c.truth,c.out,c.base,c.observed].map(read).join(' → ')}</div>)}
       {!chain.length&&<p>没有送达的信号。</p>}
@@ -101,7 +111,7 @@ function Review({report,view,catalog,actor,compare,rewind,branch}){
 }
 
 export default function Stage(props){
-  const {viewSwitch,returned,readThrough,proceed,text,say,frame,name,view,catalog,commitDecision,seats,setSeats,busy,run,report,optionsUI,turn,linkCode,invite,accept,checkpoint,slot,setSlot,takeover,setTakeover,saves,settled,links,enter,leave,parent,sid,branch,compare,rewind,message,restart}=props
+  const {surface,switchView,returned,readThrough,proceed,text,say,frame,name,view,catalog,commitDecision,seats,setSeats,busy,run,report,optionsUI,turn,linkCode,invite,accept,checkpoint,slot,setSlot,takeover,setTakeover,saves,settled,links,enter,leave,parent,sid,branch,compare,rewind,message,restart}=props
   const {copy:u,ids,roles,labels,info,capabilities,width,rounds,waiting:pending}=view
   const stage=u.stage
   const actor=info?.actor??Math.max(0,seats.indexOf('human'))
@@ -118,11 +128,16 @@ export default function Stage(props){
     if(found)return '/api/stage/'+name+'/'+found+'?v='+media.version
     if(alt)return '/api/stage/'+parent.artSource+'/'+alt+'?v='+media.version
   }
-  const background=url(stage.cover)
-  const face=(i,symbol)=>url(stage.reactions?.[ids[i]]?.[symbol])||url(stage.faces[ids[i]])
+  const face=(i,symbol)=>portraitURL(view,i,symbol,url)
+  function imageFailed(e){
+    const failed=e.currentTarget.getAttribute('src').split('?')[0].split('/').pop()
+    const without=item=>item?{...item,files:item.files.filter(f=>f!==failed)}:item
+    load(without)
+    share(without)
+  }
   function portrait(i,symbol){
     const img=face(i,symbol)
-    return <span className="stPortrait" style={{'--hue':(i*43+6)%360}}>{img?<img src={img} alt={roles[i]}/>:roles[i].slice(-1)}</span>
+    return <span className="stPortrait" style={{'--hue':(i*43+6)%360}}>{img?<img src={img} alt={roles[i]} onError={imageFailed}/>:roles[i].slice(-1)}</span>
   }
   const [world,token]=window.location.hash.slice(1).split('/')
   const [revealed,reveal]=useState(false)
@@ -130,6 +145,7 @@ export default function Stage(props){
   const lobby=!sid&&!report&&!parent?.cast&&!frame
   const step=info?.turn??turn
   const round=Math.min(rounds,Math.floor(Math.max(0,step-(pending?0:1))/width)+1)
+  const background=(info&&url(stage.backgrounds?.[round]))||url(stage.cover)
   const end=!!report||!!(parent?.cast&&frame&&step>=rounds*width)
   const transition=stage.transitions?.[ids[actor]]
   const at=t=>links.filter(l=>(l.return??l.back)!=null&&(l.at_step==null||l.at_step===t))
@@ -147,8 +163,12 @@ export default function Stage(props){
     {settled&&saves&&capabilities.allow_takeover&&<button onClick={invite}>生成接力链接</button>}
     {linkCode&&<label>同一服务上可用一次，有效期 30 分钟<input readOnly value={linkCode} onFocus={e=>e.target.select()}/></label>}
   </div>
-  return <div className="st" style={background?{'--back':'url("'+background+'")'}:{}}>
-    {viewSwitch}{lobby&&<>
+  return <div className="st" data-surface={surface} style={background?{'--back':'url("'+background+'")'}:{}}>
+    {!revealed&&<div className="viewToggle" role="group" aria-label="阅读方式">
+      {Object.entries({classic:'简洁',novel:'逐句阅读',desk:'决策桌面'}).map(([id,title])=>
+        <button key={id} data-view={id} aria-pressed={surface===id} onClick={()=>switchView(id)}>{title}</button>)}
+    </div>}
+    {lobby&&<>
       <div className="stCover"><span>MEGUMI　/　{roles.length} 人 · {rounds} 轮</span><h1>{u.title}</h1><div className="stPrologue">{u.intro.split(/\n+/).map((p,i)=><p key={i}>{p}</p>)}</div>
         {token&&name===world?<button className="stPrimary" disabled={busy} onClick={()=>accept(token)}>接手这个残局 →</button>:
         <button className="stPrimary" disabled={busy} onClick={()=>run(seats.includes('human')?'step':'auto')}>{seats.includes('human')?'以'+roles[actor]+'的视角开始':'围观这一局'} →</button>}</div>
@@ -172,19 +192,19 @@ export default function Stage(props){
         <span key={x}>{stage.resources[x]||x}　{info.budget[i]}</span>)}
     </div>}
     {info&&!revealed&&<PrivateTurn key={actor+'-'+step+'-'+!!pending} seats={seats} role={roles[actor]}>
-      <Reader view={view} face={face} seen={!!pending&&readThrough===step} prompt={prompt}>
-        {pending?<div className="stPaper stChoose">
+      <Reader view={view} surface={surface} round={round} face={face} imageFailed={imageFailed} seen={!!pending&&readThrough===step} prompt={prompt}>
+        {draft=>pending?<div className="stPaper stChoose">
           <h2>{roles[actor]}，你打算怎么做？</h2>
           {seats.filter(x=>x==='human').length>1&&<p>{info.resource_names.map((x,i)=>(stage.resources[x]||x)+' '+info.budget[i]).join('　')}</p>}
           {info.private_goal&&<p>{info.private_goal}</p>}
           <small className="stGuide">{info.phase?'本阶段的行动将在提交后结算。':'大家同时做决定。你刚收到的话，并非对这次选择的答复。'}</small>
           {capabilities.dialogue&&<input aria-label="台词" maxLength={500} placeholder="可选台词" value={text} onChange={e=>say(e.target.value)}/>}
-          <ActionPlan view={view} busy={busy} submit={a=>{
+          <ActionPlan view={view} draft={draft} busy={busy} submit={a=>{
             pauseAfter(false)
             commitDecision(a,stop)
           }} detail={x=>{
             const {channel,note,line,cost:amounts}=view.actions[x]
-            const cost=Object.entries(amounts).filter(([k,v])=>v&&!capabilities.renewable?.includes(k))
+            const cost=Object.entries(amounts).filter(([k,v])=>v&&(surface==='desk'||!capabilities.renewable?.includes(k)))
               .map(([k,v])=>(stage.resources[k]||k)+' −'+v).join('　')
             return <><strong>{labels[x]||x}</strong>
               {line&&<span className="stQuote">「{line}」</span>}

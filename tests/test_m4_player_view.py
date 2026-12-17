@@ -141,3 +141,33 @@ def test_protocol_export_roundtrip(client):
     flat=worlds.read('council_1627')
     assert 'modules' not in yaml.safe_load(flat['ui'])
     assert 'modules' not in yaml.safe_load(flat['scenario'])
+
+
+@pytest.mark.parametrize('slot,why',[
+    ({'poses':{'zhou':{'signed':{'1':'leak.webp'}}}},'owner-visible'),
+    ({'backgrounds':{99:'later.webp'}},'invalid time'),
+    ({'reactions':{'zhou':{'87':'wrong.jpg'}}},'invalid stage.reactions'),
+    ({'backgrounds':{1:'../hidden.jpg'}},'backgrounds'),
+])
+def test_asset_slots_reject_hidden_state_and_invalid_assets(slot,why):
+    from runtime.loader import parse
+    docs=read_folder(ROOT/'afterglow','test')
+    ui=yaml.safe_load(docs['ui'])
+    ui['stage'].update(slot)
+    with pytest.raises(ValueError,match=why):
+        parse(docs['scenario'],yaml.safe_dump(ui,allow_unicode=True,sort_keys=False))
+
+
+def test_asset_slots_do_not_participate_in_replay():
+    docs=read_folder(ROOT/'afterglow','test')
+    _,b,ops,digest=compile_docs(docs)
+    game=Session(b,{i:ScriptSeat() for i in b.actors},20261215,ops)
+    list(game.events(auto=True))
+    bundle=game.report('afterglow',digest)['bundle']
+    ui=yaml.safe_load(docs['ui'])
+    del ui['stage']['backgrounds'],ui['stage']['poses'],ui['stage']['reactions']
+    forms=dict(docs,ui=yaml.safe_dump(ui,allow_unicode=True,sort_keys=False))
+    _,bare,_,cfg=compile_docs(forms)
+    assert cfg==digest
+    h=replay_bundle(import_bundle(bundle),bare,config_hash=cfg)
+    assert history_fingerprint(h)==bundle['fingerprint']

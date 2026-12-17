@@ -84,7 +84,7 @@ export default function Play({library,docs,params,adjust,onTune,onActive,studioR
     <button onClick={()=>setCustom(!customMode)}>{customMode?'切回默认体验界面':'启用自定义界面'}</button>
   </div>
   const roster=projectRoster(s,u,params.overrides)
-  const seatProps={library,name:docs.name,roles:Object.keys(roster.s.actors).map(k=>u.roles[k]),labels:u.actions,u:roster.u,s:roster.s,
+  const seatProps={library,layout:docs.manifest?.ui_protocol?.layout_preset,name:docs.name,roles:Object.keys(roster.s.actors).map(k=>u.roles[k]),labels:u.actions,u:roster.u,s:roster.s,
     source:{s,u},adjust,values:params.overrides}
   // The legacy single-action endpoint supports a strict subset of world rules.
   // Layout, prose and art never decide which simulation contract is used.

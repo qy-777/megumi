@@ -6,6 +6,7 @@ import {JSDOM} from 'jsdom'
 import {createServer} from 'node:http'
 import {parse} from 'yaml'
 import {needsSession,playerView} from './player-view.js'
+import {portraitURL} from './scene.js'
 import {planMenu} from './menu.js'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
@@ -32,7 +33,12 @@ window.scrollTo=()=>{}
 window.alert=()=>{}
 window.confirm=()=>true
 const request=globalThis.fetch
-globalThis.fetch=(path,opt)=>request(new URL(path,base),opt)
+let advances=0
+globalThis.fetch=(path,opt)=>{
+  const url=new URL(path,base)
+  if(url.pathname==='/api/seats/advance')advances++
+  return request(url,opt)
+}
 const templates=await (await fetch('/api/templates')).json()
 // Changing hidden facts must not change a single byte of the render input.
 {
@@ -42,6 +48,17 @@ const templates=await (await fetch('/api/templates')).json()
   const info={actor:0,turn:1,events:[event],budget:[1],resource_names:['slot'],visible:{}}
   const before=playerView({s,u,pending:{info,legal:[['idle']]}})
   assert.ok(Object.isFrozen(before.info))
+  const actor=ids[0]
+  const receiver=ids[1]
+  const art={...u,stage:{...u.stage,poses:{[actor]:{flag:{1:'changed.webp'}}},
+    reactions:{[receiver]:{'1':'heard.webp'}}}}
+  const pose=visible=>playerView({s,u:art,pending:{info:{...info,visible},legal:[['idle']]}})
+  const resolve=x=>x
+  assert.equal(portraitURL(pose({}),0,undefined,resolve),art.stage.faces[actor])
+  assert.equal(portraitURL(pose({flag:1}),0,undefined,resolve),'changed.webp')
+  assert.equal(portraitURL(pose({flag:1}),1,'⊥',resolve),art.stage.faces[receiver])
+  assert.equal(portraitURL(pose({flag:1}),1,1,resolve),'heard.webp')
+  assert.equal(portraitURL(pose({flag:1}),1,1,x=>x==='heard.webp'?null:x),art.stage.faces[receiver])
   const hidden='UNAUTHORIZED'
   s.runtime.initial_state={hidden:923}
   s.actors[ids[1]].persona=hidden
@@ -497,8 +514,18 @@ const reachChoices=async (round,actor)=>{
   assert.equal($('.stReview'),null)
   assert.equal($('.stChoose'),null)
   assert.doesNotMatch($('.stInbox').textContent,/你的理解|一次接触/)
+  const n=advances
+  if(round==='01'){
+    assert.equal($('.vnFace'),null)
+    assert.equal($('.vnActor span').textContent,actor)
+    $('.vnNext').click()
+    await until(()=>!$('.vnNav button').disabled)
+    $('.vnNav button').click()
+    await until(()=>$('.vnNav button').disabled)
+  }
   $('.skipLines').click()
   await until(()=>$('.stChoose button[data-action]:not(:disabled)'))
+  assert.equal(advances,n)
 }
 const mainRole=$('.stCast strong').textContent
 assert.ok($$('.stPrologue p').length>=3)
@@ -557,9 +584,84 @@ download=null
 click('保存复盘卡')
 await until(()=>download)
 assert.deepEqual([...download.slice(0,4)],[137,80,78,71])
+download=null
+click('导出反差卡 PNG')
+await until(()=>download)
+assert.deepEqual([...download.slice(0,4)],[137,80,78,71])
 click('换个视角')
 await until(()=>$$('.stCast button').length===8)
 assert.ok(missingCount>0)
 console.log('Stage: one-time action, receipt and missing-content descriptions PASS')
 console.log('Stage: 8 seats, nested 3-turn session, return and PNG PASS')
+// Same production page, three presentation preferences, identical physical choices.
+const panel=templates.find(d=>parse(d.ui).stage?.feature&&d.manifest?.ui_protocol?.layout_preset==='desk_panel')
+assert.ok(panel)
+const entry=$$('.featureEntry').find(b=>b.textContent.includes(panel.title))
+assert.ok(entry)
+entry.click()
+await until(()=>$('.st[data-surface=desk]')&&$$('.stCast button').length===4)
+const marks=[]
+const item=id=>$('.stChoose [data-action="'+id+'"]')
+const switchStage=async id=>{
+  const n=advances
+  $('[data-view='+id+']').click()
+  await until(()=>$('.st[data-surface='+id+']'))
+  assert.equal(advances,n)
+}
+for(const surface of ['desk','novel','classic']){
+  await switchStage(surface)
+  const firstAction=advances
+  click('视角开始')
+  for(let turn=1;turn<=4;turn++){
+    const ready=()=>$('.stRow strong')?.textContent.includes('0'+turn+' ·')
+    await until(()=>ready()&&(surface==='novel'?$('.skipLines'):item('idle')))
+    if(surface==='novel')$('.skipLines').click()
+    await until(()=>item('idle')&&!item('idle').disabled)
+    if(surface==='desk'){
+      assert.equal($$('.deskBoard [data-lane]').length,3)
+      if(turn===1){
+        assert.equal($$('.dispatches article').length,0)
+        item('release').click()
+        await until(()=>item('seal').disabled)
+        assert.ok(item('idle').disabled)
+        assert.ok(!item('ferry').disabled)
+        item('ferry').click()
+        await until(()=>$('.draft small').textContent.includes('3 / 7'))
+        await switchStage('classic')
+        assert.ok($('.draft small').textContent.includes('3 / 7'))
+        await switchStage('desk')
+        $('.draft div button').click()
+        await until(()=>!item('release').disabled)
+        $('.draft div button').click()
+        await until(()=>$('.confirmPlan').disabled)
+        assert.equal(advances,firstAction+1)
+      }else if(turn===2)assert.ok($$('.dispatches article').length>0)
+    }
+    if(turn===1){
+      item('ferry').click()
+      await until(()=>item('ferry').disabled)
+      item('release').click()
+      await until(()=>$('.draft small').textContent.includes('3 / 7'))
+    }else item('idle').click()
+    await until(()=>$('.confirmPlan:not(:disabled)'))
+    $('.confirmPlan').click()
+  }
+  if(surface==='novel'){
+    await until(()=>$('.skipLines'))
+    $('.skipLines').click()
+  }
+  await until(()=>$('.sceneExit:not(:disabled)'))
+  $('.sceneExit').click()
+  await until(()=>$('.stReview'))
+  download=null
+  click('下载重放')
+  await until(()=>download)
+  const bundle=JSON.parse(strFromU8(download))
+  marks.push(bundle.fingerprint)
+  assert.ok(bundle.actions.some(([t,i,a])=>t===0&&i===0&&a.length===2&&a.includes('ferry')&&a.includes('release')))
+  click('换个视角')
+  await until(()=>$('.stCast'))
+}
+assert.ok(marks[0]&&new Set(marks).size===1)
+console.log('Desk, Novel and Classic: draft add/remove, submit, private lanes and equal fingerprints PASS',marks[0])
 window.close()

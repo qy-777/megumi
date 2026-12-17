@@ -51,3 +51,26 @@ node ink-scenes.mjs ../authoring/council.ink ../templates/council_1627/parts/pro
 ```
 
 只分发生成的纯 YAML。Ink 属于开发依赖。浏览器构建检查依赖图并拒绝引入 Ink 编译器或运行时。服务器、SDK 和重放均无需 Node。
+
+## M4.2 舞台槽位
+
+两套示例都可在开局或局中切换简洁、逐句阅读、决策桌面。保留同一会话、同一视角和未提交的计划。声明了 stage 的模板默认逐句阅读，使用 `protocol.layout_preset: desk_panel` 时默认打开决策桌面。无 stage 时仍用原有轻量界面。
+
+| 内容 | 修改位置 | 读取规则 |
+| --- | --- | --- |
+| 大厅封面 | ui.yaml 的 stage.cover | 也用作缺少分场背景时的后备 |
+| 分场背景 | parts/scenes.yaml 的 stage.backgrounds | 键为从 1 开始的逻辑轮数 |
+| 人像 | parts/cast.yaml 的 stage.faces | 键为席位 ID |
+| 发言表情 | parts/cast.yaml 的 stage.reactions | 按说话者和接收者实际收到的符号取图，未发现的事件不参与选图 |
+| 自己的状态差分 | parts/scenes.yaml 的 stage.poses | 席位 → 该席可读字段 → 字符串取值 → 文件名。编译时拒绝未授权字段 |
+| 待办 | parts/scenes.yaml 的 stage.tasks | 按逻辑轮列出公开事项，不查询其他席位行动 |
+| 报告和私信 | parts/scenes.yaml 的 stage.routes | kind 可为 report 或 private，分栏只作用于已收到的事件 |
+| 行动与反馈 | parts/choices.yaml | actions、stage.notes、stage.reminders、stage.resources |
+| 终局 | parts/endings.yaml | 只有复盘期才核对真实行动和信道轨迹 |
+
+在模板旁建 assets 文件夹，直接放入 JPG、PNG 或 WebP 文件。文件名以英文字母开头，主名不超过 49 个英文字母、数字、连字符或下划线。单图不超过 12,000,000 字节。缺少差分时回退默认头像，缺少头像时显示角色名。个人替换图也可放到应用显示的 portraits 目录。公网沙箱不读个人目录，压缩包上传另受包大小和纯数据限制。
+
+- afterglow/assets/ 可放 room.png、screening.webp、hallway.webp、midnight.webp。状态变更用 tomoya_relief.webp 和 megumi_relief.webp。角色全表见 [立绘指南](AFTERGLOW.md)。
+- council_1627/assets/ 可放 river.webp、hall.webp、ferry.webp、bank.webp、dawn.webp，人物按 regent.webp、clerk.webp、guard.webp、envoy.webp 命名。
+- 只替换图片时，在大厅刷新图片。编辑 YAML 后热重载模板。使用 Ink 的段落请改 .ink 源文件后重新编译，避免下次覆盖手改的 prose.yaml。
+- 未配置实际插图时可直接验收。逐句阅读页用上一句、下一句或直接看选项。决策桌面点候选行动添加，点已选项撤回。费用按服务端本轮返回的资源向量显示，规划合法后才可整体提交。

@@ -9,8 +9,9 @@ export function PrivateTurn({seats,role,children}){
   return children
 }
 
-export function ActionPlan({view,busy,submit,detail}){
-  const [picks,choose]=useState([])
+export function ActionPlan({view,busy,submit,detail,draft}){
+  const local=useState([])
+  const [picks,choose]=draft||local
   const {legal,info,actions,labels,copy:u}=view
   const multiple=legal.some(row=>row.length>1)
   const {next,exact}=planMenu(legal,picks)

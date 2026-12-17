@@ -470,12 +470,16 @@ class SceneEnd(Model):
 
 
 class InboxRoute(Model):
+    kind: Literal["report","private"] = "report"
     witness: str = ""
     title: str
     missing: str
 
 
 class Stage(Model):
+    backgrounds: dict[int,Asset] = Field(default_factory=dict)
+    poses: dict[Key,dict[Key,dict[str,Asset]]] = Field(default_factory=dict)
+    tasks: dict[int,list[str]] = Field(default_factory=dict)
     locations: dict[int,str] = Field(default_factory=dict)
     transitions: dict[Key,str] = Field(default_factory=dict)
     stay: str = ''
@@ -531,8 +535,14 @@ class UITemplate(Model):
                 raise ValueError('stage needs runtime and a portrait, bio and voice per seat')
             if ((v.transitions.keys() | v.priority.keys())-s.actors.keys() or
                     any(set(row)-s.actors.keys() for row in v.priority.values()) or
-                    any(not 1<=t<=s.rounds for t in v.locations)):
+                    any(not 1<=t<=s.rounds for t in v.locations.keys()|v.backgrounds.keys()|v.tasks.keys())):
                 raise ValueError('unknown stage actor or invalid time')
+            for seat,poses in v.poses.items():
+                if seat not in s.actors or poses.keys()-set(s.runtime.visible_fields.get(seat,())):
+                    raise ValueError('stage.poses requires owner-visible fields')
+            if v.reactions.keys()-s.actors.keys() or any(
+                    str(n) not in {str(i) for i in range(s.signal_count)}|{'⊥'} for row in v.reactions.values() for n in row):
+                raise ValueError('invalid stage.reactions seat or signal')
             for route,cast in v.lines.items():
                 if route not in v.routes or cast.keys()-s.actors.keys() or any(
                         not 0<=n<s.signal_count for row in cast.values() for n in row):

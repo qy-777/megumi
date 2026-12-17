@@ -9,10 +9,10 @@ import {call,download} from './api'
 import {Inbox,Review,configFor,projectRoster} from './narrative'
 
 const modes={script:'规则',random:'随机',human:'人类',solver:'最佳回应',cfr:'局部 CFR+',llm:'语言模型'}
-export default function SeatBox({library,name,roles,labels,u,s,values,primary=false,parent=null,source,adjust,onActive}){
+export default function SeatBox({layout,library,name,roles,labels,u,s,values,primary=false,parent=null,source,adjust,onActive}){
   const [seats,setSeats]=useState(()=>parent?.cast||roles.map((_,i)=>primary&&i===0?'human':'script'))
   const [frame,setFrame]=useState(null),[readThrough,readTo]=useState(-1)
-  const [compact,switchView]=useState(false)
+  const [surface,switchView]=useState(()=>layout==='desk_panel'?'desk':'novel')
   const story=seats.filter(x=>x==='human').length===1
   const identities=s=>Object.entries(s.actors).map(([id,a])=>a.stable_actor_id||id)
   const [text,say]=useState(''),[prompts,prompt]=useState({})
@@ -185,7 +185,7 @@ export default function SeatBox({library,name,roles,labels,u,s,values,primary=fa
     run('step')
   }
   if(child)return <div>
-    <SeatBox primary name={child.link.target} u={child.u} s={child.s} labels={child.u.actions}
+    <SeatBox primary layout={surface==="desk"?"desk_panel":undefined} name={child.link.target} u={child.u} s={child.s} labels={child.u.actions}
       roles={Object.keys(child.s.actors).map(k=>child.u.roles[k])} values={{}}
       parent={{...child.flow,link:child.link,id:sid||previous.current,back:(child.link.return??child.link.back)!=null,
         close:cancel=>{
@@ -219,14 +219,13 @@ export default function SeatBox({library,name,roles,labels,u,s,values,primary=fa
     const pause=stop||due(pending.info.turn+1).length||(!primary&&!parent)
     run(pause?'step':'auto',{[i]:a})
   }
-  const viewSwitch=u.stage&&!busy&&!parent&&!sid&&!report&&<button className="viewToggle" onClick={()=>switchView(!compact)}>{compact?'逐句阅读':'简洁视图'}</button>
-  if(u.stage&&!compact)return <Stage view={view} viewSwitch={viewSwitch}
+  if(view.copy.stage)return <Stage view={view} surface={surface} switchView={switchView}
     parent={parent&&{cast:!!parent.cast,back:parent.back,artSource:parent.artSource}}
     sid={!!sid} frame={!!frame} catalog={report?reviewCatalog(s):null}
     {...{proceed,readThrough,returned,text,say,name,seats,setSeats,busy,run,report,optionsUI,turn,linkCode,invite,accept,checkpoint,slot,setSlot,takeover,setTakeover,saves,settled,links,enter,leave,branch,compare,rewind,message,commitDecision}}
     restart={()=>{readTo(-1);setFrame(null);mark(false);finish(null);setTurn(0);note('');setBranch(null);setLink('');show([])}}/>
   return <div className={primary?'lobby':undefined}>
-    {primary&&<><h1>{u.title}</h1><p>{u.narrative?.background||u.intro}</p>{viewSwitch}</>}
+    {primary&&<><h1>{view.copy.title}</h1><p>{view.copy.narrative?.background||view.copy.intro}</p></>}
     <details className="seatbox"  open={primary||undefined}><summary>{primary?'参与方式':'混编测试盒 · 逐轮观察与批量对照'}</summary>
     {optionsUI}
     {!(parent&&report)&&<div className="row">
