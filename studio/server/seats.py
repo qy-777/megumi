@@ -31,6 +31,16 @@ class Setup(BaseModel):
     iterations: int=Field(default=2,ge=1,le=2000)
 
 
+class Start(Setup):
+    parent_id: str | None=None
+    link_id: str | None=None
+
+
+class Return(BaseModel):
+    session_id: str
+    cancel: bool=False
+
+
 class Batch(Setup):
     seeds: list[int]=Field(min_length=1,max_length=256)
     credentials: dict[int,Options]={}
@@ -46,7 +56,9 @@ class Move(BaseModel):
 
 
 def install(app,resolve,limits,public):
+    from benchmark.chain import Chain,link_for
     sessions=OrderedDict()
+    chains={}
 
     @app.get('/api/llm/presets')
     def presets():
@@ -74,9 +86,17 @@ def install(app,resolve,limits,public):
         return ctx,{i:factories[req.seats[i]]() for i in b.actors}
 
     @app.post('/api/seats/start')
-    def start(req:Setup):
+    async def start(req:Start):
         ctx,seats=setup(req)
         b=ctx['bindings']
+        if bool(req.parent_id)!=bool(req.link_id) or (req.previous and req.parent_id):
+            raise HTTPException(400,'ambiguous continuation')
+        if len(sessions)>=128:
+            victim=next((k for k,(g,_,_) in sessions.items()
+                         if k!=req.parent_id and g.state!='SUSPENDED' and not g.lock.locked()
+                         and not (k in chains and chains[k].status=='OPEN')),None)
+            if not victim:
+                raise HTTPException(400,'session capacity reached')
         if req.previous:
             prior=sessions.get(req.previous)
             opts=b.meta.get('options')
@@ -88,12 +108,42 @@ def install(app,resolve,limits,public):
                 if source in state and type(state[source]) in (float,int):
                     initial[target]=state[source]
             b=b.replace_meta(initial_state=initial)
-        game=Session(b,seats,req.seed,ctx['ops'],ctx['action_tags'])
         sid=secrets.token_urlsafe(24)
+        if req.parent_id:
+            prior=sessions.get(req.parent_id)
+            if not prior or req.parent_id in chains:
+                raise HTTPException(400,'invalid parent')
+            try:
+                link=link_for(prior[0],req.link_id)
+                if link.target!=req.template:
+                    raise ValueError('child world mismatch')
+                flow=Chain.start(*prior,link.id,seats,compiled=(b,ctx['ops'],ctx['config_hash']))
+            except ValueError as exc:
+                raise HTTPException(400,str(exc)) from None
+            game=flow.child
+            if link.back is not None:
+                chains[sid]=flow
+        else:
+            game=Session(b,seats,req.seed,ctx['ops'],ctx['action_tags'])
+        if len(sessions)>=128:
+            sessions.pop(victim)
+            chains.pop(victim,None)
         sessions[sid]=(game,req.template,ctx['config_hash'])
-        if len(sessions)>128:
-            sessions.popitem(last=False)
         return dict(session_id=sid,state=game.state)
+
+    @app.post('/api/seats/return')
+    async def return_to_parent(req:Return):
+        chain=chains.get(req.session_id)
+        if not chain:
+            raise HTTPException(404,'unknown transfer')
+        try:
+            if req.cancel:
+                chain.cancel()
+            else:
+                chain.finish()
+        except ValueError as exc:
+            raise HTTPException(400,str(exc)) from None
+        return dict(status=chain.status,next_step=chain.parent.line.t)
 
     @app.post('/api/seats/preview')
     def preview(req:Setup):
@@ -125,6 +175,8 @@ def install(app,resolve,limits,public):
         if req.session_id not in sessions:
             raise HTTPException(404,'unknown session')
         game,name,digest=sessions[req.session_id]
+        if game.state=='SUSPENDED':
+            raise HTTPException(400,'原局挂起中，请先完成或取消子局')
         if public() and any(isinstance(s,LLMSeat) for s in game.seats.values()):
             raise HTTPException(403,'local only')
         if req.command in ('pause','abort'):

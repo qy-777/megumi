@@ -1,6 +1,6 @@
 # MEGUMI Studio Mod 编写规范（M2 热修版）
 
-适用于 M2 基线 `6a6db8c` 之后的热修版。以下示例使用座位会话与 Python SDK。单独检出 M1 不能运行命名预算示例。第 8 节的 M2.5 建议暂不可执行。
+适用于 M2 基线 `6a6db8c` 之后的热修版。以下示例使用座位会话与 Python SDK。单独检出 M1 不能运行命名预算示例。第 8 节需要 M2.5 或更新版本。
 
 ## 1. 给创作者与生成模型的交付约定
 
@@ -303,7 +303,7 @@ env.close()
 |---|---|---|
 | v1 | world_id、config_hash、master_seed、interventions、actions，可选 episode_id | 旧格式省略 version，手填 `version: 1` 会成为未知字段 |
 | v2 | 基础字段及 version=2、initial、settings、overrides、fingerprint | 新坐标可带 rng_version=2，信念分析可带 analysis。保留生成器给出的原字段，旧 v2 不要补写新坐标版本 |
-| v3 | M2.5 讨论稿 | 当前加载器未实现。不要生成、导入或在 v2 里塞接力字段 |
+| v3 | M2.5 | 有跨世界补丁时自动生成。校验 transfers、final_state_hash 和 chain_hash，单局沿用 v2 |
 
 - `actions` 中每行是 `[物理步, 稠密角色下标, [实际动作ID...]]`。禁止重复坐标、缺行、越界角色和未知动作。重放检查实际动作序列。角色顺序变更后不能直接移植旧动作行。
 - 配置摘要和 v2 物理指纹均为 32 位小写十六进制。master_seed 按无符号 64 位范围校验，episode_id 按 32 位范围检查。v2 的 initial、settings、overrides 分别是最多 128 项的有限数值字典。initial 的键受声明限制。内嵌 interventions 最多 64 条，当前只接受声明式 clamp_budget。不要手写 Python 干预。
@@ -316,15 +316,36 @@ env.close()
 
 第 3 节的 `runtime.continuation: {trust_sr: previous_trust}` 表示“上一局状态键 → 下一局初值键”。先完成一局，再在同一服务会话内选择“继承状态开启下一局”，或向 `/api/seats/start` 提交与前局相同的模板、原配置哈希对应的文件和 `previous` 会话 ID。映射的是数值状态。不会自动继承玩家的资源向量、聊天、模型授权或旧目标。固定种子可能再次抽到同一目标。
 
-### M2.5 仅预留设计，当前不要写进配置
+### M2.5 跨世界接力
 
-| 需求 | 后续契约 |
-|---|---|
-| A → B | 经授权的数据视图 → 明确字段映射 → B 的白名单初值。记录源与目标配置摘要 |
-| A → B → A′ | A 在完整结算后的 next_step 挂起，保存预算、世界状态、活动干预、延迟队列和调用预算。父局时钟冻结。B 完成后先校验并原子回写，再处理 A 下一步到期事件 |
-| 可重放 | 记录 link_id、来源摘要、映射版本、实际补丁和补丁前后状态摘要。重复提交同一 link_id 只结算一次。普通状态补丁不能改种子、时间、权限、目标、预算或历史 |
-| 公平对照 | 子局种子来自父局种子、局号、入口步、稳定入口标识和调用序号。幂等请求 UUID、模型名、政策值、结果哈希和到达顺序不参与配对随机坐标。A 沿用原坐标。分别声明固定子局补丁或重算子局 |
-| 信息隔离 | 不拼接 B 的历史到 A，不自动向所有座位广播回写真值。只传入获得授权的知识，其他发现与解码按 A 的信道规则处理 |
+以下分别合并到两个 world.yaml 的 runtime 内。两个世界使用独立角色、资源和物理时钟。字段方向是「目标键 → 来源规则」。
+
+```yaml
+# 父局
+runtime:
+  initial_state: {coins: 4}
+  exports: [coins]
+  imports: {coins: {min: 0, max: 8}}
+  links:
+    - id: meeting
+      target: child
+      enter: {available: {from: coins}}
+      return: {coins: {from: change, op: add}}
+```
+
+```yaml
+# child/world.yaml
+runtime:
+  initial_state: {change: -2}
+  imports: {available: {min: 0, max: 8}}
+  exports: [change]
+```
+
+- 省略 `return` 时，只能从已结束的父局进入子局。写 `return: {}` 表示允许返回且不改值。填写规则时，`set` 覆盖目标值，`add` 和 `scale` 需要已有数值。例中子局读到 4，回接后父局剩 2。映射仅修改世界数值状态，不替换预算、角色、授权、台词或历史。
+- 在父局用“推进一轮”停在已结算的物理步，选择进入目标世界。子局完成后带回结果或放弃。挂起期间父局时钟、待触发效果和随机坐标不动。越界拒绝整次写入。浏览器同一时间只保留一层回接，刷新前应完成交接并下载各局战报。
+- API 在 `/api/seats/start` 传目标 template、目标 seats、parent_id 和 link_id，种子由父局坐标派生。对子局的 session_id 调用 `POST /api/seats/return`，取消时附 `cancel: true`。成功返回按事件去重。取消不退还模型调用额度。
+- Python 入口为 `studio.benchmark.chain.Chain.start(game, world_id, config_hash, link_id, seats)`。推进 `flow.child` 后调用 `flow.finish()` 或 `flow.cancel()`。断点保存 `flow.checkpoint` 与 `flow.child.checkpoint(flow.link.target, flow.child_config)` 的 model_dump_json。用 `Chain.reopen` 传入两个断点和两套座位恢复。本地自定义路径还要用 parent_args 和 child_args 指定编译结果。断点包含历史动作和初始状态，只用于可信本地恢复。
+- v3 战报冻结实际写入值。反事实继续使用已实现的补丁，重新计算子局须显式再跑接力。摘要用于一致性检查，不能认证来源。默认单局 Benchmark 不会自动进入下一个世界。
 
 ## 9. LLM 创作防错指南
 
@@ -355,7 +376,7 @@ env.close()
 - [ ] 验证 ∅、⊥、0、1。比较两份仅隐藏台词不同的私有请求。未授权的摘要、公开关系表、模型提示和分享图不含真值。
 - [ ] 记录稳定身份、物理步、种子、局号、记忆窗口、探针、执行噪声和模型预算。分支共享部分保持原坐标。
 - [ ] 战报导出再导入，验证物理指纹并另查关键终局状态。重放不请求模型。旧局接管与任务续跑分别检查。
-- [ ] 没有把 M2.5 提案写成可运行字段。离线版、公网版、压缩包分别检查，窄屏可读、可操作。
+- [ ] 有接力时检查来源授权、目标边界、回接时点和 v3 重放。离线版、公网版、压缩包分别检查，窄屏可读、可操作。
 - [ ] 研究报告区分客观向量与个人偏好，注明有效样本数、观察席统计口径、未生效的开关与缺失结果。
 
 ## 附录 · 维护者复核索引

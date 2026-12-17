@@ -668,6 +668,10 @@ def replay_counterfactual(req: ReplayCounterfactualRequest):
                           interventions=ctx['ops'], sandbox=True)
         ctx['ops'].extend(_parse_interventions(bundle.interventions, None, sandbox=True).ops)
         ctx['bindings'] = scripted_bindings(ctx['bindings'], bundle.action_map())
+        if (bundle.extension or {}).get('version')==3:
+            from runtime.continuation import Transfer
+            ctx['bindings']=ctx['bindings'].replace_meta(fixed_transfers=tuple(
+                Transfer.model_validate(row) for row in bundle.extension['transfers']))
         req = req.model_copy(update=dict(seed=bundle.master_seed, episode_id=bundle.episode_id))
     runner = CounterfactualRunner(
         H, req.at_step,

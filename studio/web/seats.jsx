@@ -1,12 +1,29 @@
 import React,{useState,useRef,useEffect} from 'react'
+import {parseDocs} from './util'
 import {call,download} from './api'
 
 import {Inbox,Review,configFor} from './narrative'
 
 const modes={script:'规则',random:'随机',human:'人类',solver:'最佳回应',cfr:'局部 CFR+',llm:'语言模型'}
-export default function SeatBox({name,roles,labels,u,s,values,primary=false}){
+export default function SeatBox({name,roles,labels,u,s,values,primary=false,parent=null}){
   const [seats,setSeats]=useState(roles.map((_,i)=>primary&&i===0?'human':'script'))
   const [text,say]=useState(''),[prompts,prompt]=useState({})
+  const [child,openChild]=useState(null),[settled,setSettled]=useState(false)
+  const links=parent?[]:s.runtime?.links||[]
+  async function enter(link){
+    try{
+      const doc=(await call('templates')).find(d=>d.name===link.target)
+      if(!doc)throw Error('请先安装目标世界 '+link.target)
+      openChild({...parseDocs(doc),link})
+    }catch(e){note(e.message)}
+  }
+  async function leave(cancel){
+    try{
+      if(parent.back&&(sid||report))
+        await call('seats/return',{session_id:sid||previous.current,cancel})
+      parent.close(cancel)
+    }catch(e){note(e.message)}
+  }
   const previous=useRef(null),controller=useRef(null)
   const modelParser=s.runtime?.dialogue&&s.runtime?.parser==='model'
   useEffect(()=>()=>controller.current?.abort(),[])
@@ -37,7 +54,7 @@ export default function SeatBox({name,roles,labels,u,s,values,primary=false}){
         if(r.state==='ABORTED'){start('');ask(null);say('');if(key.current)key.current.value=''}
         return note(r.state)
       }
-      const setup={template:name,seats:{...seats},...configFor(u,values),
+      const setup={template:name,seats:{...seats},...(parent?{parent_id:parent.id,link_id:parent.link.id}:{}),...configFor(u,values),
         ...(command==='continue'?{previous:previous.current}:{})}
       if(command==='continue')command='auto'
       const credentials=Object.fromEntries(Object.entries(seats).filter(([,s])=>s==='llm'||modelParser).map(([i])=>[i,{...config(),system_prompt:prompts[i]||''}]))
@@ -64,6 +81,7 @@ export default function SeatBox({name,roles,labels,u,s,values,primary=false}){
         for(const line of rows){
           const r=JSON.parse(line.slice(6))
           if(r.event==='error')throw Error(r.message)
+          setSettled(r.state==='PAUSED'&&r.event==='step_settled')
           say('')
           ask(r.event==='waiting'?r:null)
           if(r.event==='seat_thinking')note(roles[r.actor]+' 正在选择…')
@@ -74,6 +92,12 @@ export default function SeatBox({name,roles,labels,u,s,values,primary=false}){
       }
     }catch(e){note(e.message)}finally{if(!interrupt)wait(false)}
   }
+  if(child)return <section><h3>{child.u.title}</h3>
+    <SeatBox primary name={child.link.target} u={child.u} s={child.s} labels={child.u.actions}
+      roles={Object.keys(child.s.actors).map(k=>child.u.roles[k])} values={{}}
+      parent={{link:child.link,id:sid||previous.current,back:(child.link.return??child.link.back)!=null,
+        close:cancel=>{openChild(null);note(cancel?'已返回原局':'接力完成')}}}/>
+    </section>
   return <details className="seatbox" open={primary||undefined}><summary>{primary?'参与方式':'混编测试盒 · 逐轮观察与批量对照'}</summary>
     <fieldset disabled={busy||!!sid} className="row">{roles.map((role,i)=><label key={i}>{role}
       <select value={seats[i]} onChange={e=>setSeats(seats.map((s,j)=>i===j?e.target.value:s))}>
@@ -89,18 +113,24 @@ export default function SeatBox({name,roles,labels,u,s,values,primary=false}){
         value={options[f]??providers[options.provider]?.[i]??''} onChange={e=>configure({...options,[f]:e.target.value})}/>)}
       <input ref={key} aria-label="服务密钥" type="password" autoComplete="off" placeholder="密钥（本地可留空）"/>
       <button disabled={busy} onClick={()=>run('probe')}>检测连接</button></div>}
-    <div className="row">
+    {!(parent&&report)&&<div className="row">
       {pending?<div><Inbox pending={pending} roles={roles} story={u.narrative}/>
         {s.runtime?.dialogue&&<input aria-label="台词" maxLength={500} placeholder="可选台词" value={text} onChange={e=>say(e.target.value)}/>}
-        {pending.legal.map((a,i)=><button key={i} disabled={busy} onClick={()=>run(primary?'auto':'step',{[pending.info.actor]:a})}>{a.map(x=>labels[x]||x).join(' + ')||'等待'}</button>)}</div>:
+        {pending.legal.map((a,i)=><button key={i} disabled={busy} onClick={()=>run(primary&&!links.length?'auto':'step',{[pending.info.actor]:a})}>{a.map(x=>labels[x]||x).join(' + ')||'等待'}</button>)}</div>:
         <><button disabled={busy} onClick={()=>run('step')}>推进一轮</button><button disabled={busy} onClick={()=>run('auto')}>{seats.includes('human')?'开始 / 继续':'自动围观'}</button></>}
-      {sid?<><button onClick={()=>run('pause')}>暂停</button><button onClick={()=>run('abort')}>中止</button></>:
-        <button disabled={busy||seats.includes('human')} onClick={()=>run('batch')}>批量对照 · 3 局</button>}
-    </div>
+      {sid?<><button onClick={()=>run('pause')}>暂停</button>{!parent&&<button onClick={()=>run('abort')}>中止</button>}</>:
+        !parent&&<button disabled={busy||seats.includes('human')} onClick={()=>run('batch')}>批量对照 · 3 局</button>}
+    </div>}
+    {links.map(link=>((link.return??link.back)!=null?(sid&&settled):!!report)&&
+      <button key={link.id} disabled={busy} onClick={()=>enter(link)}>进入 {link.target}</button>)}
+    {parent&&<>
+      {report&&parent.back&&<button disabled={busy} onClick={()=>leave(false)}>带回结果，继续原局</button>}
+      <button disabled={busy} onClick={()=>leave(true)}>{parent.back?'放弃接力，返回原局':'返回原局'}</button>
+    </>}
     <p role="status">{message}</p>
     {report&&<div>得分 {report.scores.map(x=>x.toFixed(3)).join(' / ')} <button onClick={()=>download(JSON.stringify(report.bundle),'replay.json','application/json')}>下载战报</button></div>}
     {report&&<Review {...{report,u,roles}}/>}
-    {report&&Object.keys(s.runtime?.continuation||{}).length>0&&<button disabled={busy} onClick={()=>run('continue')}>继承状态开启下一局</button>}
+    {!parent&&report&&Object.keys(s.runtime?.continuation||{}).length>0&&<button disabled={busy} onClick={()=>run('continue')}>继承状态开启下一局</button>}
     {report&&seats.includes('human')&&<details><summary>决策回顾</summary>
       {report.decisions.map((d,i)=><p key={i}>第 {d.turn+1} 轮 · {roles[d.actor]} · {d.actions.map(a=>labels[a]||a).join(' + ')} {d.rationale}</p>)}
     </details>}

@@ -337,4 +337,58 @@ try{
   assert.equal(card.height,540)
   console.log('Loopback model decision and contrast PNG PASS')
 }finally{provider.close()}
+click('调参 (Tune)')
+await until(()=>$('.tune'))
+if(!$('.mods [aria-label="导入 .megumi"]'))click('Mod 库')
+await until(()=>$('.mods [aria-label="导入 .megumi"]'))
+const parentId='parent'+Date.now()
+const parentData=zipSync({'manifest.json':strToU8(JSON.stringify({...manifest,name:parentId})),
+  'scenario.yaml':strToU8(JSON.stringify({...richWorld,rounds:2,runtime:{
+    ...runtime,links:[{id:'meeting',target:richer,return:{}}]}})),
+  'ui.yaml':strToU8(JSON.stringify(extra))})
+const parentUpload=$('.mods [aria-label="导入 .megumi"]')
+Object.defineProperty(parentUpload,'files',{value:[new window.File([parentData],'parent.megumi')],configurable:true})
+parentUpload.dispatchEvent(new Event('change',{bubbles:true}))
+await until(()=>$('.mods select')?.value===parentId)
+click('体验 (Play)')
+await until(()=>$('.seatbox fieldset select'))
+function switchToScript(){
+  const seat=$('.seatbox fieldset select')
+  seat.value='script'
+  seat.dispatchEvent(new Event('change',{bubbles:true}))
+}
+switchToScript()
+await until(()=>$('.seatbox').textContent.includes('自动围观'))
+click('推进一轮')
+await until(()=>$('.seatbox').textContent.includes('进入 '+richer))
+click('进入 '+richer)
+await until(()=>$('.seatbox').textContent.includes('放弃接力'))
+switchToScript()
+await until(()=>$('.seatbox').textContent.includes('自动围观'))
+click('自动围观')
+await until(()=>$('.seatbox').textContent.includes('带回结果'))
+async function importDownload(){
+  download=null
+  click('下载战报')
+  await until(()=>download)
+  const bundle=JSON.parse(strFromU8(download))
+  assert.ok(Number.isSafeInteger(bundle.master_seed))
+  const response=await fetch('/api/replay/import',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({bundle})})
+  const body=await response.json()
+  assert.equal(body.fingerprint,bundle.fingerprint,JSON.stringify(body).slice(0,250))
+}
+await importDownload()
+click('带回结果')
+await until(()=>$('.seatbox').textContent.includes('接力完成'))
+click('自动围观')
+await until(()=>$('.seatbox').textContent.includes('下载战报'))
+download=null
+click('下载战报')
+await until(()=>download)
+const resumed=JSON.parse(strFromU8(download))
+await importDownload()
+assert.equal(resumed.version,3)
+assert.equal(resumed.transfers[0].next_step,1)
+console.log('Pause, enter another world, return and export v3 PASS')
 window.close()

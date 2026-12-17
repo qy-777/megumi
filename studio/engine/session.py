@@ -35,6 +35,7 @@ class Session:
         self.seats,self.seed,self.ops,self.tags=seats,seed,ops,tags or bindings.meta.get("action_tags")
         self.state='IDLE'
         self.lock=Lock()
+        self.transfers=[]
         self.pending={}
         self.text={}
         self.rows=[]
@@ -68,11 +69,25 @@ class Session:
         account.line=replace(account.line,history=prefix,
             world_state=prefix[-1].world_state if prefix else account.line.world_state.patch(account.initial),
             budgets=prefix[-1].budgets if prefix else account.line.budgets)
+        if ext.get('version')==3:
+            from runtime.continuation import replay_boundary, Transfer
+            account.transfers=[Transfer.model_validate(row) for row in ext['transfers']
+                               if row['next_step']<=at_step]
+            account.line=replay_boundary(account.line,account.transfers)
         if bindings.meta.get('options') and bindings.meta['options'].dialogue:
             for rec in prefix:
                 account.rows.extend(deliver(rec,{}))
         account.state='PAUSED'
         return account
+
+    def checkpoint(self,world_id,config_hash):
+        from runtime.checkpoint import SessionCheckpoint
+        return SessionCheckpoint.capture(self,world_id,config_hash)
+
+    @classmethod
+    def from_checkpoint(cls,checkpoint,seats,**kwargs):
+        from runtime.checkpoint import SessionCheckpoint
+        return SessionCheckpoint.model_validate(checkpoint).restore(seats,**kwargs)
 
     def private_payoff(self,i,history):
         goal=self.goals.get(i)
@@ -86,6 +101,8 @@ class Session:
         return private if private is not None else terminal_preference(self.line.bindings,history,i)
 
     def control(self, command):
+        if self.state=='SUSPENDED':
+            raise ValueError('parent suspended')
         if self.state not in ('FINISHED','ABORTED'):
             self.state={'pause':'PAUSED','abort':'ABORTED'}[command]
             work=self.work
@@ -111,7 +128,7 @@ class Session:
         if not self.lock.acquire(False):
             raise ValueError('session busy')
         try:
-            if self.state in ('FINISHED','ABORTED'):
+            if self.state in ('FINISHED','ABORTED','SUSPENDED'):
                 raise ValueError('session closed')
             self.state='RUNNING'
             while self.state=='RUNNING':
@@ -247,6 +264,11 @@ class Session:
             analysis=[[r.t,i,dict(m['belief'])] for r in h for i,m in r.decision_meta.items() if m.get('belief')]
             if analysis:
                 bundle['analysis']=analysis
+        if self.transfers:
+            from runtime.continuation import state_hash,chain_hash
+            bundle.update(version=3,transfers=[e.model_dump() for e in self.transfers],
+                          final_state_hash=state_hash(self.line))
+            bundle['chain_hash']=chain_hash(bundle)
         decisions=[dict(intent=m['intent'],actual=m['actual'],trembled=m['trembled'],
                         logical_round=m['logical_round'],phase=m['phase'],turn=r.t,actor=i,rationale=m['rationale'],retry_count=m['retry_count'],
                         fallback=m['fallback'],actions=[e.action_id for e in r.events[i]])

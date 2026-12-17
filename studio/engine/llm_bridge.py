@@ -19,6 +19,7 @@ class CallBudget:
     calls: int = 64
     tokens: int = 64000
     limiter: object = None
+    parent: object = None
     usage: int = 0
     requests: int = 0
     reported: int = 0
@@ -31,6 +32,8 @@ class CallBudget:
         # Conservative byte envelope for tokenizers without a local counter.
         limit=len(json.dumps(messages,ensure_ascii=False).encode())+160
         if self.calls<1 or self.tokens<limit:
+            return False
+        if self.parent is not None and not self.parent.reserve(messages):
             return False
         self.calls-=1
         self.tokens-=limit

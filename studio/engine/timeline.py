@@ -59,9 +59,14 @@ class Timeline:
         if self.world_state.terminated:
             return self            # Terminate effect: no further steps on this branch
         rng = self.rng.replace_episode(episode_id) if episode_id is not None else self.rng
+        # Fixed-patch counterfactuals retain realized external transfers.
+        ws=self.world_state
+        if b.meta.get("fixed_transfers"):
+            from runtime.continuation import replay_boundary
+            ws=replay_boundary(self,b.meta["fixed_transfers"],strict=False).world_state
         rec = advance_record(b, self.history, self._replay_budgets(), t, rng,
                              interventions=interventions, guard=guard,
-                             step_fn=self.step_fn, world_state=self.world_state)
+                             step_fn=self.step_fn, world_state=ws)
         new_history = self.history + (rec,)     # tuple concat: O(1) prefix share
         return Timeline(bindings=self.bindings, history=new_history,
                         budgets=dict(rec.budgets), rng=rng, step_fn=self.step_fn,

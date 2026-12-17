@@ -109,13 +109,28 @@ class ReplayBundle:
         if missing:
             raise ValueError(f"ReplayBundle missing field(s): {missing}")
         extension=None
-        if raw.get('version')==2:
+        if raw.get('version') in (2,3):
             fields=('version','initial','settings','overrides','fingerprint')
             extension={k:raw.get(k) for k in fields}
             if 'rng_version' in raw:
                 if raw['rng_version']!=2:
                     raise ValueError('unsupported coordinates')
                 extension['rng_version']=2
+            if raw.get('version')==3:
+                from runtime.continuation import Transfer, chain_hash
+                rows=raw.get('transfers')
+                if not isinstance(rows,list) or not 1<=len(rows)<=128 or extension.get('rng_version')!=2:
+                    raise ValueError('invalid continuation list')
+                events=[Transfer.model_validate(row) for row in rows]
+                times=[e.next_step for e in events]
+                if times!=sorted(times) or len({e.event_id for e in events})!=len(events):
+                    raise ValueError('duplicate or out-of-order transfers')
+                if any(e.direction=='enter' and (i or e.next_step) for i,e in enumerate(events)):
+                    raise ValueError('invalid entry boundary')
+                extension.update(transfers=[e.model_dump() for e in events],
+                                 final_state_hash=raw.get('final_state_hash'),chain_hash=raw.get('chain_hash'))
+                if not re.fullmatch('[0-9a-f]{64}',str(extension['final_state_hash'])) or raw.get('chain_hash')!=chain_hash(raw):
+                    raise ValueError('invalid continuation digest')
             if 'analysis' in raw:
                 from pydantic import TypeAdapter, ConfigDict
                 attachment=TypeAdapter(list[tuple[int,int,dict[str,tuple[str,float|list[float]|None,float|None]]]],
@@ -247,7 +262,12 @@ def scripted_bindings(bindings, actions: Mapping[Tuple[int, int], Tuple[Hashable
 def replay_bundle(bundle: ReplayBundle, bindings, *, config_hash: str | None = None,
                   interventions: Sequence = (), guard=None,
                   sandbox: bool | None = None) -> History:
-    """Reproduce the full history from a bundle using the REAL kernel + CRN."""
+    """Reproduce a complete episode. Partial histories are checkpoint-only."""
+    return replay_line(bundle,bindings,config_hash=config_hash,
+                       interventions=interventions,guard=guard).history
+
+
+def replay_line(bundle,bindings,*,config_hash,interventions=(),guard=None,prefix_steps=None):
     if config_hash is not None and not bundle.verify(config_hash):
         raise ValueError(f"config hash mismatch for world {bundle.world_id!r}")
     from .adapter import _parse_interventions
@@ -270,15 +290,30 @@ def replay_bundle(bundle: ReplayBundle, bindings, *, config_hash: str | None = N
     if not (bundle.extension or {}).get('rng_version'):
         b=b.replace_meta(stable_ids=())
     line=Timeline.start(b,rng=for_world(b,bundle.master_seed,bundle.episode_id))
-    history=_dc_replace(line,world_state=WorldState(state=initial)).run(
-        b.rounds,interventions=ops,guard=guard).history
+    from runtime.continuation import Transfer, replay_boundary, state_hash
+    ext=bundle.extension or {}
+    events=[Transfer.model_validate(e) for e in ext.get('transfers',[])]
+    line=_dc_replace(line,world_state=WorldState(state=initial))
+    stop=b.rounds if prefix_steps is None else prefix_steps
+    if not 0<=stop<=b.rounds:
+        raise ValueError('invalid checkpoint step')
+    for _ in range(stop):
+        if line.world_state.terminated:
+            break
+        line=replay_boundary(line,events).advance(interventions=ops,guard=guard)
+    if prefix_steps is not None:
+        line=replay_boundary(line,events)
+    if events and (any(e.next_step>line.t or (prefix_steps is None and e.next_step==line.t)
+                       for e in events) or state_hash(line)!=ext['final_state_hash']):
+        raise ValueError('invalid continuation terminal state')
+    history=line.history
     if bundle.extension and history_fingerprint(history)!=bundle.extension['fingerprint']:
         raise ValueError('replay divergence')
     observed = {(r.t, i): tuple(ev.action_id for ev in events)
                 for r in history for i, events in r.events.items()}
     if observed != bundle.action_map():
         raise ValueError("incomplete or inconsistent action sequence")
-    return history
+    return _dc_replace(line,bindings=bindings)
 
 
 def describe_history(history: History) -> Dict[str, Any]:

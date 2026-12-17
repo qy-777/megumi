@@ -125,7 +125,14 @@ class Probe(Model):
     classes: int = Field(default=2,ge=2,le=64)
 
 
+from runtime.continuation import Bounds, ContinuationLink
+
+
 class RuntimeOptions(Model):
+    exports: list[Key] = Field(default_factory=list,max_length=128)
+    imports: dict[Key,Bounds] = Field(default_factory=dict,max_length=128)
+    links: list[ContinuationLink] = Field(default_factory=list,max_length=32)
+
     mutex: list[list[Key]] = Field(default_factory=list)
     memory_window: int | None = Field(default=None,ge=0,le=24)
     summary: Literal['counts'] | None = None
@@ -190,6 +197,15 @@ class ScenarioTemplate(Model):
         stable=[a.stable_actor_id or n for n,a in self.actors.items()]
         if len(set(stable))!=len(stable):
             raise ValueError('duplicate stable_actor_id')
+        if self.runtime:
+            ids=[link.id for link in self.runtime.links]
+            if len(set(ids))!=len(ids):
+                raise ValueError('duplicate continuation link')
+            for link in self.runtime.links:
+                if set(link.back or {})-self.runtime.imports.keys():
+                    raise ValueError('undeclared return target')
+                if any(rule.source not in self.runtime.exports for rule in link.enter.values()):
+                    raise ValueError('undeclared export')
         phases=self.runtime.phases if self.runtime else []
         if len({p.id for p in phases})!=len(phases) or any(
                 set(p.active)-self.actors.keys() or len(set(p.active))!=len(p.active) for p in phases):
