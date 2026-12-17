@@ -29,9 +29,9 @@ class Bindings:
     shock: ShockProcess
     discovery: DiscoveryKernel
     channel: ChannelLayer
-    objective: ObjectiveUtilityFunction
-    preference: DecisionPreferenceFunction
     policy: Policy
+    objective: ObjectiveUtilityFunction | None = None
+    preference: DecisionPreferenceFunction | None = None
     active_actors: Any = None
     feasible: Any = None
     resolver: Any = None
@@ -78,8 +78,8 @@ class Bindings:
             shock=shock or D.NoShock(),
             discovery=discovery or D.MarginalDiscovery(p=discovery_p),
             channel=channel or layer,
-            objective=objective or D.CountObjective(),
-            preference=preference or D.FirstComponentPreference(),
+            objective=objective,
+            preference=preference,
             policy=policy or D.UniformPolicy(),
             active_actors=active_actors or D.AllActors(),
             feasible=feasible or D.BudgetFeasible(),

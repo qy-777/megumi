@@ -1,4 +1,4 @@
-# M3.2 无头运行时
+# MEGUMI 无头运行时
 
 从仓库根目录运行。SDK 和命令行共用 Studio 的编译器、座位、会话与物理内核。无需启动桌面端、HTTP 服务或浏览器。SQLite 只用于批量任务的独立检查点。
 
@@ -15,6 +15,12 @@ env.close()
 ```
 
 角色名取自世界文件。支持模板名、本地目录、YAML 与纯数据 ZIP 或 .megumi 路径。相对路径以启动目录为准。每次 step 推进到该角色下次决策或终局。action_mask() 只说明单个动作能否出现，组合须选自 legal_actions()。默认中间奖励为零向量，终局返回原始 objective 向量。私有收益另存于终局 info。默认其他角色走剧本规则，可用 seats 参数按角色名换成其他座位。
+
+### 仅运行物理过程
+
+使用 `env = make(world_id, role=role, evaluate=False)` 时，SDK 不读取多维终局评价或标量偏好，每步返回空奖励向量 `()`，终局不附加 `private_payoff`。已授权的私人信息和策略决策规则保持不变。相同种子、初始条件和动作应得到相同物理指纹。若需分析已完成的轨迹，可另行指定评价函数。
+
+常规 Studio 评测沿用产品适配器的计数和信号评分口径。研究报告中的 `preference` 是选定的评价值。只有明确规定以它为优化目标的实验才能据此讨论最优回应。
 
 ## 资源与阶段
 
@@ -37,7 +43,7 @@ runtime:
     - {id: respond, active: [listener]}
 ```
 
-同一动作可重复提交，所有分量的总成本都须在剩余预算内。示例允许发声两次。预算随物理步结转，按轮恢复资源需要世界显式提供增益。免费静默由编译器自动补齐，也可显式声明 `{id: idle, signal: null, cost: {slot: 0}}`。静默单独使用，其他可组合动作至少消耗一个正分量。旧模板的匿名二元成本和免费静默别名仍可读取。清单声明 max_bundle 会被拒绝。互斥关系来自剧本。合法菜单按动作声明顺序枚举多重集，预估存储超过 32 MiB 时整次拒绝并报告错误。建议按最小可用单位离散化资源。
+同一动作可重复提交，所有分量的总成本都须在剩余预算内。示例允许发声两次。预算随物理步结转，按轮恢复资源需要世界显式提供增益。免费静默由编译器自动补齐，也可显式声明 `{id: idle, signal: null, cost: {slot: 0}}`。静默单独使用，其他可组合动作至少消耗一个正分量。旧模板的匿名二元成本和免费静默别名仍可读取。清单声明 max_bundle 会被拒绝。互斥关系来自剧本。合法菜单按动作声明顺序枚举多重集，预估存储超过 32 MiB 时整次拒绝并报告错误。若需大规模组合，请打开 `runtime.compact_plans: true`。调用 `env.next_actions(picks)` 查询可追加的单项，提交前按声明顺序排列，用 `tuple(picks) in env.legal_actions()` 校验整份计划。切勿把紧凑菜单转成列表。
 
 每个 phase 对应一个物理步。memory_window 以逻辑轮为单位，保留之前 K 轮及本轮已完成阶段，默认全量。summary 可选 counts，只计更早的私有符号。稳定身份默认取角色键，重命名时应保留 stable_actor_id。环境和观察座位照常参与决策，player_mean 只含 player。
 
@@ -81,3 +87,31 @@ chain:
 - 子局默认全部走脚本。在子段声明 `role` 可将同一实验策略带入指定席位。子局从父局剩余调用预算扣款，共享请求限速。指标保留 `segment.1.` 等命名空间。一次提交覆盖整个用例，中断时从未完成的用例起点重算。
 - `episodes.jsonl` 存放每个用例的动作战报和子局记录。保管为研究资料，包含全知信息，不能作模型输入。`verify` 检查 `sha256.json`、计划、覆盖率、动作重放指纹与回接引用。它不读取桌面存档，不重调模型。核验需要保留相同的源码、Python 和 NumPy 版本以及世界文件。哈希清单不提供发布者身份认证。
 - `report` 从 SQLite 派生报表，允许查看未完成的实验。`verify` 只接受完整归档。任何源码或计划变动均应使用新的输出目录。
+
+## 固定对手与同种子条件对照
+
+先保存[验真示例](../../docs/SIMULATION_LAB.md)中的 `probe.yaml`。在仓库根目录把下列计划另存为 `plan.yaml`，与 probe.yaml 放在一起。这是两种策略、两档触达率和两个种子的八个微型用例，适合检验接线。
+
+```yaml
+worlds: [probe.yaml]
+role: a
+opponents: {b: random_legal}
+seeds: [42, 43]
+models: [scripted, random_legal]
+reference: scripted
+noise: [{reach: 1}, {reach: 0.5}]
+control_condition: {reach: 1}
+workers: 2
+```
+
+```powershell
+python -m studio.benchmark validate plan.yaml
+python -m studio.benchmark run plan.yaml --output trial
+python -m studio.benchmark verify plan.yaml --output trial
+```
+
+- `opponents` 固定主局的非实验席，必须显式指定不重叠的 `role` 或 `roles`。未指定的对手走剧本规则。子局沿用上节的独立配置。
+- `reference` 必须在本次待测策略中。每个指标的 `delta_reference` 为同一席位、条件和种子下相对基线的差，`paired_n` 是实际配对数。LLM 标识为 `llm:提供方:模型名`，省略模型名用 `default`。若要与本地 CFR+ 对照，须实际纳入相应组。
+- `control_condition` 必须是含所有扫描维度的一整格。`condition_contrasts` 按同一世界、席位、策略和种子对齐，给出实验格减对照格的均值差和配对标准误。`tail_difference` 是两组各自下尾均值相减。两组的低分样本可能来自不同种子。
+- 计划级 `temperature`、`max_tokens`、`timeout_s` 对所有模型席一致。运行清单 v4 记录预算口径。同一段的模型席均分可用请求数和令牌预算，余数不分配。某席重试不能挤占另一席的份额。关注逐席 `reliability` 与 `cost`，缺测用空值。调用外部模型时还需记录实际服务版本，换版本后只靠种子无法还原推理。
+- 观察局导出的计划以初始条件为起点。请用原世界文件替换本地 Mod 的路径，并在运行前用 `validate` 核对实际配置。干预后的观察局战报不进入评测样本。

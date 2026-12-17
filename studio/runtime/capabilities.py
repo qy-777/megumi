@@ -55,6 +55,11 @@ def wiring(s, manifest=None):
     for index,rule in enumerate(s.runtime.channel_modifiers if s.runtime else ()):
         record(f'runtime.channel_modifiers.{index}', 'conditional '+rule.layer,
                rule.fidelity_scale<1, 'channel' in decl)
+    if s.runtime:
+        record('runtime.compact_plans','action menu',s.runtime.compact_plans)
+        if s.runtime.systems:
+            for k,v in s.runtime.systems.model_dump().items():
+                record(f'runtime.systems.{k}','structured runtime',bool(v) and v!='independent')
     for key in decl:
         report['engine.'+key]=dict(status='UNVERIFIED',consumer='custom binding, inspect with contract check')
     return report

@@ -15,7 +15,22 @@ class AvailabilityMask:
     def __call__(self,ctx,i):
         mask=dict(self.base(ctx,i))
         state=ctx.world_state.state
+        b=ctx.bindings
         for action,gate in self.gates.items():
+            if not mask.get(action):
+                continue
+            if gate.received:
+                opts=b.meta['options']
+                cue=gate.received
+                width=b.meta['phase_width']
+                start=ctx.t-cue.within
+                if opts.memory_window is not None:
+                    start=max(start,(ctx.t//width-opts.memory_window)*width)
+                src=b.meta['compiler'].names.index(cue.sender)
+                if not any(t>=start and sender==src and str(y) in cue.symbols
+                           for t,sender,y in ctx.info_sets[i].observations):
+                    mask[action]=False
+                    continue
             if (ctx.bindings.rounds-ctx.t < gate.remaining
                     or any(state[k]<x for k,x in gate.at_least.items())
                     or any(state[k]>=x for k,x in gate.below.items())):
@@ -42,7 +57,9 @@ class Ledger:
             values=tuple(0. if k in self.renew else v for k,v in enumerate(item.delta.values))
             effects.append(replace(item,delta=ResourceVec(values)))
         before=ctx.world_state.state
-        ids={e.action_id for e in events}
+        from collections import Counter
+        counts=Counter(e.action_id for e in events)
+        ids=set(counts)
         updates={}
         for rule in self.rules:
             if not ids.issuperset(rule.actions) or any(before[k]<x for k,x in rule.at_least.items()) or any(
@@ -53,10 +70,16 @@ class Ledger:
                 continue
             updates.update(rule.set_state)
             for k,v in rule.add.items():
-                updates[k]=updates.get(k,before[k])+v
+                updates[k]=updates.get(k,before[k])+v*(counts[rule.actions[0]] if rule.per_event else 1)
         if not all(isfinite(v) for v in updates.values()):
             raise ValueError('nonfinite outcome')
-        if updates:
+        sys=ctx.bindings.meta['options'].systems
+        if sys:
+            from .settlement import resolve_systems
+            patch=resolve_systems(sys,ctx,events,updates)
+            if updates or patch.entries:
+                effects.append(patch)
+        elif updates:
             effects.append(StatePatch(updates))
         return tuple(effects)
 

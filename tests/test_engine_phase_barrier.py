@@ -416,7 +416,8 @@ def test_relay_from_chain_and_fork_replay():
 
     model = ActionModel(simultaneous=True, max_bundle=1, receipt_visible=False,
                         default_scope="broadcast", bundle_policy=RelayBundles())
-    b = _base(rounds=4, model=model)
+    from engine.defaults import FirstComponentPreference
+    b = _base(rounds=4, model=model).replace(preference=FirstComponentPreference())
     tl = Timeline.start(b, rng=CoordinateRNG(20261215, 0)).run(4)
     branch = tl.fork(2)
     assert branch.history[:2] == tl.history[:2]

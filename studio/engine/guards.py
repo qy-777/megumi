@@ -195,7 +195,7 @@ class RuntimeGuard:
         loc = locate(getattr(model, "bundle_policy", None) or b.policy,
                      "bundle_policy", t)
         check_distribution(dist, where=where, loc=loc, tol=self.tol)
-        legal = {tuple(x) for x in bundles}
+        legal = bundles if hasattr(bundles,'canonical') else {tuple(x) for x in bundles}
         for bundle, p in dist.items():
             if p <= self.tol or tuple(bundle) in legal:
                 continue
@@ -384,8 +384,8 @@ def audit_bindings(b: Bindings, *, tol: float = TOL) -> Dict[str, Any]:
         violations.append(dict(code="discovery_error", message=detail, loc=loc))
     add("discovery.probabilities", ok, detail, loc)
 
-    # Objective/preference decoupling: both slots callable and independent.
-    add("terminal.decoupled", callable(b.objective) and callable(b.preference),
+    # Objective/preference decoupling: independent optional readouts.
+    add("terminal.decoupled", all(x is None or callable(x) for x in (b.objective, b.preference)),
         "objective u_i and decision preference s_i are separate slots",
         locate(b.preference, "preference"))
 
@@ -429,7 +429,7 @@ def audit_bindings(b: Bindings, *, tol: float = TOL) -> Dict[str, Any]:
                 check_distribution(dist, where="bundle_policy",
                                    loc=locate(fn, "bundle_policy"), tol=tol)
             add("action_model.bundle_policy", True,
-                f"{len(bundles)} feasible bundles; policy row-stochastic", loc)
+                ("compact plan space" if hasattr(bundles,'canonical') else f"{len(bundles)} feasible bundles; policy row-stochastic"), loc)
         except (ContractViolation, TypeError, ValueError, AttributeError) as exc:
             add("action_model.bundle_policy", False, str(exc),
                 locate(model.bundle_policy or b.policy, "bundle_policy"))

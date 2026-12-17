@@ -288,7 +288,7 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
     idx = {name: k for k, name in enumerate(actors)}
     actions = [a.id for a in scenario.action_pool()]
     pairs = [(idx[e.source], idx[e.target]) for e in scenario.edges]
-    from runtime.world import resource_layout
+    from runtime.world import resource_layout, StudioPreference
     axes, budgets, costs = resource_layout(scenario)
     cost_table = {key: D.ResourceVec(tuple(map(float,row))) for key,row in costs.items()}
     values: Dict[tuple, Any] = {}
@@ -301,6 +301,9 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
     b = Bindings.standard(
         actions=actions, actors=tuple(idx.values()), pairs=tuple(pairs),
         values=values, cost_table=cost_table, discovery_p=discovery_p,
+        # Studio reporting profile. Generic physical bindings have no score.
+        objective=D.CountObjective(),
+        preference=StudioPreference(scenario.false_cost, scenario.signal_count),
         resource_dim=len(axes), rounds=scenario.rounds,
         disclosure=float(scenario.controls.visibility),
         accuracy=1.0 - float(scenario.controls.friction),

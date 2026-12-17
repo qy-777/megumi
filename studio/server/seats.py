@@ -31,7 +31,14 @@ class Setup(BaseModel):
     iterations: int=Field(default=2,ge=1,le=2000)
 
 
+class Inspect(BaseModel,extra='forbid'):
+    session_id: str
+    actor: int | None=Field(default=None,ge=0)
+    step: int | None=Field(default=None,ge=0)
+
+
 class Start(Setup):
+    study: bool=False
     story: bool=False
     parent_id: str | None=None
     link_id: str | None=None
@@ -122,6 +129,11 @@ def install(app,resolve,limits,public):
         return open_session(req)
 
     def open_session(req,checkpoint=None):
+        if req.study and (req.story or req.previous or req.parent_id or checkpoint
+                          or set(req.seats.values())-{'script','random','cfr','solver'}):
+            raise HTTPException(403,'沙盒观察只开放独立的本地策略实验')
+        if req.parent_id and specs.get(req.parent_id,{}).get('study'):
+            raise HTTPException(403,'实验会话不可用作玩家存档')
         ctx,seats=setup(req)
         b=ctx['bindings']
         if req.story and list(req.seats.values()).count('human')!=1:
@@ -189,6 +201,50 @@ def install(app,resolve,limits,public):
         sessions[sid]=(game,req.template,ctx['config_hash'])
         return dict(session_id=sid,state=game.state,returned=any(t.direction=='return' for t in game.transfers))
 
+    def observer(req):
+        if not specs.get(req.session_id,{}).get('study'):
+            raise HTTPException(403,'仅限显式开启的观察实验')
+        game=sessions[req.session_id][0]
+        if game.lock.locked() or game.state not in ('IDLE','FINISHED','PAUSED'):
+            raise HTTPException(409,'请在结算边界操作')
+        if req.step is not None and req.step>game.line.t:
+            raise HTTPException(400,'尚未结算到该步')
+        if req.actor is not None and req.actor not in game.seats:
+            raise HTTPException(400,'未知席位')
+        return game
+
+    @app.post('/api/seats/inspect')
+    def inspect(req:Inspect):
+        from copy import copy
+        from runtime.inspection import inspect_world,projection,diagnose
+        game=copy(observer(req))
+        if req.step is not None:
+            game.line=game.line.prefix(req.step)
+            game.rows=[row for row in game.rows if row['turn']<req.step]
+        if req.actor is not None:
+            return projection(game,req.actor)
+        return dict(**inspect_world(game),menus=diagnose(game))
+
+    @app.post('/api/seats/branch')
+    async def branch(req:Inspect):
+        game=observer(req)
+        if req.step is None or req.actor is None or req.step>=game.line.t:
+            raise HTTPException(400,'请选择已结算的决策点与席位')
+        if req.actor not in game.line.history[req.step].active_actors:
+            raise HTTPException(400,'该步座位未行动')
+        spec=Start.model_validate(specs[req.session_id])
+        # A one-step manual intervention. Subsequent policies decide again.
+        schema=resolve(world_id=spec.template,settings=spec.settings,overrides=spec.overrides)
+        if schema['config_hash']!=sessions[req.session_id][2]:
+            raise HTTPException(409,'世界已变化')
+        result=open_session(spec)
+        child=sessions[result['session_id']][0]
+        child.line=game.line.prefix(req.step)
+        child.rows=[row for row in game.rows if row['turn']<req.step]
+        child.seats[req.actor]=HumanSeat()
+        child.state='PAUSED'
+        return dict(session_id=result['session_id'],step=req.step,eligible_for_evaluation=False)
+
     # Short-lived, one-use capabilities. Never transport a checkpoint to a browser.
     from time import monotonic
     invitations=OrderedDict()
@@ -255,6 +311,8 @@ def install(app,resolve,limits,public):
         if req.session_id not in sessions:
             raise HTTPException(404,'unknown session')
         game,name,cfg=sessions[req.session_id]
+        if specs[req.session_id].get('study'):
+            raise HTTPException(403,'沙盒干预不能作为玩家存档')
         opts=game.line.bindings.meta.get('options')
         if not opts or not opts.allow_saves:
             raise HTTPException(403,'此世界未开放存档')
@@ -352,6 +410,9 @@ def install(app,resolve,limits,public):
             return dict(state=game.state)
         if public() and req.credentials:
             raise HTTPException(403,'sandbox disallows credentials')
+        study=specs[req.session_id].get('study')
+        if study and req.command=='auto':
+            raise HTTPException(400,'观察实验按结算边界单步推进')
         story=specs[req.session_id].get('story',False)
         from runtime.dialogue import player_view
         def frame():
@@ -388,6 +449,9 @@ def install(app,resolve,limits,public):
                             if options and options.public_rules:
                                 from .advisor import public_rules
                                 row['public_rules']=public_rules(line.bindings.meta['compiler'],info['actor'],costs)
+                        if study and row['event']=='step_settled' and any(
+                                isinstance(seat,HumanSeat) for seat in game.seats.values()):
+                            game.seats=setup(Start.model_validate(specs[req.session_id]))[1]
                         if story and row['event']=='step_settled' and row['state'] in ('PAUSED','FINISHED'):
                             row=dict(row,frame=frame())
                         yield 'data: '+json.dumps(row,default=str)+'\n\n'

@@ -6,6 +6,7 @@ import Mods from './mods'
 import {get} from './api'
 import {docsOf,parseDocs} from './util'
 import './style.css'
+import './study.css'
 const Tune=lazy(()=>import('./tune'))
 
 function App(){

@@ -67,6 +67,7 @@ class Goal(Model):
 
 
 class Reaction(Model):
+    estimate_min: dict[Key,float]=Field(default_factory=dict)
     sender: Key | None = None
     signals: list[Symbol] = Field(default_factory=list)
     when: dict[Key,float] = Field(default_factory=dict)
@@ -138,6 +139,7 @@ from runtime.continuation import Bounds, ContinuationLink
 
 
 class OutcomeRule(Model):
+    per_event: bool=False
     actions: list[Key] = Field(default_factory=list,max_length=16)
     at_least: dict[Key,float] = Field(default_factory=dict)
     below: dict[Key,float] = Field(default_factory=dict)
@@ -146,7 +148,14 @@ class OutcomeRule(Model):
     delay: int = Field(default=0,ge=0,le=24,strict=True)
 
 
+class Observed(Model):
+    sender: Key
+    symbols: list[Symbol] = Field(min_length=1)
+    within: int = Field(ge=1,strict=True)
+
+
 class Availability(Model):
+    received: Observed | None = None
     at_least: dict[Key,float] = Field(default_factory=dict)
     below: dict[Key,float] = Field(default_factory=dict)
     remaining: int = Field(default=1,ge=1,strict=True)
@@ -185,13 +194,18 @@ class SocialRules(Model):
     requests: dict[Key,FollowUp] = Field(default_factory=dict)
 
 
+from runtime.structures import Systems, expand
+
+
 class RuntimeOptions(Model):
+    systems: Systems | None = None
+    compact_plans: bool = False
     social: SocialRules | None = None
     channel_modifiers: list[ChannelModifier] = Field(default_factory=list,max_length=64)
     observed_routes: dict[Key,Key] = Field(default_factory=dict)
     visible_fields: dict[Key,list[Key]] = Field(default_factory=dict)
     availability: dict[Key,Availability] = Field(default_factory=dict)
-    effects: list[OutcomeRule] = Field(default_factory=list,max_length=96)
+    effects: list[OutcomeRule] = Field(default_factory=list,max_length=4096)
     renewable: list[Key] = Field(default_factory=list)
     contact_traces: dict[Key,list[Key]] = Field(default_factory=dict)
     payoffs: dict[Key,Key] = Field(default_factory=dict)
@@ -221,6 +235,11 @@ class RuntimeOptions(Model):
 
 
 class ScenarioTemplate(Model):
+    @model_validator(mode='before')
+    @classmethod
+    def blueprint(cls,data):
+        return expand(data)
+
     runtime: RuntimeOptions | None = None
     actions: list[Action] = Field(default_factory=list)
 
@@ -330,6 +349,8 @@ class ScenarioTemplate(Model):
             raise ValueError('duplicate action id')
         rt=self.runtime
         if rt:
+            if rt.systems:
+                rt.systems.check(self)
             if rt.observed_routes.keys()-rt.groups.keys():
                 raise ValueError('unknown observation group')
             if rt.visible_fields.keys()-self.actors.keys() or any(
@@ -364,11 +385,18 @@ class ScenarioTemplate(Model):
             for action,gate in rt.availability.items():
                 if action not in {a.id for a in pool if not a.silent}:
                     raise ValueError('availability requires a known non-idle action')
+                if gate.received:
+                    cue=gate.received
+                    if (cue.sender not in self.actors or any(x=='∅' or
+                            x.isdecimal() and int(x)>=self.signal_count for x in cue.symbols)):
+                        raise ValueError('received requires an observed sender and delivered symbol')
                 for name in self.actors:
                     if action in self.actor_actions(name) and (
                             gate.at_least.keys() | gate.below.keys()) - set(rt.visible_fields.get(name,())):
                         raise ValueError('availability cannot reveal a hidden field through the menu')
             for rule in rt.effects:
+                if rule.per_event and (len(rule.actions)!=1 or rule.set_state or rule.delay):
+                    raise ValueError('per_event needs one action and additive updates only')
                 if set(rule.actions)-ids or not (rule.add or rule.set_state):
                     raise ValueError('effects need known actions and an update')
                 if (rule.add.keys() | rule.set_state.keys() | rule.at_least.keys() | rule.below.keys()) - rt.initial_state.keys():
@@ -386,6 +414,9 @@ class ScenarioTemplate(Model):
             if not any(a.id in own and a.silent for a in pool):
                 raise ValueError(f'actors.{who}.actions needs a free silent action')
             for reaction in actor.reactions:
+                if any(not rt or not rt.systems or k not in rt.systems.estimates
+                       or rt.systems.estimates[k].owner!=who for k in reaction.estimate_min):
+                    raise ValueError('reaction requires own estimate')
                 if reaction.sender is not None and reaction.sender not in self.actors:
                     raise ValueError('unknown reaction sender')
                 if bool(reaction.sender)!=bool(reaction.signals) or any(

@@ -23,17 +23,32 @@ class CallBudget:
     usage: int = 0
     requests: int = 0
     reported: int = 0
+    # A local seat may debit a shared episode envelope while reporting usage
+    # to its own segment only. Chain parents share limits, not measurements.
+    meter: object = None
+
+    def requested(self):
+        self.requests+=1
+        if self.meter is not None:
+            self.meter.requested()
+
+    def consumed(self, count):
+        self.reported+=1
+        self.usage+=count
+        if self.meter is not None:
+            self.meter.consumed(count)
+
 
     @property
     def known(self):
         return self.reported == self.requests
 
-    def reserve(self, messages):
+    def reserve(self, messages, output_limit=96):
         # Conservative byte envelope for tokenizers without a local counter.
-        limit=len(json.dumps(messages,ensure_ascii=False).encode())+160
+        limit=len(json.dumps(messages,ensure_ascii=False).encode())+64+output_limit
         if self.calls<1 or self.tokens<limit:
             return False
-        if self.parent is not None and not self.parent.reserve(messages):
+        if self.parent is not None and not self.parent.reserve(messages,output_limit):
             return False
         self.calls-=1
         self.tokens-=limit
@@ -57,11 +72,17 @@ async def decide_async(info, legal, config, transport=None, budget=None):
                                    fallback=True,action_probs={},latency_ms=0)
     headers={'Authorization':'Bearer '+key} if key else {}
     prompt=dict(private=info,legal_actions=legal,output={'actions':legal[0],'rationale':'一句简短的决策说明'})
+    if hasattr(legal,'describe'):
+        prompt.update(legal_actions=legal.singles,plan_space=legal.describe(),
+                      rule='Pick idle alone or combine paid actions in order, repeats allowed within vector budget and mutex.')
     if info.get('probes'):
         prompt['output']['belief']={k:([1/n]*n if isinstance(n,int) else 0.5)
                                     for k,n in info['probes'].items()}
     if config.get('dialogue'):
         prompt['output']['utterance']='可选公开台词'
+    output_limit=config.get('max_tokens',96)
+    deadline=config.get('timeout_s',4)
+    sampling={'temperature':config['temperature']} if config.get('temperature') is not None else {}
     usage=0
     msg='模型没有返回合法 JSON'
     def result(actions, reason, fallback, text=None):
@@ -77,21 +98,20 @@ async def decide_async(info, legal, config, transport=None, budget=None):
                 messages.insert(0,dict(role='system',content=config['system_prompt']))
             if key and key in json.dumps(messages,ensure_ascii=False):
                 return result(legal[0],'请勿在提示词中填写密钥',True)
-            if not budget.reserve(messages):
+            if not budget.reserve(messages,output_limit):
                 n=max(0,n-1)
                 return result(legal[0],'本局模型预算已用尽',True)
             if budget.limiter is not None:
                 await budget.limiter.acquire()
-            budget.requests+=1
-            async with httpx.AsyncClient(transport=transport,timeout=4,follow_redirects=False,trust_env=False) as client:
+            budget.requested()
+            async with httpx.AsyncClient(transport=transport,timeout=deadline,follow_redirects=False,trust_env=False) as client:
                 r=await client.post(url+'/chat/completions',headers=headers,json=dict(
-                    model=config.get('model') or model,max_tokens=96,response_format={'type':'json_object'},
+                    model=config.get('model') or model,max_tokens=output_limit,**sampling,response_format={'type':'json_object'},
                     messages=messages))
                 r.raise_for_status()
                 count=(r.json().get('usage') or {}).get('total_tokens')
                 if type(count) is int and count>=0:
-                    budget.reported+=1
-                    budget.usage+=count
+                    budget.consumed(count)
                     usage+=count
                 data=json.loads(r.json()['choices'][0]['message']['content'])
                 acts,reason=data['actions'],data.get('rationale',data.get('thought'))

@@ -49,7 +49,7 @@ def engine_summary(s, manifest, folder=None, *, seed: int = 20261215,
     model = action_model(b)
     actor_names = _actor_names(s)
     edge_keys = _edge_keys(s)
-    pref_totals = {name: 0.0 for name in actor_names}
+    pref_totals = {name: 0.0 for name in actor_names} if b.preference is not None else {}
     obj_dim: Dict[str, int] = {}
     obs_counter: Counter = Counter()
     action_counter: Counter = Counter()
@@ -76,9 +76,10 @@ def engine_summary(s, manifest, folder=None, *, seed: int = 20261215,
             for row in event_log:
                 scope_counter[row["scope"]] += len(row["targets"]) or 1
         for i, name in enumerate(actor_names):
-            pref_totals[name] += terminal_preference(b, H, i)
-            obj = b.objective(H, i)
-            obj_dim[name] = len(obj)
+            if b.preference is not None:
+                pref_totals[name] += terminal_preference(b, H, i)
+            if b.objective is not None:
+                obj_dim[name] = len(b.objective(H, i))
         for rec in H:
             # b.pairs and s.edges share the same order (see adapter.build_runtime).
             for (i,j,_), symbol in rec.event_observations.items():
@@ -185,14 +186,14 @@ def engine_counterfactual(s, manifest, folder=None, *, seed: int = 20261215,
     prefix, branch = engine_replay(fixed, seed, factual, from_step=from_step, interventions=ops)
     names = _actor_names(s)
     deltas: Dict[str, float] = {}
-    for i, name in enumerate(names):
+    for i, name in enumerate(names if b.preference is not None else ()):
         deltas[name] = round(float(terminal_preference(b, branch, i)
                                    - terminal_preference(b, factual, i)), 6)
     diff_steps = [k for k in range(min(len(factual), len(branch)))
                   if factual[k] != branch[k]]
     return dict(backend="immutable-engine", seed=seed, from_step=from_step,
                 interventions=[op.name if hasattr(op, "name") else str(op) for op in ops],
-                regret=deltas if actor is None else {actor: deltas.get(actor, 0.0)},
+                regret=deltas if actor is None or not deltas else {actor: deltas[actor]},
                 diverged_steps=diff_steps, steps=len(branch))
 
 

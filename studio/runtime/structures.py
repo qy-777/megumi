@@ -1,0 +1,302 @@
+"""Optional world declarations. Every runtime rule refers to canonical IDs."""
+from typing import Annotated, Literal
+from pydantic import BaseModel, ConfigDict, Field
+
+Name = Annotated[str, Field(pattern=r'^[a-zA-Z][a-zA-Z0-9_]{0,31}$')]
+Positive = Annotated[float, Field(gt=0)]
+
+
+class Spec(BaseModel):
+    model_config=ConfigDict(extra='forbid',allow_inf_nan=False)
+
+
+class Attribute(Spec):
+    kind: Literal['number','flag','enum','ref']='number'
+    labels: list[Name]=Field(default_factory=list)
+    minimum: float | None=None
+    maximum: float | None=None
+
+    def check(self,k,x):
+        if self.kind=='flag' and x not in (0,1):
+            raise ValueError(f'{k}: expected flag')
+        if self.kind in ('enum','ref') and x not in range(len(self.labels)):
+            raise ValueError(f'{k}: invalid label index')
+        if (self.minimum is not None and x<self.minimum or
+                self.maximum is not None and x>self.maximum):
+            raise ValueError(f'{k}: outside declared domain')
+
+
+class Arc(Spec):
+    source: Name
+    target: Name
+    weight: float=1
+    field: Name | None=None
+    threshold: float=0
+
+    def value(self,state):
+        return state[self.field] if self.field else self.weight
+
+
+class Route(Spec):
+    network: Name | None=None
+    colocated: bool=False
+
+
+class Transfer(Spec):
+    action: Name
+    actor: Name | None=None
+    source: Name
+    target: Name
+    amount: Positive
+    allocation: Literal['priority','proportional']='priority'
+    priority: int=0
+    when: dict[Name,float]=Field(default_factory=dict)
+
+
+class Process(Spec):
+    start: Name
+    cancel: Name | None=None
+    timer: Name
+    duration: int=Field(ge=1,strict=True)
+    require: dict[Name,float]=Field(default_factory=dict)
+    success: dict[Name,float]=Field(min_length=1)
+    failure: dict[Name,float]=Field(default_factory=dict)
+
+
+class Estimate(Spec):
+    owner: Name
+    source: Name
+    prior: float
+    evidence: dict[str,float]=Field(min_length=1)
+    gain: float=Field(gt=0,le=1)
+
+
+class Systems(Spec):
+    discovery: Literal['independent','common','opposed']='independent'
+    shared_expression: list[Name]=Field(default_factory=list)
+    entities: dict[Name,Name]=Field(default_factory=dict)
+    fields: dict[Name,Attribute]=Field(default_factory=dict)
+    networks: dict[Name,list[Arc]]=Field(default_factory=dict)
+    routes: dict[Name,Route]=Field(default_factory=dict)
+    transfers: list[Transfer]=Field(default_factory=list)
+    processes: list[Process]=Field(default_factory=list)
+    estimates: dict[Name,Estimate]=Field(default_factory=dict)
+    objectives: dict[Name,list[Name]]=Field(default_factory=dict)
+    families: dict[Name,list[Name]]=Field(default_factory=dict)
+    transit: dict[Name,float]=Field(default_factory=dict)
+
+    def check_state(self,state):
+        for k,spec in self.fields.items():
+            spec.check(k,state[k])
+
+    def check(self,s):
+        rt=s.runtime
+        state=rt.initial_state
+        actors=set(s.actors)
+        nodes=actors|self.entities.keys()
+        actions={a.id for a in s.action_pool() if not a.silent}
+        if set(self.shared_expression)-actors:
+            raise ValueError('shared_expression requires known speakers')
+        out={a:sum(e.source==a for e in s.edges) for a in actors}
+        if self.discovery=='opposed' and max(out.values())>2:
+            raise ValueError('opposed discovery requires at most two receivers per sender')
+        if self.discovery!='independent' and max(out.values())<2 or any(out[x]<2 for x in self.shared_expression):
+            raise ValueError('joint signals need multiple receivers')
+        if 'information' in self.networks:
+            raise ValueError('information is the reserved physical network')
+        if actors & self.entities.keys():
+            raise ValueError('entity collides with seat')
+        if self.fields.keys()-state.keys():
+            raise ValueError('typed field requires initial_state')
+        for key,field in self.fields.items():
+            if (len(set(field.labels))!=len(field.labels)
+                    or bool(field.labels)!=(field.kind in ('enum','ref'))
+                    or field.kind=='ref' and set(field.labels)-nodes):
+                raise ValueError(f'{key}: invalid labels or reference')
+        self.check_state(state)
+        for name,arcs in self.networks.items():
+            seen=set()
+            for edge in arcs:
+                pair=edge.source,edge.target
+                if set(pair)-nodes or pair in seen or edge.field and edge.field not in state:
+                    raise ValueError(f'networks.{name}: unknown endpoint, weight or duplicate edge')
+                seen.add(pair)
+        for name,ids in self.families.items():
+            if not ids or set(ids)-actions or len(ids)!=len(set(ids)):
+                raise ValueError(f'families.{name}: invalid action list')
+        for action,route in self.routes.items():
+            if (action not in actions or not (route.network or route.colocated)
+                    or route.network and route.network not in self.networks):
+                raise ValueError('unknown route or action')
+            if route.colocated and not (rt.social and rt.social.positions):
+                raise ValueError('colocated routing requires positions')
+        if self.transit and (not rt.social or self.transit.keys()-rt.social.positions.keys()):
+            raise ValueError('transit requires owner positions')
+        for actor,keys in self.objectives.items():
+            if actor not in actors or not keys or set(keys)-state.keys() or len(set(keys))!=len(keys):
+                raise ValueError('invalid objective vector')
+        for name,est in self.estimates.items():
+            if (est.owner not in actors or est.source not in actors or est.owner==est.source
+                    or set(est.evidence)-{'⊥',*map(str,range(s.signal_count))}):
+                raise ValueError(f'estimates.{name}: invalid owner, sender or evidence')
+        writes=set().union(*(r.add.keys()|r.set_state.keys() for r in rt.effects))
+        stocks=set()
+        policies={}
+        claims=set()
+        for r in self.transfers:
+            if (r.action not in actions or r.actor and (r.actor not in actors or
+                    r.action not in s.actor_actions(r.actor)) or r.source==r.target
+                    or {r.source,r.target,*r.when}-state.keys() or min(state[r.source],state[r.target])<0):
+                raise ValueError('invalid transfer')
+            if (policies.setdefault(r.source,r.allocation)!=r.allocation
+                    or r.allocation=='proportional' and r.priority):
+                raise ValueError('conflicting allocation policy')
+            for actor in actors:
+                if (not r.actor or actor==r.actor) and r.action in s.actor_actions(actor):
+                    key=actor,r.action,r.source,r.target
+                    if key in claims:
+                        raise ValueError('duplicate transfer')
+                    claims.add(key)
+            stocks.update((r.source,r.target))
+        reserved=set(stocks)
+        for p in self.processes:
+            if (p.start not in actions or p.cancel and (p.cancel not in actions or p.cancel==p.start)
+                    or state.get(p.timer)!=0 or p.timer in reserved
+                    or (p.require.keys()|p.success.keys()|p.failure.keys())-state.keys()):
+                raise ValueError('invalid process trigger, timer or state')
+            reserved.add(p.timer)
+            writes.update(p.success)
+            writes.update(p.failure)
+        if common:=reserved & (writes|rt.imports.keys()):
+            raise ValueError(f'conflicting writes to reserved field {sorted(common)}')
+
+
+class Variant(Spec):
+    id: Name
+    cost: dict[Name,Positive] | None=None
+    signal: int | None=Field(default=None,ge=0,strict=True)
+    audience: list[Name] | None=None
+    require: dict[Name,float]=Field(default_factory=dict)
+    add: dict[Name,float]=Field(default_factory=dict)
+
+
+class Family(Spec):
+    owners: list[Name]=Field(min_length=1)
+    cost: dict[Name,Positive]=Field(min_length=1)
+    variants: list[Variant]=Field(min_length=1)
+    mutex: bool=False
+
+
+class Path(Spec):
+    id: Name
+    source: Name
+    target: Name
+    cost: dict[Name,Positive]=Field(min_length=1)
+    duration: int=Field(default=1,ge=1,strict=True)
+    signal: int | None=Field(default=None,ge=0,strict=True)
+    travelers: list[Name] | None=None
+
+
+class Space(Spec):
+    places: list[Name]=Field(min_length=1)
+    initial: dict[Name,Name]=Field(min_length=1)
+    paths: list[Path]=Field(min_length=1)
+
+
+class Blueprint(Spec):
+    actions: dict[Name,Family]=Field(default_factory=dict)
+    space: Space | None=None
+
+def expand(raw):
+    """Lower finite variants and directed travel to normal actions before validation."""
+    if not isinstance(raw,dict) or 'blueprint' not in raw:
+        return raw
+    from copy import deepcopy
+    doc=deepcopy(raw)
+    bp=Blueprint.model_validate(doc.pop('blueprint'))
+    rt=doc.setdefault('runtime',{})
+    if not isinstance(rt,dict):
+        raise ValueError('blueprint requires a runtime mapping')
+    sys=rt.setdefault('systems',{})
+    actors=doc.get('actors',{})
+    actions=doc.setdefault('actions',[])
+    if not isinstance(sys,dict) or not isinstance(actors,dict) or not isinstance(actions,list):
+        raise ValueError('blueprint requires actors, runtime and action declarations')
+    def put(group,key,value):
+        if key in group:
+            raise ValueError(f'blueprint collides with {key}')
+        group[key]=value
+
+    for seat in actors.values():
+        if not isinstance(seat,dict):
+            raise ValueError('invalid blueprint owner')
+        if seat.get('actions') is not None and not isinstance(seat['actions'],list):
+            raise ValueError('expected a list of actions')
+        if seat.get('actions') is None:
+            seat['actions']=[a['id'] for a in actions if isinstance(a,dict) and 'id' in a]
+    entries=0
+    def action(family,aid,owners,cost,signal):
+        nonlocal entries
+        entries+=len(owners)
+        if entries>32768 or len(aid)>32 or len(actions)>=4096 or set(owners)-actors.keys() or len(set(owners))!=len(owners):
+            raise ValueError(f'blueprint.{family}: invalid owner, long ID or excessive expansion')
+        for key in owners:
+            actors[key]['actions'].append(aid)
+        actions.append(dict(id=aid,cost=cost,signal=signal))
+        sys.setdefault('families',{}).setdefault(family,[]).append(aid)
+    for name,f in bp.actions.items():
+        for v in f.variants:
+            aid=f'{name}_{v.id}'
+            action(name,aid,f.owners,v.cost if v.cost is not None else f.cost,v.signal)
+            if v.audience is not None:
+                if set(v.audience)-actors.keys():
+                    raise ValueError(f'{aid}: unknown audience')
+                put(rt.setdefault('groups',{}),aid,list(dict.fromkeys(f.owners+v.audience)))
+                put(rt.setdefault('channels',{}),aid,[aid])
+            if v.require:
+                put(rt.setdefault('availability',{}),aid,dict(at_least=v.require))
+            if v.add:
+                rt.setdefault('effects',[]).append(dict(actions=[aid],add=v.add,per_event=True))
+        if f.mutex:
+            rt.setdefault('mutex',[]).append(sys['families'][name])
+    if space:=bp.space:
+        if (len(set(space.places))!=len(space.places) or space.initial.keys()-actors.keys()
+                or set(space.initial.values())-set(space.places) or 'travel_slot' in rt.get('renewable',())):
+            raise ValueError('space: invalid places, origins or reserved travel_slot')
+        if len(space.places)*len(space.initial)>32768 or len(space.paths)*len(space.initial)>65536:
+            raise ValueError('space expansion exceeds workspace')
+        for place in space.places:
+            put(sys.setdefault('entities',{}),place,'place')
+        rt.setdefault('renewable',[]).append('travel_slot')
+        for who,origin in space.initial.items():
+            key=f'loc_{who}'
+            seat=actors[who]
+            if not isinstance(seat.get('budget'),dict):
+                raise ValueError('space needs named owner budgets')
+            put(seat['budget'],'travel_slot',1)
+            put(rt.setdefault('initial_state',{}),key,space.places.index(origin))
+            put(rt.setdefault('social',{}).setdefault('positions',{}),who,key)
+            rt.setdefault('visible_fields',{}).setdefault(who,[]).append(key)
+            put(sys.setdefault('transit',{}),who,len(space.places))
+            put(sys.setdefault('fields',{}),key,dict(kind='enum',labels=space.places+['in_transit']))
+            for path in space.paths:
+                if path.travelers is not None and who not in path.travelers:
+                    continue
+                if 'travel_slot' in path.cost:
+                    raise ValueError('reserved travel_slot')
+                aid=f'{who}_{path.id}'
+                action('travel',aid,[who],dict(path.cost,travel_slot=1),path.signal)
+                src,dst=space.places.index(path.source),space.places.index(path.target)
+                put(rt.setdefault('availability',{}),aid,dict(at_least={key:src},below={key:src+1},
+                                                               remaining=path.duration+int(path.duration>1)))
+                effects=rt.setdefault('effects',[])
+                if path.duration>1:
+                    effects.append(dict(actions=[aid],set_state={key:len(space.places)}))
+                effects.append(dict(actions=[aid],set_state={key:dst},
+                                    delay=path.duration if path.duration>1 else 0))
+        for path in space.paths:
+            if path.travelers is not None and (not path.travelers or set(path.travelers)-space.initial.keys()):
+                raise ValueError('unknown traveler')
+            if path.source==path.target:
+                raise ValueError('identical path endpoints')
+    return doc

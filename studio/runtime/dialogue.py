@@ -115,6 +115,9 @@ def project(b,ctx,i,rows):
             info['summary']=dict(Counter(str(v) for t,_,v in projected.observations if t<start))
         projected=private_filter(ctx.history[start:],i,ctx.t)
         info['observations']=projected.observations
+    if opts.systems:
+        from .settlement import enrich_projection
+        enrich_projection(info,b,i)
     if opts.social:
         from .social import project_social
         info.update(project_social(b,ctx,i))

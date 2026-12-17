@@ -59,12 +59,27 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
         spec['hook_sha256']=manifest['hook_sha256']
     # Ordered actor names matter for action logs despite stable random coordinates.
     physical = scenario.model_dump(mode='json')
+    for actor in physical['actors'].values():
+        for reaction in actor['reactions']:
+            if not reaction['estimate_min']:
+                reaction.pop('estimate_min')
     if scenario.theory.noise_prior is None:
         physical['theory'].pop('noise_prior', None)
     if scenario.runtime and not scenario.runtime.channel_modifiers:
         physical['runtime'].pop('channel_modifiers', None)
     if scenario.runtime and not scenario.runtime.social:
         physical['runtime'].pop('social', None)
+    if scenario.runtime:
+        if scenario.runtime.systems is None:
+            physical['runtime'].pop('systems')
+        for gate in physical['runtime']['availability'].values():
+            if gate['received'] is None:
+                gate.pop('received')
+        for rule in physical['runtime']['effects']:
+            if not rule['per_event']:
+                rule.pop('per_event')
+    if scenario.runtime and not scenario.runtime.compact_plans:
+        physical['runtime'].pop('compact_plans', None)
     physics = hash_config(SEMANTICS, list(scenario.actors), physical, spec)
     # Slot integrity covers the installed protocol. Playback preferences are local.
     digest = hash_config(physics, manifest.get('ui_protocol',{}))

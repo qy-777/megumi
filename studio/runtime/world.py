@@ -84,6 +84,8 @@ def scripted_choice(s,i,legal,info,draw,verify):
     for rule in actor.reactions:
         if any(info.get('visible',{}).get(k)!=v for k,v in rule.when.items()):
             continue
+        if any(info.get('estimates',{}).get(k,float('-inf'))<v for k,v in rule.estimate_min.items()):
+            continue
         if rule.sender and not any(when==t-1 and src==list(s.actors).index(rule.sender)
                                    and str(v) in rule.signals for when,src,v in visible):
             continue
@@ -186,8 +188,6 @@ class WorldCompiler:
             changes['discovery']=MarginalDiscovery({k:p*s.controls.reach for k,p in self.detection.items()})
         if 'info' not in decl:
             changes['info']=private_filter
-        if "preference" not in decl and "objective" not in decl:
-            changes['preference']=StudioPreference(s.false_cost,s.signal_count)
         options=s.runtime
         meta=dict(scenario=s,declared_slots=tuple(decl),actor_spaces=self.spaces,compiler=self,options=options,
                   personas={i:a.persona for i,a in enumerate(s.actors.values())})
@@ -209,10 +209,44 @@ class WorldCompiler:
             groups={k:tuple(self.names.index(n) for n in members) for k,members in options.groups.items()}
             if options.social and 'info' in decl:
                 raise ValueError('social rules require the standard private filter')
+            if 'info' in decl and any(gate.received for gate in options.availability.values()):
+                raise ValueError('received gates require the standard private projection')
             if options.availability or options.social:
                 from .effects import AvailabilityMask
                 changes['feasible']=AvailabilityMask(b.feasible,options.availability,options.social)
-            if options.effects or options.renewable:
+            if options.systems:
+                from .settlement import RoutedVisibility, VectorObjective
+                sys=options.systems
+                if sys.discovery!='independent':
+                    from .settlement import JointDiscovery
+                    from engine.rng import stable_id
+                    if 'discovery' in decl:
+                        raise ValueError('joint discovery conflicts with custom discovery')
+                    changes['discovery']=JointDiscovery(
+                        {k:p*s.controls.reach for k,p in self.detection.items()},
+                        sys.discovery=='opposed',
+                        tuple(stable_id(a.stable_actor_id or n) for n,a in s.actors.items()))
+                if sys.shared_expression:
+                    if {'channel','value'} & decl.keys():
+                        raise ValueError('shared expression requires standard channel and value')
+                    speakers=tuple(self.names.index(x) for x in sys.shared_expression)
+                    for i in speakers:
+                        if (len({m.out for (sender,_),m in self.matrices.items() if sender==i})!=1 or
+                                any(r.target==self.names[i] and r.peer and r.layer=='out'
+                                    for r in options.channel_modifiers)):
+                            raise ValueError('shared expression requires the same outgoing kernel')
+                    meta['shared_expression']=speakers
+                if sys.routes:
+                    if 'visibility' in decl:
+                        raise ValueError('routed visibility conflicts with custom visibility')
+                    changes['visibility']=RoutedVisibility(sys)
+                if sys.objectives:
+                    if 'objective' in decl:
+                        raise ValueError('vector objectives conflict with custom objective')
+                    changes['objective']=VectorObjective(self.names,sys,b.objective)
+                if sys.estimates and 'info' in decl:
+                    raise ValueError('estimates require timestamped private filter')
+            if options.effects or options.renewable or options.systems:
                 from .effects import Ledger
                 if 'resolver' in decl or 'gain' in decl:
                     raise ValueError('declarative effects conflict with custom settlement')
@@ -222,7 +256,7 @@ class WorldCompiler:
                 from .effects import Outcomes
                 if 'preference' in decl or 'objective' in decl:
                     raise ValueError('payoffs conflict with custom preference')
-                changes['preference']=Outcomes(tuple(options.payoffs.get(k) for k in self.names),changes['preference'])
+                changes['preference']=Outcomes(tuple(options.payoffs.get(k) for k in self.names),b.preference)
             if options.observed_routes and 'info' in decl:
                 raise ValueError('observation routes require standard private filter')
             if options.contact_traces and ('channel' in decl or 'visibility' in decl):
@@ -264,7 +298,9 @@ class WorldCompiler:
         model=meta.get('action_model',b.meta.get('action_model'))
         named=any(isinstance(a.budget,dict) for a in s.actors.values()) or any(
             isinstance(a.cost,dict) for a in s.action_pool())
-        if model or named or (options and options.mutex):
+        if model or named or (options and (options.mutex or options.compact_plans)):
+            if options and options.compact_plans and model and not model.simultaneous:
+                raise ValueError('compact plans require simultaneous action model')
             model=model or ActionModel()
             mutex=tuple(tuple(g) for g in options.mutex) if options else ()
             if any(set(g)-set(b.actions) for g in mutex):

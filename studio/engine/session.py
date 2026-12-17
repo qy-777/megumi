@@ -7,7 +7,8 @@ from dataclasses import replace
 from statistics import mean
 from threading import Lock
 from types import MappingProxyType as frozen
-from .events import legal_bundles
+from .plans import PlanSpace
+from .kernel import action_menu
 from .kernel import prepare_step, apply_interventions, terminal_preference
 from .replay_bundle import scripted_bindings, export_bundle
 from .timeline import Timeline
@@ -30,6 +31,7 @@ class Session:
             bindings=bindings.replace(active_actors=active_actors)
         self.execution=execution
         self.line=Timeline.start(bindings,rng=for_world(bindings,seed,episode))
+        self.seat_limits={}
         self.goals=assign_goals(bindings,self.line.rng)
         self.estimates={}
         self.seats,self.seed,self.ops,self.tags=seats,seed,ops,tags or bindings.meta.get("action_tags")
@@ -96,7 +98,9 @@ class Session:
 
     def score(self,i,history):
         private=self.private_payoff(i,history)
-        return private if private is not None else terminal_preference(self.line.bindings,history,i)
+        if private is not None or self.line.bindings.preference is None:
+            return private
+        return terminal_preference(self.line.bindings,history,i)
 
     def control(self, command):
         if self.state=='SUSPENDED':
@@ -139,12 +143,11 @@ class Session:
                 model=b.meta.get('action_model')
                 menus={}
                 for i in active:
-                    mask=b.feasible(ctx,i)
-                    allowed=b.meta.get('actor_spaces',{}).get(i,b.actions)
-                    mask={a:ok and a in allowed for a,ok in mask.items()}
-                    choices=(legal_bundles(b,ctx.budgets[i],i,t,model,mask,line.history)
-                             if model and model.simultaneous else [(a,) for a in b.actions if mask.get(a)])
-                    legal=[a for a in choices if a]
+                    mask,choices=action_menu(ctx,i)
+                    if choices is None:
+                        legal=[(a,) for a in b.actions if mask.get(a)]
+                    else:
+                        legal=choices if isinstance(choices,PlanSpace) else [a for a in choices if a]
                     if not legal:
                         raise ValueError('no legal action')
                     info=project(b,ctx,i,self.rows)
@@ -162,7 +165,15 @@ class Session:
                     if isinstance(self.seats[i],HumanSeat) and i not in self.pending:
                         if i not in (actions or {}):
                             self.state='WAITING_HUMAN'
-                            yield dict(event='waiting',state=self.state,info=dict(info,budget=ctx.budgets[i].values,resource_names=b.meta.get("resource_names",())),legal=legal)
+                            row=dict(event='waiting',state=self.state,info=info,legal=legal)
+                            systems=getattr(b.meta.get('options'),'systems',None)
+                            if systems and systems.families:
+                                row['families']={k:[x for x in ids if (x,) in legal]
+                                                 for k,ids in systems.families.items()
+                                                 if any((x,) in legal for x in ids)}
+                            if isinstance(legal,PlanSpace):
+                                row.update(legal=legal.singles,plan_space=legal.describe())
+                            yield row
                             return
                         self.pending[i]=self.seats[i].choose(info,legal,action=actions[i])[0]
                         if i in (delegated or {}):
@@ -184,6 +195,7 @@ class Session:
                         from runtime.world import local_value
                         return local_value(b,i,a)
                     seat=self.seats[i]
+                    allowance=self.seat_limits.get(i,self.budget)
                     config=(credentials or {}).get(i,{})
                     opts=b.meta.get('options')
                     from runtime.world import scripted_choice
@@ -214,17 +226,17 @@ class Session:
                     private=dict(info,persona=b.meta.get('personas',{}).get(i,''))
                     act,meta=await seat.decide(private,legal,action=self.pending.get(i),
                         draw=draw,evaluate=evaluate if isinstance(seat,SolverSeat) else None,script=script if 'scenario' in b.meta else None,
-                        config=dict(config,dialogue=bool(opts and opts.dialogue)),budget=self.budget)
+                        config=dict(config,dialogue=bool(opts and opts.dialogue)),budget=allowance)
                     text=self.text.get(i) or meta.pop('utterance',None)
                     if any(k in (text or '') or k in meta.get('rationale','') for k in keys):
                         text=None
                         meta['rationale']=''
-                    act,parsed=await resolve(b,info,legal,act,text,config,self.budget,getattr(seat,'transport',None))
+                    act,parsed=await resolve(b,info,legal,act,text,config,allowance,getattr(seat,'transport',None))
                     record=dict(rationale='',retry_count=0,fallback=False,latency_ms=0,action_probs={})
                     if (t,i) in self.delegated:
                         record['delegated']=True
                     if opts and opts.availability:
-                        record['alternatives']=tuple(a[0] for a in legal if len(a)==1)
+                        record['alternatives']=tuple(a[0] for a in getattr(legal,'singles',legal) if len(a)==1)
                     belief=score_beliefs(opts,meta.pop('belief',self.estimates.get(i)),ctx.world_state.state)
                     intent=act
                     act=execute(intent,legal,info,ctx.budgets[i],line.rng,t,i,
@@ -325,6 +337,8 @@ class BatchRunner:
 
     def run(self,seeds,credentials=None):
         b,seats,ops,tags=self.args
+        if b.preference is None:
+            raise ValueError('solver comparison requires an explicit preference')
         effort,retries,gaps=[],[],[]
         for seed in seeds:
             game=Session(b,seats,seed,ops,tags)

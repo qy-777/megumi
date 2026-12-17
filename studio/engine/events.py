@@ -58,12 +58,12 @@ def visibility(events: Sequence[ActionEvent], actors: Sequence[int],
 
 def bundle_cost(events: Iterable[ActionEvent], dim: int) -> ResourceVec:
     """``sum_e c(a_e)`` component-wise (the hard budget constraint)."""
-    total = [0.0] * dim
+    total = [Decimal(0)] * dim
     for ev in events:
         for k, v in enumerate(ev.cost.values):
             if k < dim:
-                total[k] += float(v)
-    return ResourceVec(tuple(total))
+                total[k] += Decimal(str(v))
+    return ResourceVec(tuple(map(float,total)))
 
 
 def mutex_violation(events: Sequence[ActionEvent], model: ActionModel):
@@ -147,6 +147,11 @@ def legal_bundles(b, budget: ResourceVec, actor: int, t: int,
             raise ContractViolation('invalid_cost',str(a),actor=actor,t=t)
         else:
             paid.append((a,cost))
+    if getattr(b.meta.get('options'), 'compact_plans', False):
+        from .plans import PlanSpace
+        groups=[tuple(x for x in g if x in legal) for g in model.mutex]
+        return PlanSpace(axes,dict(paid),[a for a in legal if a in idle_ids],
+                         [g for g in groups if len(g)>1])
     stack = [((),axes,0)]
     menu_bytes=0
     while stack:
@@ -184,6 +189,7 @@ def normalize_events(value: Any, actor: int, *, t: int, b, H_t: History,
     """
     raw = value if isinstance(value, (list, tuple)) else [value]
     out = []
+    occurrences = {}
     for idx, item in enumerate(raw):
         payload: Dict[str, Any] = {}
         scope = None
@@ -231,7 +237,8 @@ def normalize_events(value: Any, actor: int, *, t: int, b, H_t: History,
         number=event_idx_base+idx
         if event_idx_base>=0 and b.meta.get('stable_ids'):
             from .rng import stable_id
-            occurrence=sum(ev.action_id==action_id for ev in out)
+            occurrence=occurrences.get(action_id,0)
+            occurrences[action_id]=occurrence+1
             number=stable_id(f"{action_id}:{occurrence}") & ((1<<53)-1)
         out.append(ActionEvent(
             actor=actor, action_id=action_id, payload=payload,

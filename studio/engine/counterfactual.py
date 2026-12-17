@@ -127,11 +127,14 @@ class CounterfactualRunner:
         H0, H1 = base.history, branch.history
         delta_U, delta_s = {}, {}
         for actor in self.bindings.actors:
-            u0 = tuple(float(x) for x in terminal_objective(self.bindings, H0, actor))
-            u1 = tuple(float(x) for x in terminal_objective(self.bindings, H1, actor))
-            n = max(len(u0), len(u1))
-            u0, u1 = u0 + (0.0,) * (n - len(u0)), u1 + (0.0,) * (n - len(u1))
-            delta_U[str(actor)] = tuple(round(a - b, 9) for a, b in zip(u1, u0))
+            if self.bindings.objective is not None:
+                u0 = tuple(float(x) for x in terminal_objective(self.bindings, H0, actor))
+                u1 = tuple(float(x) for x in terminal_objective(self.bindings, H1, actor))
+                n = max(len(u0), len(u1))
+                u0, u1 = u0 + (0.0,) * (n - len(u0)), u1 + (0.0,) * (n - len(u1))
+                delta_U[str(actor)] = tuple(round(a - b, 9) for a, b in zip(u1, u0))
+            if self.bindings.preference is None:
+                continue
             delta_s[str(actor)] = round(
                 float(terminal_preference(self.bindings, H1, actor)
                       - terminal_preference(self.bindings, H0, actor)), 9)

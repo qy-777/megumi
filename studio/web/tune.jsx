@@ -1,3 +1,4 @@
+import Study from './study'
 import React,{useEffect,useMemo,useState} from 'react'
 import {call,fmt,signed} from './api'
 import {parseDocs} from './util'
@@ -23,9 +24,10 @@ function Comparison({stats,baseline,u}){
 }
 
 export default function Tune({docs,values,adjust,baseline,pin,onPlay}){
+  const [studying,study]=useState(false)
   const {s,u}=useMemo(()=>parseDocs(docs),[docs])
   const roster=projectRoster(s,u,values)
-  const enhanced=!!(docs.manifest?.engine||docs.manifest?.events||s.signal_count>2||roster.s!==s||s.runtime||!s.focus||Object.values(s.actors).some(a=>!a.budget||typeof a.budget==='object'||a.hidden_objectives?.length)||u.narrative||u.relationships||u.endings?.length)
+  const enhanced=!!(s.blueprint||docs.manifest?.engine||docs.manifest?.events||s.signal_count>2||roster.s!==s||s.runtime||!s.focus||Object.values(s.actors).some(a=>!a.budget||typeof a.budget==='object'||a.hidden_objectives?.length)||u.narrative||u.relationships||u.endings?.length)
   const keys=u.tune?.sliders?.length?u.tune.sliders:Object.keys(u.sliders)
   const [role,target]=useState(Object.keys(u.roles)[0]),[iterations,setIterations]=useState(200)
   const [stats,setStats]=useState(null),[error,warn]=useState('')
@@ -46,7 +48,9 @@ export default function Tune({docs,values,adjust,baseline,pin,onPlay}){
     finally{wait(false)}
   }
   const r=result?.data
-  return <div className="tune"><h1>{u.title}</h1>
+  if(studying)return <Study name={docs.name} {...roster} values={values} close={()=>study(false)}/>
+  return <div className="tune"><div className="row"><h1>{u.title}</h1>
+    <button className="on" onClick={()=>study(true)}>打开模拟沙盒 →</button></div>
     <div className="panels">
       <section className="dials"><div className="row"><h2>世界参数</h2>
         <button disabled={running} onClick={()=>adjust({})}>恢复默认</button></div>

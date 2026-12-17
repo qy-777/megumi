@@ -1,3 +1,4 @@
+import {planMenu} from './menu.js'
 import React,{useState,useRef,useEffect} from 'react'
 import {playerView,reviewCatalog} from './player-view'
 import Stage from './stage'
@@ -221,7 +222,9 @@ export default function SeatBox({layout,library,name,roles,labels,u,s,values,pri
     if(!pending||busy)return
     const i=view.actor
     const pause=stop||(!primary&&!parent)
-    if(!view.legal.some(plan=>plan.length===a.length&&plan.every((x,j)=>x===a[j])))return
+    const {exact}=planMenu(view.legal,a,view.capabilities.planSpace)
+    if(!exact)return
+    a=exact
     run(pause?'step':'auto',{[i]:a},{[i]:answers},assist?{[i]:view.info.turn}:{})
   }
   if(view.copy.stage)return <Stage view={view} surface={surface} switchView={switchView}

@@ -55,6 +55,8 @@ class SolverSeat:
         self.method,self.iterations=method,iterations
 
     def choose(self, info, legal, *, evaluate, draw, **kwargs):
+        if hasattr(legal,'count') and hasattr(legal,'canonical'):
+            legal=list(iter(legal))
         regret=[0.]*len(legal)
         avg=[0.]*len(legal)
         for k in range(self.iterations):

@@ -275,7 +275,10 @@ def normalize_ui(s,name,ui,manifest):
     ui,compiled=split_protocol(ui,manifest.get('ui_protocol'))
     if compiled:
         manifest['ui_protocol']=compiled
-    return {**default_ui(s,name),**ui}
+    defaults=default_ui(s,name)
+    if s.runtime and s.runtime.systems and isinstance(ui.get('actions'),dict):
+        ui={**ui,'actions':{**defaults['actions'],**ui['actions']}}
+    return {**defaults,**ui}
 
 
 def directory_docs(raw,ui,manifest,name,origin,path=None,origins=None):

@@ -121,7 +121,7 @@ def test_replay_shares_prefix_and_is_crn_stable():
 
 
 def test_regret_at_uses_decision_preference_delta():
-    b = make_bindings()
+    b = make_bindings(preference=default.FirstComponentPreference())
     tl = Timeline.start(b, rng=CoordinateRNG(5)).run(4)
     delta = tl.regret_at(1, 0, interventions=do().override_discovery({(0, 1): 0.0}).ops)
     assert isinstance(delta, float)
@@ -279,3 +279,51 @@ def test_engine_contract_lists_locatable_violations():
     report = engine_contract(s, {'engine': {'gain': bad + ':BrokenGain'}}, steps=1)
     assert report['status'] == 'error'
     assert report['violations']
+
+
+@pytest.mark.parametrize("vector,scalar", [(False,False),(True,False),(False,True),(True,True)])
+def test_evaluation_is_optional_and_outside_physical_history(vector,scalar):
+    from engine.guards import audit_bindings
+    from engine.counterfactual import CounterfactualRunner
+    from engine.replay_bundle import history_fingerprint
+    base = make_bindings()
+    assert base.objective is None and base.preference is None
+    calls = []
+    def measure(h, i):
+        calls.append('vector')
+        return (1., 2.)
+    def preference(h, i):
+        calls.append('scalar')
+        return -3.
+    b = base.replace(objective=measure if vector else None,
+                     preference=preference if scalar else None)
+    assert not audit_bindings(b)['violations']
+    def play(binding):
+        return Timeline.start(binding, rng=CoordinateRNG(5)).run(4)
+    tl = play(b)
+    assert history_fingerprint(tl.history) == history_fingerprint(play(base).history)
+    assert calls == []
+    d = CounterfactualRunner(tl.history, 1, bindings=b, seed=5).run()
+    assert d.delta_U == ({'0': (0.,0.), '1': (0.,0.)} if vector else {})
+    assert d.delta_s == ({'0': 0., '1': 0.} if scalar else {})
+    if not scalar:
+        with pytest.raises(ValueError, match='explicit preference'):
+            tl.regret_at(1, 0)
+
+
+def test_unscored_sdk_preserves_physical_replay(tmp_path):
+    from studio.benchmark import make
+    world = tmp_path / "unscored.yaml"
+    world.write_text("rounds: 2\nactors: {a: {budget: {time: 1}}}\n"
+                     "actions: [{id: act, cost: {time: 1}}]\n", encoding="utf8")
+    fingerprints = []
+    for evaluate in (True, False):
+        env = make(world, role="a", evaluate=evaluate)
+        env.reset(seed=17)
+        for action in ("act", "idle"):
+            _, reward, done, _, info = env.step(action)
+            assert bool(reward) == evaluate
+        assert done and ("private_payoff" in info) == evaluate
+        fingerprints.append(env.replay()["fingerprint"])
+        env.close()
+    assert fingerprints[0] == fingerprints[1]

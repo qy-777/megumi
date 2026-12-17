@@ -13,11 +13,14 @@ export function ActionPlan({view,busy,submit,detail,draft,focus}){
   const local=useState([])
   const [picks,choose]=draft||local
   const {legal,info,actions,labels,copy:u}=view
-  const combinable=legal.some(row=>row.length>1)
+  const combinable=!!view.capabilities.planSpace||legal.some(row=>row.length>1)
   const multiple=combinable||u.stage?.presentation?.immersive||u.stage?.presentation?.renderer==='extension'
-  const {next,exact}=planMenu(legal,picks)
+  const {next,exact}=planMenu(legal,picks,view.capabilities.planSpace)
   const ids=[...new Set(legal.flat())].sort((a,b)=>Number(a==='idle')-Number(b==='idle'))
-  const visible=focus?.length?ids.filter(id=>focus.includes(id)):ids
+  const [family,filter]=useState('')
+  const families=view.capabilities.families||{}
+  const candidates=focus?.length?ids.filter(id=>focus.includes(id)):ids
+  const visible=families[family]?candidates.filter(id=>families[family].includes(id)):candidates
   const amount=(id,k)=>actions[id]?.cost[k]||0
   const resources=(info.resource_names||[]).map((k,i)=>{
     const used=picks.reduce((sum,id)=>sum+amount(id,k),0)
@@ -38,7 +41,13 @@ export function ActionPlan({view,busy,submit,detail,draft,focus}){
         return <span key={id}>{title(id)} · {seen?trace?'可能留下往来痕迹 ⊥':'可能被看见':'不对外发信'}</span>
       })}
     </small>}
-    {detail?<div className="stActions">{visible.map(x=>button(x))}</div>:ids.map(x=>button(x))}
+    {Object.keys(families).length>0&&<div className="row">
+      <label>动作类别 <select aria-label="动作类别" value={family} onChange={e=>filter(e.target.value)}>
+        <option value="">全部 · {candidates.length}</option>
+        {Object.entries(families).map(([k,v])=><option key={k} value={k}>{k} · {v.filter(x=>candidates.includes(x)).length}</option>)}
+      </select></label>
+    </div>}
+    {detail?<div className="stActions">{visible.map(x=>button(x))}</div>:visible.map(x=>button(x))}
   </>
   function resourcesFor(x){
     return (info.resource_names||[]).filter((k,i)=>

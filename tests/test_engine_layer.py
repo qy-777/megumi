@@ -109,8 +109,8 @@ class ObjectivePreferenceDecouplingTests(unittest.TestCase):
         class AntiPreference:
             def __call__(self, H_T, i, objective=None):
                 return -float(objective[0]) if objective else 0.0
-        b = make_bindings(preference=AntiPreference())
-        self.assertIs(b.preference, b.preference)
+        b = make_bindings(objective=default.CountObjective(), preference=AntiPreference())
+        self.assertEqual(b.preference((), 0, objective=(3., 1.)), -3.)
         self.assertIsInstance(b.preference, AntiPreference)
         self.assertIsInstance(b.objective, default.CountObjective)
 
@@ -176,7 +176,7 @@ class InterventionTests(unittest.TestCase):
                               default.RiskPreference)
 
     def test_bindinds_replace_is_copy_on_write(self):
-        b = make_bindings()
+        b = make_bindings(preference=default.FirstComponentPreference())
         custom = default.RiskPreference(lam=9.0)
         b2 = b.replace(preference=custom)
         self.assertIs(b.preference.__class__, default.FirstComponentPreference)

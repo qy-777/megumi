@@ -83,6 +83,15 @@ class Timeline:
             out = nxt
         return out
 
+    def prefix(self, at_step: int) -> "Timeline":
+        """Stop before the indexed decision. Never sample the suffix."""
+        if not 0 <= at_step <= self.t:
+            raise ValueError('prefix outside history')
+        history=self.history[:at_step]
+        state=history[-1].world_state if history else WorldState(state=self.bindings.meta.get('initial_state',{}))
+        return Timeline(bindings=self.bindings,history=history,budgets=self._budgets_at(history),
+                        rng=self.rng,step_fn=self.step_fn,world_state=state)
+
     def fork(self, at_step: int, *, bindings: Bindings | None = None,
              interventions=(), guard=None, episode_id: int | None = None) -> "Timeline":
         """Zero-copy fork from a shared prefix at ``at_step``.

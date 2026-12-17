@@ -32,9 +32,15 @@ function rate(count,n){
   const half=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d
   return {p,low:Math.max(0,center-half),high:Math.min(1,center+half)}
 }
+import {planMenu} from './menu.js'
 export function estimate(view,{samples=64,depth=2,picks=[]}={}){
   if(![64,256].includes(samples)||![1,2,3].includes(depth))throw Error('无效采样档位')
-  const {publicRules:book,legal,actions,info,rounds,capabilities}=view
+  const {publicRules:book,actions,info,rounds,capabilities}=view
+  let legal=view.legal
+  if(view.capabilities.planSpace&&picks.length>1){
+    const {exact}=planMenu(legal,picks,view.capabilities.planSpace)
+    if(exact)legal=[exact,...legal]
+  }
   if(!book||!info||!legal.length)return null
   const {quiet,target,gates,effects,rates,opponents}=book
   const horizon=Math.min(depth,rounds-info.turn)
@@ -79,7 +85,8 @@ export function estimate(view,{samples=64,depth=2,picks=[]}={}){
         })
         const available=k?menu.filter(e=>possible(e)):[]
         const plan=k?available[Math.floor(path[k].self*available.length)]:first
-        const ids=new Set([...path[k].others,...(plan?.row||[])])
+        const ordered=[...path[k].others,...(plan?.row||[])]
+        const ids=new Set(ordered)
         if(plan)plan.cost.forEach((x,i)=>{if(!renew.has(axes[i]))budget[i]-=x})
         const changes={}
         for(const rule of effects){
@@ -91,7 +98,8 @@ export function estimate(view,{samples=64,depth=2,picks=[]}={}){
             continue
           }
           Object.assign(changes,rule.set_state)
-          for(const [key,v] of Object.entries(rule.add)){
+          for(const [key,x] of Object.entries(rule.add)){
+            const v=rule.per_event?x*ordered.filter(a=>a===rule.actions[0]).length:x
             if((changes[key]??state[key])!=null)changes[key]=(changes[key]??state[key])+v
             else if(key===target)delta+=v
           }
@@ -112,6 +120,6 @@ export function estimate(view,{samples=64,depth=2,picks=[]}={}){
   }
   rows.sort((a,b)=>b.mean-a.mean||(a.lock?.p||0)-(b.lock?.p||0)||a.contact.p-b.contact.p)
   return {samples,horizon,target,rows,total:candidates.length,
-    assumption:'对手从各自公开目录均匀单选，后续自己在当前菜单按余量与可见条件均匀选。未计隐藏条件、既有排程、执行偏差或未来解锁。信道按独立边抽样。',
+    assumption:(view.capabilities.planSpace?'紧凑模式仅评估单项或当前组合。':'')+'对手从各自公开目录均匀单选，后续自己在当前菜单按余量与可见条件均匀选。未计隐藏条件、既有排程、执行偏差或未来解锁。信道按独立边抽样，不模拟动态路由、争用与流程结算。',
     error:'目标为预计增量 ± 1 个采样标准误。概率附约 95% Wilson 区间。均不含模型偏差。'}
 }

@@ -50,6 +50,12 @@ class Plan(BaseModel):
     sweep: dict[str,list[float]] = Field(default_factory=dict)
     chain: list[Segment] = Field(default_factory=list,max_length=64)
     models: list[Model] = Field(min_length=1)
+    opponents: dict[str,Model] = Field(default_factory=dict)
+    reference: str | None = None
+    control_condition: dict[str,float] | None = None
+    timeout_s: float = Field(default=4,gt=0,le=8)
+    max_tokens: int = Field(default=96,ge=1,le=4096)
+    temperature: float | None = Field(default=None,ge=0,le=2)
     workers: int = Field(default=1,ge=1,le=32)
     requests_per_second: float = Field(default=5,gt=0)
     calls: int = Field(default=64,ge=0)
@@ -97,13 +103,16 @@ def describe(world, cell, condition, plan, roles):
     for name in roles:
         if name is not None and name not in s.actors:
             raise ValueError('unknown focal role')
-    local=any(m.kind.startswith('local_') for m in plan.models)
+    if plan.opponents and (None in roles or plan.opponents.keys()-s.actors.keys()
+                            or set(roles) & plan.opponents.keys()):
+        raise ValueError('opponents require known non-focal seats and explicit focal roles')
+    local=any(m.kind.startswith('local_') for m in [*plan.models,*plan.opponents.values()])
     if opts and opts.phases and any(name is not None and not any(name in p.active for p in opts.phases)
                                    for name in roles):
         raise ValueError('focal role never active')
     if local and (set(decl)&{'channel','value','objective','preference','visibility','discovery'}
                   or any(a.hidden_objectives for a in s.actors.values())
-                  or s.signal_count!=2 or (opts and (opts.execution_noise or opts.channels))):
+                  or s.signal_count!=2 or (opts and (opts.execution_noise or opts.channels or opts.channel_modifiers or opts.payoffs or opts.systems))):
         raise ValueError('local solver reference cannot value this world')
     for key in condition:
         if key in ('verification','suspicion') and ('policy' in decl or
@@ -156,7 +165,10 @@ def compile_plan(source):
         raise ValueError('expected plan mapping with models list')
     if any(type(seed) is not int for seed in raw.get('seeds',[])):
         raise ValueError('seeds must be integers')
-    plan=Plan.model_validate(dict(raw, models=[dict(kind=m) if isinstance(m,str) else m
+    if not isinstance(raw.get('opponents',{}),dict):
+        raise ValueError('opponents must be a seat mapping')
+    opponents={k:dict(kind=m) if isinstance(m,str) else m for k,m in raw.get('opponents',{}).items()}
+    plan=Plan.model_validate(dict(raw,opponents=opponents, models=[dict(kind=m) if isinstance(m,str) else m
                                               for m in raw['models']]))
     if plan.role is not None and plan.roles:
         raise ValueError('use role or roles')
@@ -167,13 +179,18 @@ def compile_plan(source):
     sandbox.enforce_limits(sandbox_mode=False,episodes=count*(1+len(plan.chain)),solver_iters=plan.solver_iters)
     if any(seed<0 or seed>=2**64 for seed in plan.seeds):
         raise ValueError('expected unsigned 64-bit seeds')
-    if any(m.kind!='llm' and (m.model or m.provider!='ollama') for m in plan.models):
+    roster=[*plan.models,*plan.opponents.values()]
+    if plan.control_condition is not None and plan.control_condition not in plan.conditions():
+        raise ValueError('control_condition must identify a complete treatment cell')
+    if plan.reference is not None and plan.reference not in {m.label for m in plan.models}:
+        raise ValueError('reference must name a tested model')
+    if any(m.kind!='llm' and (m.model or m.provider!='ollama') for m in roster):
         raise ValueError('provider/model require an llm seat')
-    if any(m.model.lower().startswith(('sk-','bearer')) for m in plan.models):
+    if any(m.model.lower().startswith(('sk-','bearer')) for m in roster):
         raise ValueError('model field resembles a credential')
-    if any(m.kind=='validated_cfr_plus' for m in plan.models):
+    if any(m.kind=='validated_cfr_plus' for m in roster):
         raise ValueError('validated_cfr_plus requires external validation evidence')
-    if sandbox.effective(False) and any(m.kind=='llm' for m in plan.models):
+    if sandbox.effective(False) and any(m.kind=='llm' for m in roster):
         raise ValueError('sandbox forbids model network')
     endpoint_ids=[(m.provider,m.model or PRESETS[m.provider][1]) for m in plan.models if m.kind=='llm']
     if len(set(endpoint_ids))!=len(endpoint_ids):
@@ -190,7 +207,7 @@ def compile_plan(source):
         if segment.at_step is None and j+1<len(plan.chain):
             raise ValueError('terminal handoff must be last')
         child=compile_cell(segment.world,{})
-        child_plan=plan if segment.role else plan.model_copy(update={'models':[Model(kind='scripted')]})
+        child_plan=plan.model_copy(update={'opponents':{},'models':plan.models if segment.role else [Model(kind='scripted')]})
         children.append(describe(segment.world,child,{},child_plan,[segment.role]))
     worlds={}
     for world in plan.worlds:
@@ -216,9 +233,9 @@ def compile_plan(source):
                     last=segment.at_step
             cells[digest(row)]=dict(condition=row,**spec)
         worlds[world]=dict(cells=cells)
-    manifest=dict(version=3,plan=plan.model_dump(mode='json'),worlds=worlds,count=count,
+    manifest=dict(version=4,budget_policy='equal integer quotas per model seat within each segment; shared chain ceiling',plan=plan.model_dump(mode='json'),worlds=worlds,count=count,
         segments=children,python=platform.python_version(),numpy=numpy.__version__,
-        models={m.label:m.model or PRESETS[m.provider][1] for m in plan.models if m.kind=='llm'},
+        models={m.label:m.model or PRESETS[m.provider][1] for m in roster if m.kind=='llm'},
         permissions='own projection, resources and legal menu; local solver adds public channel law',
         solver='one-step expected preference; regret matching+ with linear averaging; no equilibrium certificate',
         sources=sources,runtime_sha256=digest(sources),rng_version=2)
@@ -243,17 +260,18 @@ class Limiter:
             await asyncio.sleep(wait)
 
 
-def roster_for(s,model,role,plan,transport):
+def roster_for(s,focal,role,plan,transport,*,main=True):
     seats, credentials = {}, {}
     for i,name in enumerate(s.actors):
-        if role is not None and role!=name:
-            seats[i]=ScriptSeat()
-        elif model.kind=='llm':
+        model=(focal if role is None or role==name else
+               plan.opponents.get(name,Model(kind='scripted')) if main else Model(kind='scripted'))
+        if model.kind=='llm':
             seats[i] = LLMSeat(transport)
             key = '' if model.provider=='ollama' else os.environ.get(model.provider.upper()+'_API_KEY','')
             if not key and model.provider!='ollama':
                 raise ValueError('missing provider environment key')
-            credentials[i] = dict(provider=model.provider,model=model.model,api_key=key)
+            credentials[i] = dict(provider=model.provider,model=model.model,api_key=key,
+                                  temperature=plan.temperature,max_tokens=plan.max_tokens,timeout_s=plan.timeout_s)
         elif model.kind.startswith('local_'):
             seats[i] = SolverSeat('cfr' if model.kind=='local_cfr_plus' else 'best_response',
                                   plan.solver_iters)
@@ -263,6 +281,15 @@ def roster_for(s,model,role,plan,transport):
 
 
 def advance(game,credentials,until=None):
+    from engine.llm_bridge import CallBudget
+    # Partition once. Keep integer remainders unused rather than privileging
+    # the first dense seat or the fastest HTTP response.
+    if len(credentials)>1 and not game.seat_limits:
+        pool=game.budget
+        for i in credentials:
+            game.seat_limits[i]=CallBudget(pool.calls//len(credentials),pool.tokens//len(credentials),
+                                           limiter=pool.limiter,parent=pool,meter=pool)
+
     if until is None:
         for _ in game.events(auto=True,credentials=credentials):
             sandbox.check_deadline()
@@ -310,7 +337,7 @@ def play(case, plan, manifest, limiter, transport):
                 cb.meta['hook_sha256']!=manifest['segments'][j]['hooks']):
             raise ValueError('child changed while running')
         treatment=model if segment.role else Model(kind='scripted')
-        roster,keys=roster_for(child,treatment,segment.role,plan,transport)
+        roster,keys=roster_for(child,treatment,segment.role,plan,transport,main=False)
         chain=Chain.start(game,world_name(folder_for(world)),cfg,segment.link,roster,
                           compiled=(cb,cops,ccfg))
         chain.child.guard=RuntimeGuard()

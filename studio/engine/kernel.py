@@ -109,7 +109,13 @@ def _execute_effect(effect, *, budgets, ws: WorldState, b: Bindings,
             cur = bud.get(eff.actor_id, ResourceVec.zeros(b.resource_dim))
             out = dict(bud)
             # [b]_+ non-negative truncation is enforced at the resource level.
-            out[eff.actor_id] = (cur + eff.delta).clamp_min(0.0)
+            # Use the same decimal account as the legal menu. A paid 0.1
+            # from 0.3 must leave a genuinely spendable 0.2.
+            from decimal import Decimal
+            if len(cur)!=len(eff.delta):
+                raise ContractViolation('resource_dimension','resource delta dimension mismatch')
+            out[eff.actor_id] = ResourceVec(tuple(max(0.,float(Decimal(str(a))+Decimal(str(d))))
+                                                    for a,d in zip(cur,eff.delta)))
             return out, state
         if isinstance(eff, StatePatch):
             return bud, state.patch(eff.updates)
@@ -177,6 +183,18 @@ def prepare_step(b: Bindings, H_t: History, budgets: Mapping[int, ResourceVec],
     return ctx, active_actors, fired
 
 
+def action_menu(ctx, i):
+    """One decision boundary for interactive, headless and deterministic replay."""
+    b=ctx.bindings
+    mask=b.feasible(ctx,i)
+    allowed=b.meta.get("actor_spaces",{}).get(i,b.actions)
+    mask={a:ok and a in allowed for a,ok in mask.items()}
+    model=b.meta.get("action_model")
+    if isinstance(model,ActionModel) and model.simultaneous:
+        return mask,legal_bundles(b,ctx.budgets[i],i,ctx.t,model,mask,ctx.history)
+    return mask,None
+
+
 def step(b: Bindings, H_t: History, budgets: Mapping[int, ResourceVec],
          t: int, rng: CoordinateRNG, *, guard=None,
          world_state: WorldState | None = None) -> StepRecord:
@@ -194,14 +212,11 @@ def step(b: Bindings, H_t: History, budgets: Mapping[int, ResourceVec],
             # Non-active actors may only submit the empty action this period.
             submissions[i] = ()
             continue
-        mask = b.feasible(ctx, i)
-        if "actor_spaces" in b.meta:
-            mask = {a: ok and a in b.meta["actor_spaces"][i] for a, ok in mask.items()}
+        mask, bundles = action_menu(ctx,i)
         if guard is not None:
             guard.pre_policy(b, mask, budgets[i], i, t)
             guard.check_info_consistency(b.policy, info_sets[i], mask, i, t)
         if simultaneous:
-            bundles = legal_bundles(b, budgets[i], i, t, model, legal_mask=mask, history=H_t)
             policy_ctx = _dc_replace(ctx, legal_bundles=bundles)
             policy = model.bundle_policy or UniformBundlePolicy()
             dist = policy(info_sets[i], mask, policy_ctx)
@@ -231,6 +246,8 @@ def step(b: Bindings, H_t: History, budgets: Mapping[int, ResourceVec],
             guard.check_feasible(b, events, mask, ctx, i, t)
         else:
             check_bundle(b, events, budgets[i], i, t, model or ActionModel())
+            if any(not mask.get(e.action_id,False) for e in events):
+                raise ContractViolation('infeasible_action', f'actor {i} outside mask at {t}',actor=i,t=t)
         submissions[i] = events
 
     all_events = tuple(ev for i in b.actors for ev in submissions[i])
@@ -262,6 +279,8 @@ def step(b: Bindings, H_t: History, budgets: Mapping[int, ResourceVec],
     channel_trace = {}
     stage_of = {"out": STAGE_OUT, "base": STAGE_BASE, "in": STAGE_IN}
     seen = set()
+    # A discovery vector is one joint draw per event, shared by its recipients.
+    discovery_vectors = {}
     for (i, j) in pairs:
         if (i, j) in seen:
             continue
@@ -273,7 +292,9 @@ def step(b: Bindings, H_t: History, budgets: Mapping[int, ResourceVec],
             erng = rng.for_event(e)
             # Only the sender's entry varies across events of a single submission.
             event_actions = actions if actions[i] == ev.action_id else {**actions, i: ev.action_id}
-            disc = eff_b.discovery(H_t, event_actions, shocks[i], i, erng)
+            if (i,e) not in discovery_vectors:
+                discovery_vectors[i,e] = eff_b.discovery(H_t, event_actions, shocks[i], i, erng)
+            disc = discovery_vectors[i,e]
             raw = getattr(disc, "p", {}).get((i, j))
             if raw is None:
                 ambient = (model.ambient_detection if model else 0.0)
@@ -292,8 +313,9 @@ def step(b: Bindings, H_t: History, budgets: Mapping[int, ResourceVec],
                 dist = eff_b.channel(u, H_t, event_actions, shocks[i], i, j, layer, erng)
                 if guard is not None:
                     guard.pre_channel(b, dist, i, j, layer, t)
+                shared = layer=='out' and i in b.meta.get('shared_expression',())
                 u = rng.choice(list(dist), list(dist.values()), t,
-                               stage_of[layer], actor_i=i, target_j=j, event_idx=e)
+                               stage_of[layer], actor_i=i, target_j=-1 if shared else j, event_idx=e)
                 trace.append(u)
             channel_trace[i, j, e] = tuple(trace)
             event_observations[(i, j, e)] = u
@@ -404,11 +426,15 @@ def replay(b: Bindings, seed: int, base: History, *, from_step: int,
 
 
 def terminal_objective(b: Bindings, H_T: History, i: int):
+    if b.objective is None:
+        raise ValueError('terminal evaluation requires an objective')
     return b.objective(H_T, i)
 
 
 def terminal_preference(b: Bindings, H_T: History, i: int) -> float:
     """s_i(H_T, i): decoupled from u_i -- the kernel never assumes monotonicity."""
+    if b.preference is None:
+        raise ValueError('scalar evaluation requires an explicit preference')
     return b.preference(H_T, i)
 
 

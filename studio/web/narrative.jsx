@@ -51,6 +51,8 @@ export function Inbox({view}){
   return <section>
     <h3>第 {turn+1} 轮 · {roles[info.actor]}</h3>
     {info.private_goal&&<p>仅自己可见 · {info.private_goal}</p>}
+    {Object.entries(info.labels||{}).map(([k,v])=><p key={k}>{k} · {v}</p>)}
+    {Object.entries(info.estimates||{}).map(([k,v])=><p key={k}>{k} · 根据已收信息估计 {Number(v.toPrecision(4))}</p>)}
     {info.phase&&<p>阶段 · {info.phase}</p>}
     <p>剩余资源 {info.budget.map((v,i)=>[info.resource_names?.[i],v].join(' ')).join(' / ')}</p>
     {copy.narrative?.rounds?.[turn+1]&&<blockquote>{copy.narrative.rounds[turn+1]}</blockquote>}

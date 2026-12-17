@@ -1,5 +1,7 @@
 # MEGUMI
 
+[模拟沙盒与机制验真](docs/SIMULATION_LAB.md) · [无头评测与配对实验](studio/benchmark/README.md)
+
 **Modeling Encounters as Games Under Multilayer Interference** · 多层干扰下的相遇博弈
 
 **Author: Sun Wu** · [ORCID: 0009-0001-3304-3088](https://orcid.org/0009-0001-3304-3088) · [Zenodo DOI](https://doi.org/10.5281/zenodo.25300726) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25300726.svg)](https://doi.org/10.5281/zenodo.25300726) · [源码](https://github.com/qy-777/megumi)

@@ -9,10 +9,13 @@ from runtime.loader import load, folder_for, world_name
 
 
 class Environment:
-    def __init__(self, world_id, role, *, settings=None, overrides=None, seats=None):
+    def __init__(self, world_id, role, *, settings=None, overrides=None, seats=None, evaluate=True):
         self.world_id = world_name(folder_for(world_id))
         self.world, self.bindings, self.ops, self.digest = load(
             world_id, settings=settings, overrides=overrides)
+        self.evaluate = evaluate
+        if not evaluate:
+            self.bindings = self.bindings.replace(objective=None, preference=None)
         self.actor = tuple(self.world.actors).index(role)
         self.seats = {i: (seats or {}).get(name, ScriptSeat())
                       for i,name in enumerate(self.world.actors)}
@@ -26,7 +29,11 @@ class Environment:
         for event in self.game.events(auto=True, **kwargs):
             if event['event']=='waiting':
                 obs = event['info']
-                self.menu = tuple(map(tuple,event['legal']))
+                if 'plan_space' in event:
+                    from engine.plans import PlanSpace
+                    self.menu=PlanSpace.restore(event['plan_space'])
+                else:
+                    self.menu = tuple(map(tuple,event['legal']))
         return obs, {'legal_actions':self.menu, 'state':self.game.state,
                      'resources':self.bindings.meta['resource_names']}
 
@@ -43,16 +50,24 @@ class Environment:
                                 texts={self.actor:utterance} if utterance else {})
         done = self.game.state=='FINISHED'
         history = self.game.line.history
-        objective = tuple(self.bindings.objective(history,self.actor))
-        if done:
+        measure = self.bindings.objective
+        objective = tuple(measure(history,self.actor)) if measure is not None else ()
+        if done and self.evaluate:
             info['private_payoff'] = self.game.private_payoff(self.actor,history)
         return obs, objective if done else (0.,)*len(objective), done, False, info
 
     def legal_actions(self):
         return self.menu
 
+    def next_actions(self, picks=()):
+        if hasattr(self.menu,'extend'):
+            return self.menu.extend(picks)
+        from collections import Counter
+        return tuple(a for a in self.bindings.actions
+                     if any(Counter((*picks,a))<=Counter(row) for row in self.menu))
+
     def action_mask(self):
-        return {a:any(a in combo for combo in self.menu) for a in self.bindings.actions}
+        return {a:(a,) in self.menu for a in self.bindings.actions}
 
     def replay(self):
         if not self.game or self.game.state!='FINISHED':

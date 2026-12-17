@@ -2,7 +2,7 @@ import {privateLines} from './scene.js'
 
 // World capability selection never receives a presentation document.
 export function needsSession(s,manifest){
-  return Boolean(manifest?.engine||manifest?.events||s.signal_count>2||s.runtime||!s.focus||
+  return Boolean(s.blueprint||manifest?.engine||manifest?.events||s.signal_count>2||s.runtime||!s.focus||
     Object.values(s.actors).some(a=>!a.budget||typeof a.budget==='object'||a.hidden_objectives?.length))
 }
 
@@ -33,7 +33,7 @@ export function playerView({s,u,pending,frame,quick,role}){
   const copy=pick(u,['title','intro','roles','values','actions','role_actions','stage','narrative','relationships','endings'])
   const source=pending?.info??frame
   const actor=source?.actor??ids.indexOf(role)
-  const info=source?pick(source,['actor','turn','phase','logical_round','probes','present','requests','blocked_meetings','previous','visible','private_goal','resource_names','budget']):null
+  const info=source?pick(source,['actor','turn','phase','logical_round','probes','present','requests','blocked_meetings','previous','visible','labels','estimates','private_goal','resource_names','budget']):null
   const legal=pending?.legal??quick?.actions?.filter(a=>a.legal).map(a=>[a.id])??[]
   const actions={}
   const labels=u.role_actions?.[ids[actor]]||u.actions
@@ -48,6 +48,8 @@ export function playerView({s,u,pending,frame,quick,role}){
   }
   const lines=source?privateLines(source,u,ids,s):[]
   const capabilities=pick(runtime,['save_slots','allow_takeover','dialogue','renewable'])
+  if(pending?.families)capabilities.families=pending.families
+  if(pending?.plan_space)capabilities.planSpace=pending.plan_space
   const publicView={ids,roles,labels,actions,legal,info,lines,copy,capabilities,rounds:s.rounds,
     width:runtime.phases?.length||1,waiting:!!pending,actor}
   if(copy.stage?.advisor?.public_rules&&pending?.public_rules)

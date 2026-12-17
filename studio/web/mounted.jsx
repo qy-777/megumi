@@ -48,8 +48,8 @@ function Extension({name,view,draft}){
       clearTimeout(timer)
       link=e.ports[0]
       link.onmessage=({data:picks})=>{
-        if(!Array.isArray(picks)||!view.legal.some(row=>row.length>=picks.length))return
-        const {exact,next}=planMenu(view.legal,picks)
+        if(!Array.isArray(picks)||!view.capabilities.planSpace&&!view.legal.some(row=>row.length>=picks.length))return
+        const {exact,next}=planMenu(view.legal,picks,view.capabilities.planSpace)
         if(exact||next.size)draft[1](old=>old.length===picks.length&&old.every((x,i)=>x===picks[i])?old:picks)
       }
       mark(link)

@@ -12,7 +12,9 @@ def project_social(b,ctx,i):
     if actor in fields:
         state=ctx.world_state.state
         here=state[fields[actor]]
-        view['present']=[k for k in names if k!=actor and k in fields and state[fields[k]]==here]
+        transit=opts.systems.transit if opts.systems else {}
+        view['present']=[k for k in names if k!=actor and k in fields and state[fields[k]]==here
+                         and here not in (transit.get(actor),transit.get(k))]
         own=b.meta['compiler'].scenario.actor_actions(actor)
         for action,meeting in rules.meetings.items():
             if action not in own:

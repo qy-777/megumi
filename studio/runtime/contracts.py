@@ -21,6 +21,10 @@ def execute(act,legal,info,budget,rng,t,i,probability,hook):
     if hook:
         actual=tuple(hook(act,info,budget,tuple(legal),draw))
     elif probability and draw<probability and len(legal)>1:
+        if hasattr(legal,'canonical'):
+            # Rank skipping is exact without constructing a second menu.
+            rank=int(draw/probability*(len(legal)-1))
+            return legal[rank+int(rank>=legal.rank(act))]
         others=[x for x in legal if x!=act]
         actual=others[min(len(others)-1,int(draw/probability*len(others)))]
     else:
