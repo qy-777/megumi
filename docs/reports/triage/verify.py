@@ -2,7 +2,8 @@
 import collections
 import math
 import os
-from simulate import ROOT, csv, json, forecast, evaluate, ROUTES, MODES, play, digest
+from simulate import ROOT, csv, json, forecast, evaluate, MODES, play, digest
+from reproduce import direct, rebuild
 
 def pair(a,b):
     """Exact McNemar on all discordant pairs, descriptive only."""
@@ -10,15 +11,6 @@ def pair(a,b):
     losses=sum(y and not x for x,y in zip(a,b))
     n=wins+losses
     return wins,losses,min(1,2*sum(math.comb(n,i) for i in range(min(wins,losses)+1))/2**n)
-
-def direct(r,key):
-    mode=key.split('/')[int(r['flag']!='supported')]
-    first=mode.removeprefix('ask_')
-    fetch=mode.startswith('ask_') and int(r[first+'_request'])
-    path=['relay',first]+(['full'] if fetch else [])
-    end=r[path[-1]+'_outcome']
-    return [int(end==s) for s in ('correct','error','hold')]+[int(fetch),len(path)]+[
-        sum(int(r[k+'_'+m]) for k in path) for m in ('in','out','ms')]
 
 def main():
     os.chdir(ROOT)
@@ -29,8 +21,10 @@ def main():
     assert len(cal)==40 and len(test)==70 and len({r['idx'] for r in cal+test})==110
     assert not any(r['idx']=='98' for r in cal+test)
     tables=evaluate(test)
-    for key,x in tables.items():
-        assert list(x.values())[:-1]==list(map(sum,zip(*(direct(r,key) for r in test))))
+    independent=rebuild(ROOT)
+    assert independent['test']==tables
+    assert independent['calibration']==cfg['calibration']
+    assert independent['rule']==cfg['rule']
     # Change the hidden grading labels without changing any model observation.
     # Neither seat may infer correctness or change a request from these labels.
     for r in test:

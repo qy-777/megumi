@@ -1,6 +1,21 @@
-# 复算与研究边界
+# 怎样复现这次实验
 
-## 离线复算
+## 一分钟算出报告里的表格（免费，无需 API Key）
+
+只要装有 Python 3.9 或更新版本即可。把 [reproduce.py](reproduce.py)、[cal.csv](cal.csv)、[test.csv](test.csv)、[lock.json](lock.json) 四个文件下载到同一目录，打开终端进入该目录。如果已经下载了仓库，直接进入 `docs/reports/triage`。
+
+```sh
+python reproduce.py
+python reproduce.py --json > comparison.json
+```
+
+第一条命令在屏幕上打印推荐规则、两组追问的去向和各方案的得分。第二条可选，导出全部 25 种方案和追问记录号。Windows 上也可以用 `py`，macOS 或 Linux 上可以用 `python3`。
+
+脚本只读本地文件，不调用模型。它先校验文件指纹，用 40 题重新选规则，再与测试前存档的选择核对，最后算另外 70 题的结果。你应该看到 MEGUMI 推荐方案追问 5 次，答对 15 题，答错 12 题，暂缓 43 题，共用 92,471 Token。
+
+每题有三份独立的复核结果，分别对应只给摘要、附上整理者的判断、再附原记录。前两种方式各有允许和不允许追问两个版本，加上直接给全套材料，共五种。对“有依据”和“其余”两组题分别选五种方式之一，就有 5 × 5 = 25 种组合。允许追问时，只有模型确实提出请求才再计一次带原记录的复核。不同方案共用相同的实测回复。
+
+## 用 MEGUMI 引擎交叉验证（免费）
 
 在 MEGUMI 仓库根目录、可导入 Studio 引擎的 Python 环境运行以下命令。本次使用 Windows、Python 3.13、NumPy 2.5.5。统计复算不读取原始任务、模型对话或凭据，不需要 GPU。
 
@@ -8,7 +23,7 @@
 python -B docs/reports/triage/verify.py
 ```
 
-[verify.py](verify.py) 重新计算标定策略和锁定指纹，确认拆分无重叠、例题 #98 不在样本内，再将全部留出策略与独立直接记账逐一核对。汇报的 p 值使用双侧精确二项检验，只统计成对结果中不一致的条目。标定与评测文件用 LF；SHA-256 按文件字节计算。
+[verify.py](verify.py) 用引擎重放，确认两组题没有重叠、例题 #98 不在样本内，逐项对照独立脚本算出的 25 种方案的结果。成功时最后一行是 `All checks passed.`。汇报的 p 值使用双侧精确二项检验，只统计成对结果中不一致的条目。文件使用 LF 换行，SHA-256 按文件字节计算。
 
 - [cal.csv](cal.csv) / [test.csv](test.csv) 每行对应一条真实轨迹，idx 为 MAST 的 Magentic_One_GPT4o 分组 trace_id。original 为历史提案匹配标志。flag 为中继判断，不能当作事实真值。hedge / note_hedge 为英文提示词的正则探针，不能独立证明语义损失。
 - relay、short、tag、full 的 in / out 为实际 Token，ms 为单次端到端请求毫秒数，包含网络和并发等待。outcome 为 correct、error 或 hold。request 表示希望查看原材料，kept 为原文保留，invalid 表示结构不符合接口。暂缓不算正确。
@@ -30,9 +45,10 @@ python -B docs/reports/triage/verify.py
 python -B "$P/collect.py" cal --live
 python -B "$P/simulate.py"
 python -B "$P/collect.py" test --live
+python -B "$P/reproduce.py" --data .
 ```
 
-省略 --live 只读取工作目录中已存在的 private/ 响应。每份响应绑定请求指纹，未自动重试或修复输出。原 API 的随机性及版本变化会影响重采。脚本中的匹配器参照 [GAIA 评分逻辑](https://huggingface.co/spaces/gaia-benchmark/leaderboard/blob/main/scorer.py) 区分数字、列表和字符串，不等价于人工语义判定。
+省略 `--live` 只读取工作目录中已存在的 `private/` 响应。每份响应绑定请求指纹，未自动重试或修复输出。最后一行用新目录的 40 题和新锁定的规则评估余下 70 题。重新请求模型需要 440 次调用，模型的随机性及版本变化会影响结果。脚本中的匹配器参照 [GAIA 评分逻辑](https://huggingface.co/spaces/gaia-benchmark/leaderboard/blob/main/scorer.py) 区分数字、列表和字符串，不等价于人工语义判定。
 
 ## 样本与敏感性
 
