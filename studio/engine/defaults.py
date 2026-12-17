@@ -377,8 +377,8 @@ class BudgetFeasible:
 
     def __call__(self, ctx, actor):
         b, budget = ctx.bindings, ctx.budgets[actor]
-        return {a: (all(v >= 0 for v in b.cost(a, (), actor, ctx.t).values)
-                    and b.cost(a, (), actor, ctx.t) <= budget)
+        return {a: (all(v >= 0 for v in b.cost(a, ctx.history, actor, ctx.t).values)
+                    and b.cost(a, ctx.history, actor, ctx.t) <= budget)
                 for a in b.actions}
 
 

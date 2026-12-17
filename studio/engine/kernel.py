@@ -40,7 +40,7 @@ from .protocols import (ABSENT, ActionModel, ActiveActorsFn, AttachIntervention,
                         ResourceVec, ScheduleEffect, ShockState, StatePatch,
                         StepContext, StepRecord, Terminate, WorldState)
 from .rng import (STAGE_ACTION, STAGE_BASE, STAGE_BUNDLE, STAGE_DISCOVERY,
-                  STAGE_IN, STAGE_OUT, CoordinateRNG)
+                  STAGE_IN, STAGE_OUT, CoordinateRNG, for_world)
 
 
 def initial_budgets(b: Bindings, amount: float | None = None) -> Dict[int, ResourceVec]:
@@ -201,7 +201,7 @@ def step(b: Bindings, H_t: History, budgets: Mapping[int, ResourceVec],
             guard.pre_policy(b, mask, budgets[i], i, t)
             guard.check_info_consistency(b.policy, info_sets[i], mask, i, t)
         if simultaneous:
-            bundles = legal_bundles(b, budgets[i], i, t, model, legal_mask=mask)
+            bundles = legal_bundles(b, budgets[i], i, t, model, legal_mask=mask, history=H_t)
             policy_ctx = _dc_replace(ctx, legal_bundles=bundles)
             policy = model.bundle_policy or UniformBundlePolicy()
             dist = policy(info_sets[i], mask, policy_ctx)
@@ -212,7 +212,7 @@ def step(b: Bindings, H_t: History, budgets: Mapping[int, ResourceVec],
             chosen = tuple(chosen) if isinstance(chosen, (tuple, list)) else (chosen,)
             if not chosen:
                 chosen = (next((a for a in b.actions
-                                if all(v == 0 for v in b.cost(a, (), i, t).values)), None),)
+                                if all(v == 0 for v in b.cost(a, H_t, i, t).values)), None),)
                 chosen = tuple(x for x in chosen if x is not None)
         else:
             dist = b.policy(info_sets[i], mask,
@@ -271,7 +271,9 @@ def step(b: Bindings, H_t: History, budgets: Mapping[int, ResourceVec],
             ev = by_idx[i][e]
             # event_idx is part of the CRN coordinate; -1 is the classic path.
             erng = rng.for_event(e)
-            disc = eff_b.discovery(H_t, actions, shocks[i], i, erng)
+            # Only the sender's entry varies across events of a single submission.
+            event_actions = actions if actions[i] == ev.action_id else {**actions, i: ev.action_id}
+            disc = eff_b.discovery(H_t, event_actions, shocks[i], i, erng)
             raw = getattr(disc, "p", {}).get((i, j))
             if raw is None:
                 ambient = (model.ambient_detection if model else 0.0)
@@ -284,12 +286,10 @@ def step(b: Bindings, H_t: History, budgets: Mapping[int, ResourceVec],
             if d == 0:
                 event_observations[(i, j, e)] = ABSENT
                 continue
-            # Only the sender's entry varies across events of a single submission.
-            event_actions = actions if actions[i] == ev.action_id else {**actions, i: ev.action_id}
             u = eff_b.value(H_t, event_actions, i, j, t)
             trace = [u]
             for layer in ("out", "base", "in"):
-                dist = eff_b.channel(u, H_t, actions, shocks[i], i, j, layer, erng)
+                dist = eff_b.channel(u, H_t, event_actions, shocks[i], i, j, layer, erng)
                 if guard is not None:
                     guard.pre_channel(b, dist, i, j, layer, t)
                 u = rng.choice(list(dist), list(dist.values()), t,
@@ -359,10 +359,10 @@ def run(b: Bindings, *, seed: int = 20261215, episode_id: int = 0,
         budgets=None, interventions=(), guard=None, step_fn=None,
         world_state=None) -> History:
     """Run a full episode, returning the immutable history (no mutation)."""
-    rng = CoordinateRNG(master_seed=seed, episode_id=episode_id)
+    rng = for_world(b, seed, episode_id)
     H: History = ()
     bud = dict(budgets) if budgets is not None else initial_budgets(b)
-    ws = world_state or WorldState()
+    ws = world_state if world_state is not None else WorldState().patch(b.meta.get("initial_state", {}))
     for t in range(b.rounds):
         if ws.terminated:
             break
@@ -387,8 +387,9 @@ def replay(b: Bindings, seed: int, base: History, *, from_step: int,
         raise ValueError(f"from_step {from_step} outside [0, {len(base)}]")
     prefix = base[:from_step]
     bud = initial_budgets(b) if not prefix else dict(prefix[-1].budgets)
-    ws = WorldState() if not prefix else (prefix[-1].world_state or WorldState())
-    rng = CoordinateRNG(master_seed=seed, episode_id=episode_id)
+    ws = ((prefix[-1].world_state or WorldState()) if prefix else
+          WorldState().patch(b.meta.get("initial_state", {})))
+    rng = for_world(b, seed, episode_id)
     out = prefix
     for t in range(from_step, b.rounds):
         if ws.terminated:
