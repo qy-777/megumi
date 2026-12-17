@@ -31,7 +31,6 @@ class _SingleLoader(yaml.SafeLoader):
 def single_document(raw,name,origin='mod',*,local=None):
     """Decode one data document. Only installed, trusted files have a local path."""
     from engine import adapter, sandbox
-    from engine.ui_schema import REQUIRED_FIELDS, validate_ui_protocol
     from schemas import ScenarioTemplate
     from runtime.loader import parse
     if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,31}',name):
@@ -46,14 +45,7 @@ def single_document(raw,name,origin='mod',*,local=None):
         raise ValueError('engine must be a mapping')
     s=ScenarioTemplate.model_validate(world)
     manifest={}
-    fields={k:ui.pop(k) for k in REQUIRED_FIELDS if k in ui}
-    if fields:
-        proto,errors=validate_ui_protocol(fields)
-        if errors:
-            raise ValueError('ui.'+errors[0]['field_path']+' '+errors[0]['message'])
-        manifest['ui_protocol']=proto.to_dict()
-    labels=default_ui(s,name)
-    labels.update(ui)
+    labels=normalize_ui(s,name,ui,manifest)
     scenario=yaml.safe_dump(world,allow_unicode=True,sort_keys=False)
     ui_text=yaml.safe_dump(labels,allow_unicode=True,sort_keys=False)
     parse(scenario,ui_text)
@@ -92,6 +84,100 @@ def single_document(raw,name,origin='mod',*,local=None):
                 manifest=manifest,scenario=scenario,ui=ui_text,single=True)
 
 
+def source_of(sources,path,label):
+    while path:
+        if path in sources:
+            return sources[path]
+        path=path[:-1]
+    return label
+
+
+def assemble(raw, label, reader, used, sources=None):
+    """One level of local YAML fragments. No includes from a standalone upload."""
+    root=decode(raw,label)
+    if 'modules' not in root and 'definitions' not in root and '$ref' not in raw:
+        return raw
+    paths=root.pop('modules',[])
+    if not isinstance(paths,list) or len(paths)>64:
+        raise ValueError(f'{label}: modules must be a list of at most 64 paths')
+    merged,owners={},{}
+    def merge(dst,src,path,source):
+        for key,value in src.items():
+            field=path+(str(key),)
+            if key not in dst:
+                owners[field]=source
+                dst[key]={} if isinstance(value,dict) else value
+            elif not (isinstance(value,dict) and isinstance(dst[key],dict)):
+                raise ValueError(f"{source}: {'.'.join(field)} also defined in {owners[field]}")
+            if isinstance(value,dict):
+                merge(dst[key],value,field,source)
+    total=len(raw)
+    for name in paths:
+        if not isinstance(name,str) or not re.fullmatch(r'parts/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.ya?ml',name):
+            raise ValueError(f'{label}: expected parts/<name>.yaml')
+        if name.casefold() in used:
+            raise ValueError(f'{label}: duplicate module {name}')
+        used.add(name.casefold())
+        try:
+            text=reader(name)
+        except (KeyError,OSError) as e:
+            raise ValueError(f'{label}: cannot read {name}') from e
+        total+=len(text)
+        if total>64000:
+            raise ValueError(f'{label}: excessive module size')
+        part=decode(text,name)
+        if 'modules' in part:
+            raise ValueError(f'{name}: nested modules are not allowed')
+        merge(merged,part,(),name)
+    merge(merged,root,(),label)
+    definitions=merged.pop('definitions',{})
+    if not isinstance(definitions,dict) or any(not isinstance(k,str) for k in definitions):
+        raise ValueError(f'{label}: definitions must be a mapping')
+    def contains_ref(value):
+        if isinstance(value,list):
+            return any(map(contains_ref,value))
+        return isinstance(value,dict) and ('$ref' in value or any(map(contains_ref,value.values())))
+    if contains_ref(definitions):
+        raise ValueError(f'{label}: definitions cannot contain nested $ref')
+    # Nonrecursive data references only. No filesystem or URL resolution.
+    sizes={key:len(yaml.safe_dump(value,allow_unicode=True)) for key,value in definitions.items()}
+    def expand(value,path):
+        nonlocal total
+        if isinstance(value,dict) and '$ref' in value:
+            key=value['$ref']
+            if len(value)!=1 or not isinstance(key,str) or key not in definitions:
+                raise ValueError(f"{source_of(owners,path,label)}: {'.'.join(path)} invalid $ref {key!r}")
+            total+=sizes[key]
+            if total>128000:
+                raise ValueError(f'{label}: reference expansion too large')
+            from copy import deepcopy
+            owners[path]=source_of(owners,('definitions',key),label)+'#'+key
+            return deepcopy(definitions[key])
+        if isinstance(value,dict):
+            return {k:expand(v,path+(str(k),)) for k,v in value.items()}
+        if isinstance(value,list):
+            return [expand(v,path+(str(i),)) for i,v in enumerate(value)]
+        return value
+    merged=expand(merged,())
+    if sources is not None:
+        sources.update(owners)
+    result=yaml.safe_dump(merged,allow_unicode=True,sort_keys=False)
+    decode(result,label)
+    return result
+
+
+def local_part(folder,name):
+    path=folder
+    for segment in name.split('/'):
+        path=path/segment
+        if path.is_symlink() or getattr(path,'is_junction',lambda:False)():
+            raise ValueError(f'{name}: linked component')
+    if (not path.resolve().is_relative_to(folder.resolve()) or not path.is_file()
+            or path.stat().st_size>128000):
+        raise ValueError(f'{name}: invalid module')
+    return path.read_text('utf-8-sig')
+
+
 def read_folder(folder, origin, name=None):
     folder=Path(folder)
     if folder.is_file():
@@ -118,7 +204,11 @@ def read_folder(folder, origin, name=None):
         raise ValueError("linked YAML")
     if source.name=='scenario.yaml' and (folder/'world.yaml').exists():
         raise ValueError('ambiguous world definitions')
-    raw=source.read_text('utf-8-sig')
+    used=set()
+    origins=({}, {})
+    def part(name):
+        return local_part(folder,name)
+    raw=assemble(source.read_text('utf-8-sig'),source.name,part,used,origins[0])
     world=decode(raw,source.name)
     file=folder/'manifest.json'
     if file.is_symlink():
@@ -131,13 +221,25 @@ def read_folder(folder, origin, name=None):
         if path.exists() or manifest:
             raise ValueError('ambiguous inline and directory Mod')
         return single_document(raw,name,origin,local=source)
-    ui=decode(path.read_text('utf-8-sig'),path.name) if path.is_file() else {}
-    proto=folder/'ui'/'protocol.yaml'
-    if proto.is_file():
-        if proto.is_symlink() or proto.parent.is_symlink():
-            raise ValueError('linked UI protocol')
-        manifest['ui_protocol']=protocol(decode(proto.read_text('utf-8-sig')))
-    return directory_docs(raw,ui,manifest,name,origin,str(folder))
+    ui=decode(assemble(path.read_text('utf-8-sig'),path.name,part,used,origins[1]),path.name) if path.is_file() else {}
+    ui_dir=folder/'ui'
+    if ui_dir.is_symlink():
+        raise ValueError('linked UI protocol')
+    for filename in ('protocol.yaml','ui.yaml','manifest.json'):
+        proto=ui_dir/filename
+        if proto.is_file():
+            if proto.is_symlink():
+                raise ValueError('linked UI protocol')
+            if filename=='manifest.json':
+                try:
+                    config=json.loads(proto.read_text('utf-8-sig'))
+                except (ValueError,UnicodeError):
+                    config={}
+                if isinstance(config,dict) and 'ui_protocol' in config:
+                    merge_protocol(manifest,config['ui_protocol'])
+            else:
+                merge_protocol(manifest,decode(proto.read_text('utf-8-sig'),f'ui/{filename}'))
+    return directory_docs(raw,ui,manifest,name,origin,str(folder),origins)
 
 
 def decode(raw,label='YAML'):
@@ -156,22 +258,44 @@ def _decode(raw):
     return obj
 
 
-def protocol(doc):
-    from engine.ui_schema import validate_ui_protocol
-    proto, errors=validate_ui_protocol(doc)
-    if errors:
-        raise ValueError('invalid UI protocol: '+errors[0]['field_path'])
-    return proto.to_dict()
+def merge_protocol(manifest,doc):
+    from engine.ui_schema import split_protocol
+    _,manifest['ui_protocol']=split_protocol({'protocol':doc},manifest.get('ui_protocol'))
 
 
-def directory_docs(raw,ui,manifest,name,origin,path=None):
-    from engine.ui_schema import REQUIRED_FIELDS
-    from schemas import ScenarioTemplate
-    s=ScenarioTemplate.model_validate(decode(raw))
-    fields={k:ui.pop(k) for k in REQUIRED_FIELDS if k in ui}
-    if fields:
-        manifest.setdefault('ui_protocol',protocol(fields))
-    labels={**default_ui(s,name),**ui}
+def normalize_ui(s,name,ui,manifest):
+    """Canonical input contract shared by inline, directory and archive Mods."""
+    from engine.ui_schema import split_protocol
+    ui,compiled=split_protocol(ui,manifest.get('ui_protocol'))
+    if compiled:
+        manifest['ui_protocol']=compiled
+    return {**default_ui(s,name),**ui}
+
+
+def directory_docs(raw,ui,manifest,name,origin,path=None,origins=None):
+    origins=origins or ({},{})
+    from schemas import ScenarioTemplate,UITemplate
+    from pydantic import ValidationError
+    def validate(cls,data,sources,label):
+        try:
+            return cls.model_validate(data)
+        except ValidationError as exc:
+            if not sources:
+                raise
+            error=exc.errors()[0]
+            key=tuple(map(str,error['loc']))
+            where=source_of(sources,key,label)
+            if not key:
+                where+=f" ({', '.join(sorted(set(sources.values())))})"
+            raise ValueError(f"{where}: {'.'.join(key)} {error['msg']}") from exc
+    s=validate(ScenarioTemplate,decode(raw),origins[0],'world.yaml')
+    labels=normalize_ui(s,name,ui,manifest)
+    if origins[1]:
+        display=validate(UITemplate,labels,origins[1],'ui.yaml')
+        try:
+            display.match(s)
+        except ValueError as exc:
+            raise ValueError(f"ui.yaml ({', '.join(sorted(set(origins[1].values())))}): {exc}") from exc
     return dict(name=name,origin=origin,path=path,manifest=manifest,scenario=raw,
                 ui=yaml.safe_dump(labels,allow_unicode=True,sort_keys=False))
 
@@ -212,7 +336,13 @@ def archive_docs(z,name,origin):
     src='scenario.yaml' if 'scenario.yaml' in names else 'world.yaml'
     if not {src,'ui.yaml'}<=set(names):
         raise ValueError('expected a YAML, or world and UI files')
+    used=set()
+    origins=({}, {})
+    scenario=assemble(text(src),src,text,used,origins[0])
+    ui=assemble(text('ui.yaml'),'ui.yaml',text,used,origins[1])
     for k in names:
+        if k.casefold() in used:
+            continue
         if k not in {src,'ui.yaml','manifest.json','ui/protocol.yaml'} and not (
                 k.startswith('assets/') and k.lower().endswith(('.png','.gif','.jpeg','.jpg','.webp'))):
             raise ValueError('unexpected ZIP member')
@@ -220,10 +350,10 @@ def archive_docs(z,name,origin):
     if not isinstance(manifest,dict) or set(manifest)&{'engine','events','hooks','hook_file','hook_sha256'}:
         raise ValueError('expected a data-only manifest')
     if 'ui/protocol.yaml' in names:
-        manifest['ui_protocol']=protocol(decode(text('ui/protocol.yaml')))
-    opts=decode(text(src)).get('runtime') or {}
+        merge_protocol(manifest,decode(text('ui/protocol.yaml')))
+    opts=decode(scenario).get('runtime') or {}
     if not isinstance(opts,dict):
         raise ValueError('runtime must be a mapping')
     if opts.get('parser')=='hook' or (_sb() and opts.get('parser')=='model'):
         raise SandboxLimitError('sandbox_external_code_forbidden','unsafe archive parser',status=403)
-    return directory_docs(text(src),decode(text('ui.yaml')),manifest,name,origin)
+    return directory_docs(scenario,decode(ui),manifest,name,origin,origins=origins)

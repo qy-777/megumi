@@ -157,5 +157,13 @@ __all__ = ["SANDBOX_ENV", "SandboxLimits", "LIMITS", "configure_from_env",
 
 
 def enforce_shape(s):
-    if (len(s.actors)>12 or len(s.edges)>32 or len(s.action_pool())>64 or s.signal_count>32):
+    # Keep the original envelope for small graphs. Bound dense worlds by
+    # physical edge-steps and matrix cells as well as absolute fan-out.
+    edges=len(s.edges)
+    steps=s.rounds*max(1,len(s.runtime.phases) if s.runtime else 1)
+    if edges>32 and (edges>64 or edges*steps>512 or edges*s.signal_count**2>32*32**2):
+        raise SandboxLimitError('sandbox_limit_exceeded',
+            'dense world exceeds 64 edges, 512 edge-steps or 32768 matrix cells per layer',
+            status=400,field_path='edges',edges=edges,steps=steps)
+    if (len(s.actors)>12 or len(s.action_pool())>64 or s.signal_count>32):
         raise SandboxLimitError('sandbox_limit_exceeded','sandbox world size exceeded',status=400)

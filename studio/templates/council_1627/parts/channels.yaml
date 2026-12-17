@@ -1,0 +1,99 @@
+edges:
+- source: regent
+  target: clerk
+  detection: 0.9
+  disclosure: 0.85
+- source: regent
+  target: guard
+  detection: 0.9
+  disclosure: 0.85
+- source: regent
+  target: envoy
+  detection: 0.9
+  disclosure: 0.85
+- source: clerk
+  target: regent
+  detection: 0.9
+  disclosure: 0.85
+- source: clerk
+  target: guard
+  detection: 0.9
+  disclosure: 0.85
+- source: clerk
+  target: envoy
+  detection: 0.9
+  disclosure: 0.85
+- source: guard
+  target: regent
+  detection: 0.9
+  disclosure: 0.85
+- source: guard
+  target: clerk
+  detection: 0.9
+  disclosure: 0.85
+- source: guard
+  target: envoy
+  detection: 0.9
+  disclosure: 0.85
+- source: envoy
+  target: regent
+  detection: 0.9
+  disclosure: 0.85
+- source: envoy
+  target: clerk
+  detection: 0.9
+  disclosure: 0.85
+- source: envoy
+  target: guard
+  detection: 0.9
+  disclosure: 0.85
+runtime:
+  groups:
+    hall:
+    - regent
+    - clerk
+    - guard
+    - envoy
+    account:
+    - clerk
+    - regent
+    letter:
+    - envoy
+    - regent
+  channels:
+    release:
+    - hall
+    seal:
+    - hall
+    ferry:
+    - hall
+    escort:
+    - hall
+    check:
+    - hall
+    issue:
+    - hall
+    signal:
+    - hall
+    warn:
+    - account
+    boat:
+    - hall
+    ship:
+    - hall
+    watch:
+    - hall
+    guide:
+    - hall
+    raft:
+    - hall
+    crew:
+    - hall
+    count:
+    - hall
+    plea:
+    - letter
+  observed_routes:
+    hall: hall
+    account: private
+    letter: private

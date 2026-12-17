@@ -1,0 +1,110 @@
+runtime:
+  initial_state:
+    safe: 0
+    grain: 0
+    cargo: 0
+    reserve: 3
+    shortage: 0
+  payoffs:
+    regent: safe
+    clerk: reserve
+    guard: cargo
+    envoy: safe
+  renewable:
+  - seal
+  - dispatch
+  effects:
+  - actions:
+    - release
+    add:
+      grain: 2
+  - actions:
+    - seal
+    add:
+      reserve: 2
+  - actions:
+    - ferry
+    add:
+      safe: 1
+  - actions:
+    - escort
+    add:
+      cargo: 1
+  - actions:
+    - check
+    add:
+      reserve: 1
+  - actions:
+    - issue
+    add:
+      grain: 1
+  - actions:
+    - signal
+    add:
+      cargo: 1
+  - actions:
+    - warn
+    add:
+      reserve: 1
+  - actions:
+    - boat
+    add:
+      safe: 1
+  - actions:
+    - ship
+    add:
+      cargo: 1
+  - actions:
+    - watch
+    add:
+      reserve: 1
+  - actions:
+    - guide
+    add:
+      safe: 1
+  - actions:
+    - raft
+    add:
+      safe: 1
+  - actions:
+    - crew
+    add:
+      cargo: 1
+  - actions:
+    - count
+    add:
+      safe: 1
+  - actions:
+    - plea
+    add:
+      grain: 1
+  - actions:
+    - release
+    - ship
+    add:
+      cargo: 2
+  - actions:
+    - ferry
+    - boat
+    add:
+      safe: 2
+  - actions:
+    - seal
+    - issue
+    set_state:
+      shortage: 1
+    delay: 1
+  observation:
+  - resources
+  visible_fields:
+    regent:
+    - safe
+    clerk:
+    - reserve
+    guard:
+    - cargo
+    envoy:
+    - safe
+  allow_saves: true
+  save_slots: 2
+  allow_takeover: true

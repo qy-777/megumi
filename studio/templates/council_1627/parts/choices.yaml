@@ -1,0 +1,44 @@
+actions:
+  release: 发仓票，放粮出库
+  seal: 封仓验数，留粮到天亮
+  ferry: 发红签，派船去接人
+  escort: 发红签，把船留给粮队
+  check: 照灯盘点湿粮
+  issue: 签押出米，事后补账
+  signal: 给渡口送去仓单
+  warn: 私下递上缺粮的底账
+  boat: 派水手进村接人
+  ship: 点人装粮过河
+  watch: 留人守仓门
+  guide: 给堤上的人点起引灯
+  raft: 拆门板，扎渡筏
+  crew: 叫上村里的船工卸粮
+  count: 挨家挨户点名
+  plea: 把饥户的名单单独递进内堂
+  idle: 搁笔，等下一封信
+stage:
+  notes:
+    release: 筹粮出库
+    seal: 保住余粮
+    ferry: 接应堤上百姓
+    escort: 安排粮船
+    check: 保住余粮
+    issue: 筹粮出库
+    signal: 安排粮船
+    warn: 保住余粮
+    boat: 接应堤上百姓
+    ship: 安排粮船
+    watch: 保住余粮
+    guide: 接应堤上百姓
+    raft: 接应堤上百姓
+    crew: 安排粮船
+    count: 接应堤上百姓
+    plea: 筹粮出库
+  channels:
+    hall: 堂议
+    account: 密账
+    letter: 密信
+  resources:
+    seal: 正印
+    dispatch: 急签
+    oil: 灯油

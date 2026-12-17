@@ -5,6 +5,8 @@ import {createCanvas,loadImage} from '@napi-rs/canvas'
 import {JSDOM} from 'jsdom'
 import {createServer} from 'node:http'
 import {parse} from 'yaml'
+import {needsSession,playerView} from './player-view.js'
+import {planMenu} from './menu.js'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {setTimeout as pause} from 'node:timers/promises'
@@ -32,6 +34,35 @@ window.confirm=()=>true
 const request=globalThis.fetch
 globalThis.fetch=(path,opt)=>request(new URL(path,base),opt)
 const templates=await (await fetch('/api/templates')).json()
+// Changing hidden facts must not change a single byte of the render input.
+{
+  const sample=templates.find(x=>parse(x.ui).stage?.feature)
+  const s=parse(sample.scenario),u=parse(sample.ui),ids=Object.keys(s.actors)
+  const event={id:'0/a/0',sender:1,symbol:'⊥',route:'direct',turn:0}
+  const info={actor:0,turn:1,events:[event],budget:[1],resource_names:['slot'],visible:{}}
+  const before=playerView({s,u,pending:{info,legal:[['idle']]}})
+  assert.ok(Object.isFrozen(before.info))
+  const hidden='UNAUTHORIZED'
+  s.runtime.initial_state={hidden:923}
+  s.actors[ids[1]].persona=hidden
+  info.internal=hidden
+  event.text=hidden
+  event.action_id=hidden
+  event.truth=1
+  const after=playerView({s,u,pending:{info,legal:[['idle']]}})
+  assert.deepEqual(after,before)
+  assert.ok(!JSON.stringify(after).includes(hidden))
+  assert.equal(before.lines.length,1)
+  assert.equal(before.lines[0].missing,true)
+  assert.equal(needsSession(s,{}),true)
+  const legal=[['idle'],['a'],['b'],['a','a'],['a','b']]
+  assert.deepEqual(planMenu(legal,['b','a']).exact,['a','b'])
+  assert.deepEqual(planMenu(legal,['a','a']).exact,['a','a'])
+  assert.equal(planMenu(legal,['idle','b']).exact,null)
+  assert.equal(planMenu(legal,['a','a','a']).exact,null)
+  assert.equal(planMenu(legal,['b']).next.has('b'),false)
+  console.log('PlayerView: hidden fields, missing text and legal multiset projection PASS')
+}
 const ui=parse(templates[0].ui)
 const scenario=parse(templates[0].scenario)
 await import('./dist'+document.querySelector('script').getAttribute('src'))
@@ -420,15 +451,18 @@ click('调参 (Tune)')
 await until(()=>$('.tune'))
 if(!$('.mods [aria-label="导入 .megumi"]'))click('Mod 库')
 await until(()=>$('.mods [aria-label="导入 .megumi"]'))
-const simpleName='single'+Date.now()
+const simpleName='single_'+Date.now()
 const yamlInput=$('.mods [aria-label="导入 .megumi"]')
 assert.match(yamlInput.accept,/\.yaml/)
 const oneFile=JSON.stringify({rounds:2,actors:{sender:{budget:1,send:1},reader:{budget:0}},
   edges:[{source:'sender',target:'reader',detection:1}],controls:{visibility:1,verification:0,audit:0},
   noise:[1,1,1],runtime:{allow_saves:true},ui:{title:'single test',layout_preset:'chat_feed'}})
-Object.defineProperty(yamlInput,'files',{value:[new window.File([oneFile],simpleName+'.yaml')],configurable:true})
+Object.defineProperty(yamlInput,'files',{value:[new window.File([oneFile],simpleName.replace('_','-')+'.yaml')],configurable:true})
 yamlInput.dispatchEvent(new Event('change',{bubbles:true}))
 await until(()=>$('.mods select')?.value===simpleName)
+edit('搜索世界',simpleName.replace('_','-')+'.yaml')
+await until(()=>$('.mods ul button')?.textContent.includes(simpleName))
+edit('搜索世界','')
 download=null
 click('导出 YAML')
 await until(()=>download)
@@ -453,4 +487,79 @@ click('自动围观')
 await until(()=>$('.seatbox').textContent.includes('下载战报'))
 await importDownload()
 console.log('Single YAML upload, YAML/ZIP download, opt-in save, load and replay PASS')
+await until(()=>$('.featureEntry'))
+$('.featureEntry').click()
+await until(()=>$$('.stCast button').length===8)
+assert.equal($('.st img'),null)
+const reachChoices=async (round,actor)=>{
+  await until(()=>$('.vnPanel')&&$('.stRow strong')?.textContent.includes(round+' ·'))
+  assert.match($('.vnTools').textContent,new RegExp(actor+' 视角'))
+  assert.equal($('.stReview'),null)
+  assert.equal($('.stChoose'),null)
+  assert.doesNotMatch($('.stInbox').textContent,/你的理解|一次接触/)
+  $('.skipLines').click()
+  await until(()=>$('.stChoose button[data-action]:not(:disabled)'))
+}
+const mainRole=$('.stCast strong').textContent
+assert.ok($$('.stPrologue p').length>=3)
+click('视角开始')
+let missingCount=0,beforeLabel
+for(let turn=1;turn<=8;turn++){
+  await reachChoices('0'+turn,mainRole)
+  assert.equal($('.stChoose select'),null)
+  assert.ok($('.stGuide').textContent.includes('同时'))
+  assert.ok(!$('.stInbox').textContent.includes('还没有新消息'))
+  if(turn>1){
+    assert.ok($('.stInbox .stRead').textContent.includes('已列入片尾'))
+    assert.ok(!$('.stChoose').textContent.includes('补署名'))
+    assert.ok(!$('.stChoose').textContent.includes('写进片尾'))
+    if(turn===2){
+      assert.equal($('.stReceipt strong').textContent,beforeLabel)
+      assert.ok($('.stInbox').textContent.includes('路过时看见'))
+      assert.ok($('.stInbox').textContent.includes('没能加载出正文'))
+      assert.doesNotMatch($('.stInbox').textContent,/你的理解|一次接触/)
+    }
+    for(const row of $$('.stHidden')){
+      missingCount++
+      assert.match(row.textContent,/内容不可见/)
+      assert.ok(!row.textContent.includes('一次接触'))
+    }
+  }
+  if(turn===1){
+    const rename=$$('.stChoose button').find(b=>b.querySelector('strong').textContent.includes('写进片尾'))
+    beforeLabel=rename.querySelector('strong').textContent
+    rename.click()
+  }else $('.stChoose button[data-action]').click()
+  if(turn===4){
+    await until(()=>$('.vnPanel')&&$('.stRow strong')?.textContent.includes('04 ·'))
+    $('.skipLines').click()
+    await until(()=>$$('.stBreak .stPrimary:not(:disabled)').length===2)
+    $('.stBreak .stPrimary').click()
+    for(let i=1;i<=3;i++){
+      await reachChoices('0'+i,mainRole)
+      assert.equal($('.stCast'),null)
+      $('.stChoose button[data-action]').click()
+    }
+    await until(()=>$('.vnPanel')&&$('.stRow strong')?.textContent.includes('03 ·'))
+    $('.skipLines').click()
+    await until(()=>$('.sceneExit:not(:disabled)'))
+    assert.equal($('.stReview'),null)
+    $('.sceneExit').click()
+  }
+}
+await until(()=>$('.vnPanel')&&$('.stRow strong')?.textContent.includes('08 ·'))
+$('.skipLines').click()
+await until(()=>$('.sceneExit:not(:disabled)'))
+assert.equal($('.stReview'),null)
+$('.sceneExit').click()
+await until(()=>$('.stReview'))
+download=null
+click('保存复盘卡')
+await until(()=>download)
+assert.deepEqual([...download.slice(0,4)],[137,80,78,71])
+click('换个视角')
+await until(()=>$$('.stCast button').length===8)
+assert.ok(missingCount>0)
+console.log('Stage: one-time action, receipt and missing-content descriptions PASS')
+console.log('Stage: 8 seats, nested 3-turn session, return and PNG PASS')
 window.close()

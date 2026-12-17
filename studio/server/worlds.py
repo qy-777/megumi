@@ -74,7 +74,7 @@ def ui_config(name):
     Mod can never take down /api/worlds/reload.
     """
     found = find(name)
-    from engine.ui_schema import DEFAULT_PROTOCOL, validate_ui_protocol
+    from engine.ui_schema import DEFAULT_PROTOCOL
     result = dict(name=name, available=False, custom=False, theme={}, labels={},
                   hidden=[], hud=[], entry=None, script=None, diagnostics=[],
                   protocol=dict(DEFAULT_PROTOCOL), protocol_file=None,
@@ -82,7 +82,7 @@ def ui_config(name):
     cached=(temporary_library.get() or {}).get(name)
     if cached or (found and found[0].is_file()):
         item=cached or read(name)
-        proto=item.get('protocol') or (item['manifest'].get('ui_protocol') if item.get('single') else None)
+        proto=item.get('protocol') or item['manifest'].get('ui_protocol')
         if proto:
             result.update(protocol=proto,protocol_file='ui',theme={'accent':proto['theme']['accent']})
         return result
@@ -121,47 +121,18 @@ def ui_config(name):
     from engine.adapter import _sb
     result['custom'] = bool(config.get('custom', False)) and not _sb()
     # --- declarative UI protocol (plain data, never evaluated) -------------
-    protocol_raw, protocol_file = None, None
-    for candidate in ('protocol.yaml', 'ui.yaml'):
-        path = ui_dir / candidate
-        if not path.is_file():
-            continue
-        protocol_file = f'ui/{candidate}'
-        try:
-            text = path.read_text(encoding='utf8')
-            if len(text) > UI_MAX_ENTRY:
-                raise ValueError('UI 协议文件过大')
-            protocol_raw = yaml.safe_load(text)
-        except (ValueError, OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
-            result['protocol_diagnostics'].append(
-                dict(file=protocol_file, field_path='ui_protocol',
-                     error_code='invalid_document',
-                     violated_invariant='ui_protocol must be a YAML mapping',
-                     expected_example=DEFAULT_PROTOCOL, message=str(exc)))
-            protocol_raw = {}
-        break
-    root=folder/'ui.yaml'
-    if protocol_raw is None and root.is_file() and not root.is_symlink():
-        from engine.ui_schema import REQUIRED_FIELDS
-        try:
-            doc=yaml.safe_load(root.read_text('utf8'))
-            if isinstance(doc,dict) and 'layout_preset' in doc:
-                protocol_raw={k:doc[k] for k in REQUIRED_FIELDS if k in doc}
-                protocol_file='ui.yaml'
-        except (OSError, ValueError, yaml.YAMLError) as exc:
-            result['diagnostics'].append(str(exc))
-    if protocol_raw is None and isinstance(config.get('ui_protocol'), dict):
-        protocol_raw, protocol_file = config['ui_protocol'], 'ui/manifest.json'
-    if protocol_raw is not None:
-        proto, violations = validate_ui_protocol(protocol_raw, strict=True,
-                                                 file=protocol_file)
-        result['protocol'] = proto.to_dict()
-        result['protocol_file'] = protocol_file
-        result['protocol_diagnostics'].extend(violations)
-        # Smooth fallback: legacy declarative theme wins; the protocol theme
-        # only fills in when the Mod has no legacy appearance block.
-        if not result['theme']:
-            result['theme'] = dict(accent=proto.theme['accent'])
+    # The loader owns the canonical protocol for every package shape.
+    protocol_file='ui/protocol.yaml' if (ui_dir/'protocol.yaml').is_file() else 'ui.yaml'
+    try:
+        compiled=read(name)['manifest'].get('ui_protocol')
+        if compiled:
+            result.update(protocol=compiled,protocol_file=protocol_file)
+            if not result['theme']:
+                result['theme']={'accent':compiled['theme']['accent']}
+    except (ValueError,OSError,TypeError) as exc:
+        result['protocol_diagnostics'].append(dict(file=protocol_file,field_path='ui_protocol',
+            error_code='invalid_document',violated_invariant='invalid UI protocol',
+            expected_example=DEFAULT_PROTOCOL,message=str(exc)))
     if _sb():
         return result
     entry = str(config.get('entry', 'index.js'))
@@ -252,7 +223,13 @@ def clone(source_id, new_id, title):
         ui['title'] = title.strip()
         raw = yaml.safe_dump(ui, allow_unicode=True, sort_keys=False)
         check_docs(item['scenario'], raw)
-        (stage / 'ui.yaml').write_text(raw, encoding='utf8')
+        ui_file=stage/'ui.yaml'
+        if ui_file.exists() and 'modules' in (yaml.safe_load(ui_file.read_text('utf-8-sig')) or {}):
+            doc=yaml.safe_load(ui_file.read_text('utf-8-sig'))
+            if 'title' in doc:
+                doc['title']=title.strip()
+                raw=yaml.safe_dump(doc,allow_unicode=True,sort_keys=False)
+        ui_file.write_text(raw, encoding='utf8')
         manifest = dict(item['manifest'], name=new_id, title=ui['title'])
         (stage / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf8')
         # Annotated, disabled-by-default extension scaffold for new Mods.
@@ -339,6 +316,7 @@ def package(name, scenario=None, ui=None, *, protocol=None):
         if entry is None:
             raise ValueError('未知世界')
         scenario, ui = entry['scenario'], entry['ui']
+        protocol=protocol or entry['manifest'].get('ui_protocol')
     else:
         check_docs(scenario, ui)
     s, u = check_docs(scenario, ui)
@@ -395,6 +373,9 @@ def _temporary(item):
 
 def install_single(name,raw):
     from engine.adapter import _sb
+    # Convert downloaded filenames to portable IDs without changing file contents.
+    if re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,31}',name):
+        name=name.replace('-','_')
     item=single_document(raw,name)
     s,u=check_docs(item['scenario'],item['ui'])
     item.update(title=u.title,summary=u.intro[:200])
@@ -425,7 +406,7 @@ def portable(name,source,scenario,ui,fmt):
     if entry and (entry['manifest'].get('engine') or entry['manifest'].get('hook_file')):
         raise ValueError('本地 Python 扩展不能作为纯数据包导出')
     found=find(source)
-    if found and found[0].is_dir() and any((found[0]/p).exists() for p in ('assets','ui')):
+    if found and found[0].is_dir() and any((found[0]/p).is_dir() and any((found[0]/p).iterdir()) for p in ('assets','ui')):
         raise ValueError('附带资源或自定义界面，请使用 .megumi')
     check_docs(scenario,ui)
     doc=yaml.safe_load(scenario)
@@ -447,6 +428,24 @@ def _archive(z,filename):
     from engine.adapter import _sb
     from runtime.files import archive_members
     names=archive_members(z)
+    if any(k.startswith('parts/') for k in names):
+        from runtime.files import archive_docs
+        item=archive_docs(z,Path(filename).stem,'mod')
+        manifest=item['manifest']
+        name=manifest.get('name',Path(filename).stem)
+        if _sb() and any(k.startswith('assets/') for k in names):
+            _executable('沙箱只允许纯数据包')
+        # Use the regular install path, including all sandbox checks, on flat data.
+        out=io.BytesIO()
+        with zipfile.ZipFile(out,'w') as flat:
+            flat.writestr('manifest.json',json.dumps(dict(manifest,name=name)))
+            flat.writestr('world.yaml',item['scenario'])
+            flat.writestr('ui.yaml',item['ui'])
+            for k in names:
+                if k.startswith('assets/') or k=='ui/protocol.yaml':
+                    flat.writestr(k,z.read(k))
+        with zipfile.ZipFile(out) as flat:
+            return _archive(flat,filename)
     if len(names)==1 and '/' not in names[0] and names[0].lower().endswith(YAML_SUFFIXES):
         member=names[0]
         return install_single(Path(member).stem,z.read(member).decode('utf-8-sig'))
@@ -471,6 +470,11 @@ def _archive(z,filename):
     if any(k in manifest for k in ('engine','events','hook_file','hooks','hook_sha256')):
         _executable('上传包不允许挂接外部引擎或钩子')
     scenario,ui=(z.read(n).decode('utf-8-sig') for n in (scenario_file,'ui.yaml'))
+    from runtime.files import directory_docs,decode,merge_protocol
+    if 'ui/protocol.yaml' in names:
+        merge_protocol(manifest,decode(z.read('ui/protocol.yaml').decode('utf-8-sig'),'ui/protocol.yaml'))
+    normalized=directory_docs(scenario,decode(ui,'ui.yaml'),manifest,'world','mod')
+    ui=normalized['ui']
     s,u=check_docs(scenario,ui)
     if s.runtime and s.runtime.parser=='hook':
         _executable('上传包不允许 Python 解析器')
@@ -484,15 +488,8 @@ def _archive(z,filename):
         sandbox.enforce_limits(sandbox_mode=True,turns=s.rounds*(len(s.runtime.phases) or 1) if s.runtime else s.rounds)
         item=dict(name=name,origin='mod',title=u.title,summary=u.intro[:200],
                   manifest=manifest,scenario=scenario,ui=ui,path=None)
-        if 'ui/protocol.yaml' in names:
-            from engine.ui_schema import validate_ui_protocol
-            text=z.read('ui/protocol.yaml').decode('utf-8-sig')
-            if len(text)>32000 or any(isinstance(e,yaml.AliasEvent) for e in yaml.parse(text)):
-                raise ValueError('invalid UI protocol')
-            proto,errors=validate_ui_protocol(yaml.safe_load(text),strict=True)
-            if errors:
-                raise ValueError('invalid UI protocol')
-            item['protocol']=manifest['ui_protocol']=proto.to_dict()
+        if 'ui_protocol' in manifest:
+            item['protocol']=manifest['ui_protocol']
         _temporary(item)
         urls=[]
     else:

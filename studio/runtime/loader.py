@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[1] / 'templates'
 
 def parse(scenario, ui):
     s = ScenarioTemplate.model_validate(decode(scenario,'world.yaml'))
-    u = UITemplate.model_validate(decode(ui,'ui.yaml'))
+    from runtime.files import normalize_ui
+    u = UITemplate.model_validate(normalize_ui(s,'world',decode(ui,'ui.yaml'),{}))
     u.match(s)
     return s,u
 
@@ -35,12 +36,16 @@ def folder_for(world_id):
 
 def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only=False):
     from engine.sandbox import effective
+    from engine.ui_schema import split_protocol
+    manifest = dict(docs.get('manifest') or {})
+    _,protocol=split_protocol(decode(docs['ui'],'ui.yaml'),manifest.get('ui_protocol'))
+    if protocol:
+        manifest['ui_protocol']=protocol
     scenario, ui = parse(docs['scenario'], docs['ui'])
     settings, overrides = settings or {}, overrides or {}
     scenario = tune(scenario, ui, settings)
     apply_overrides(scenario, overrides)
     folder = docs.get('folder', docs.get('path'))
-    manifest = dict(docs.get('manifest') or {})
     hook = Path(folder)/'hooks.py' if folder and Path(folder).is_dir() else None
     local_parser=scenario.runtime and (scenario.runtime.parser=='hook' or
                                        'objective' in scenario.runtime.observation)
@@ -54,6 +59,7 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
         spec['hook_sha256']=manifest['hook_sha256']
     # Ordered actor names matter for action logs despite stable random coordinates.
     physics = hash_config(SEMANTICS, list(scenario.actors), scenario.model_dump(mode='json'), spec)
+    # Slot integrity covers the installed protocol. Playback preferences are local.
     digest = hash_config(physics, manifest.get('ui_protocol',{}))
     opts = scenario.runtime
     if data_only and opts and (opts.parser=='hook' or 'objective' in opts.observation) and not effective(sandbox):

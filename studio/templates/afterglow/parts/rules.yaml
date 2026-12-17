@@ -1,0 +1,317 @@
+runtime:
+  initial_state:
+    progress: 0
+    voice: 0
+    art: 0
+    words: 0
+    offer: 0
+    signed: 0
+    checks: 0
+    rumor: 0
+    promised: 0
+    due: 0
+    missed: 0
+    credit: 0
+    talk: 0
+    posted: 0
+    terms: 0
+    screened: 0
+  payoffs:
+    zhou: progress
+    ning: voice
+    tang: art
+    yu: words
+    yan: signed
+    chen: progress
+    qiao: checks
+    bai: checks
+  effects:
+  - actions:
+    - build
+    add:
+      progress: 3
+  - actions:
+    - pledge
+    set_state:
+      promised: 1
+  - actions:
+    - pledge
+    set_state:
+      due: 1
+    delay: 2
+  - actions:
+    - credit
+    set_state:
+      credit: 1
+  - actions:
+    - explain
+    add:
+      talk: 1
+  - actions:
+    - mix
+    add:
+      progress: 1
+  - actions:
+    - ask
+    add:
+      voice: 1
+  - actions:
+    - mute
+    add:
+      voice: -1
+  - actions:
+    - draw
+    add:
+      progress: 1
+      art: 1
+  - actions:
+    - sign
+    set_state:
+      signed: 1
+    at_least:
+      offer: 1
+  - actions:
+    - wait
+    add:
+      art: 1
+  - actions:
+    - write
+    add:
+      progress: 1
+      words: 1
+  - actions:
+    - argue
+    add:
+      words: 1
+    below:
+      credit: 1
+  - actions:
+    - listen
+    add:
+      rumor: -1
+  - actions:
+    - offer
+    set_state:
+      offer: 1
+  - actions:
+    - raisePay
+    set_state:
+      offer: 1
+  - actions:
+    - close
+    set_state:
+      offer: 0
+  - actions:
+    - extend
+    add:
+      progress: 1
+  - actions:
+    - inspect
+    add:
+      checks: 1
+  - actions:
+    - reject
+    add:
+      progress: -1
+  - actions:
+    - clarify
+    add:
+      rumor: -1
+      checks: 1
+  - actions:
+    - relay
+    add:
+      checks: 1
+  - actions:
+    - deliver
+    add:
+      voice: 1
+    at_least:
+      credit: 1
+  - actions:
+    - post
+    add:
+      rumor: 2
+  - actions:
+    - retract
+    add:
+      rumor: -1
+  - actions:
+    - withhold
+    add:
+      checks: 1
+  - add:
+      voice: -3
+      progress: -3
+    set_state:
+      due: 0
+      missed: 1
+    at_least:
+      due: 1
+    below:
+      credit: 1
+  - add:
+      voice: 3
+    set_state:
+      due: 0
+    at_least:
+      due: 1
+      credit: 1
+  - add:
+      progress: -1
+    at_least:
+      signed: 1
+  - actions:
+    - draw
+    add:
+      progress: -1
+    at_least:
+      signed: 1
+  - add:
+      voice: 1
+    at_least:
+      credit: 1
+  - add:
+      progress: -1
+    at_least:
+      rumor: 4
+  - actions:
+    - post
+    set_state:
+      posted: 1
+  - actions:
+    - retract
+    set_state:
+      posted: 0
+  - actions:
+    - raisePay
+    set_state:
+      terms: 1
+  - actions:
+    - close
+    set_state:
+      terms: 0
+  - actions:
+    - screen
+    set_state:
+      screened: 1
+    add:
+      voice: 1
+  - actions:
+    - screen
+    - mix
+    add:
+      progress: 1
+  renewable:
+  - slot
+  allow_saves: true
+  allow_takeover: true
+  save_slots: 3
+  observation:
+  - resources
+  belief_probe:
+    deal:
+      metric: brier
+      state: signed
+  exports:
+  - progress
+  - signed
+  - terms
+  imports:
+    signed:
+      min: 0
+      max: 1
+  links:
+  - id: stairs
+    at_step: 4
+    target: nightcall
+    enter:
+      progress:
+        from: progress
+      deal:
+        from: signed
+      price:
+        from: terms
+    return:
+      signed:
+        from: deal
+  visible_fields:
+    zhou:
+    - progress
+    - credit
+    - promised
+    - due
+    - missed
+    - talk
+    - screened
+    ning:
+    - progress
+    - credit
+    tang:
+    - progress
+    - credit
+    - signed
+    - terms
+    yu:
+    - progress
+    - credit
+    yan:
+    - offer
+    - signed
+    - terms
+    chen:
+    - progress
+    - credit
+    qiao:
+    - progress
+    - credit
+    bai:
+    - progress
+    - credit
+    - posted
+  availability:
+    credit:
+      below:
+        credit: 1
+    pledge:
+      below:
+        credit: 1
+        promised: 1
+      remaining: 3
+    sign:
+      at_least:
+        terms: 1
+      below:
+        signed: 1
+    close:
+      at_least:
+        offer: 1
+      below:
+        signed: 1
+    offer:
+      below:
+        offer: 1
+        signed: 1
+    raisePay:
+      below:
+        signed: 1
+        terms: 1
+      at_least:
+        offer: 1
+    deliver:
+      at_least:
+        credit: 1
+    post:
+      below:
+        posted: 1
+    retract:
+      at_least:
+        posted: 1
+    explain:
+      below:
+        talk: 1
+    screen:
+      at_least:
+        credit: 1
+      below:
+        screened: 1

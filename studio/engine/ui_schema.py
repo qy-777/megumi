@@ -186,3 +186,29 @@ def validate_ui_protocol(raw: Any, *, strict: bool = False,
 __all__ = ["LAYOUT_PRESETS", "THEME_KEYS", "THEME_MODES", "ACTION_TAGS",
            "REQUIRED_FIELDS", "DEFAULT_PROTOCOL", "EXAMPLES", "UIProtocol",
            "validate_ui_protocol"]
+
+
+def split_protocol(ui, external=None):
+    """One schema at every data entry. Legacy flat keys become protocol fields."""
+    ui=dict(ui)
+    inline=ui.pop('protocol',{})
+    if not isinstance(inline,dict) or set(inline)-set(REQUIRED_FIELDS):
+        raise ValueError('ui.yaml: invalid protocol keys')
+    fields={k:ui.pop(k) for k in REQUIRED_FIELDS if k in ui}
+    if fields.keys() & inline.keys():
+        raise ValueError('ui.yaml: duplicate protocol fields')
+    fields.update(inline)
+    def checked(data):
+        if not isinstance(data,dict) or set(data)-set(REQUIRED_FIELDS):
+            raise ValueError('invalid UI protocol keys')
+        cfg,errors=validate_ui_protocol(data)
+        if errors:
+            raise ValueError('invalid UI protocol: '+errors[0]['field_path'])
+        return cfg.to_dict()
+    base=checked(external) if external is not None else None
+    if fields:
+        cfg=checked(fields)
+        if base and base!=cfg:
+            raise ValueError('ui.yaml: conflicting protocol declarations')
+        base=cfg
+    return ui,base

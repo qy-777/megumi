@@ -80,6 +80,16 @@ def scripted_choice(s,i,legal,info,draw,verify):
     if not pool:
         return legal[0]
     idle=next((a for a in pool if a.silent),pool[0])
+    # A response can use last turn's perceived symbols and explicitly readable facts only.
+    for rule in actor.reactions:
+        if any(info.get('visible',{}).get(k)!=v for k,v in rule.when.items()):
+            continue
+        if rule.sender and not any(when==t-1 and src==list(s.actors).index(rule.sender)
+                                   and str(v) in rule.signals for when,src,v in visible):
+            continue
+        if any(rule.choose.get(a.id,0)>0 for a in pool):
+            row=rule.choose
+            break
     if row:
         target=draw*sum(row.get(a.id,0) for a in pool)
         for action in pool:
@@ -127,6 +137,9 @@ class WorldCompiler:
         matrices=self.matrices.get((i,j))
         if matrices is None:
             return {CONTACT:1.}
+        opts=self.scenario.runtime
+        if layer=='in' and opts and self.names[j] in opts.contact_traces.get(actions[i],()):
+            return {CONTACT:1.}
         if layer=='out' and self.audit(actions[i],i,len(H),rng)[0]:
             u=0
         row=matrices[('out','base','in').index(layer)][int(u)]
@@ -171,6 +184,24 @@ class WorldCompiler:
             if set(options.channels)-set(b.actions) or set(options.rules.values())-set(b.actions):
                 raise ValueError('unknown runtime action')
             groups={k:tuple(self.names.index(n) for n in members) for k,members in options.groups.items()}
+            if options.availability:
+                from .effects import AvailabilityMask
+                changes['feasible']=AvailabilityMask(b.feasible,options.availability)
+            if options.effects or options.renewable:
+                from .effects import Ledger
+                if 'resolver' in decl or 'gain' in decl:
+                    raise ValueError('declarative effects conflict with custom settlement')
+                axes=resource_layout(s)[0]
+                changes['resolver']=Ledger(tuple(options.effects),frozenset(axes.index(k) for k in options.renewable))
+            if options.payoffs:
+                from .effects import Outcomes
+                if 'preference' in decl or 'objective' in decl:
+                    raise ValueError('payoffs conflict with custom preference')
+                changes['preference']=Outcomes(tuple(options.payoffs.get(k) for k in self.names),changes['preference'])
+            if options.observed_routes and 'info' in decl:
+                raise ValueError('observation routes require standard private filter')
+            if options.contact_traces and ('channel' in decl or 'visibility' in decl):
+                raise ValueError('trace routing requires standard channels')
             if options.channels:
                 from dataclasses import replace
                 model=b.meta.get('action_model') or ActionModel()
@@ -180,6 +211,12 @@ class WorldCompiler:
                     for i,space in list(self.spaces.items()):
                         if not any(i in groups[n] for n in names):
                             self.spaces[i]=tuple(x for x in space if x!=a)
+                # Extend only the named action's receiver set after compiling sender masks.
+                for action,watchers in options.contact_traces.items():
+                    for group in options.channels[action]:
+                        if sum(group in g for g in options.channels.values())!=1:
+                            raise ValueError('use a dedicated group for contact traces')
+                        groups[group]=tuple(dict.fromkeys((*groups[group],*(self.names.index(k) for k in watchers))))
                 for allowed in self.spaces.values():
                     if not any(a.id in allowed and a.silent for a in s.action_pool()):
                         raise ValueError('group masks require an unrestricted silent action')
@@ -240,6 +277,8 @@ def prune(s,options,mask):
     doc=s.model_dump(mode='json')
     for k in removed:
         del doc['actors'][k]
+    for seat in doc['actors'].values():
+        seat['reactions']=[r for r in seat['reactions'] if r['sender'] not in removed]
     doc['edges']=[e for e in doc['edges'] if not removed.intersection((e['source'],e['target']))]
     if not doc['actors']:
         raise ValueError('请保留至少一个座位')
@@ -247,6 +286,8 @@ def prune(s,options,mask):
         doc['focus']=None
     runtime=doc['runtime']
     if runtime:
+        for k in removed:
+            runtime['visible_fields'].pop(k,None)
         for key,group in runtime['groups'].items():
             # Empty groups stay closed. Deleting a channel would make it public.
             runtime['groups'][key]=[x for x in group if x not in removed]

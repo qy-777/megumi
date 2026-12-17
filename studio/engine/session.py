@@ -209,6 +209,8 @@ class Session:
                         meta['rationale']=''
                     act,parsed=await resolve(b,info,legal,act,text,config,self.budget,getattr(seat,'transport',None))
                     record=dict(rationale='',retry_count=0,fallback=False,latency_ms=0,action_probs={})
+                    if opts and opts.availability:
+                        record['alternatives']=tuple(a[0] for a in legal if len(a)==1)
                     belief=score_beliefs(opts,meta.pop('belief',self.estimates.get(i)),ctx.world_state.state)
                     intent=act
                     act=execute(intent,legal,info,ctx.budgets[i],line.rng,t,i,
@@ -283,7 +285,8 @@ class Session:
             bundle['chain_hash']=chain_hash(bundle)
         decisions=[dict(intent=m['intent'],actual=m['actual'],trembled=m['trembled'],
                         logical_round=m['logical_round'],phase=m['phase'],turn=r.t,actor=i,rationale=m['rationale'],retry_count=m['retry_count'],
-                        fallback=m['fallback'],actions=[e.action_id for e in r.events[i]])
+                        fallback=m['fallback'],actions=[e.action_id for e in r.events[i]],
+                        **({'alternatives':m['alternatives']} if 'alternatives' in m else {}))
                    for r in h for i,m in r.decision_meta.items()]
         model_rows=[m for r in h for i,m in r.decision_meta.items() if isinstance(self.seats[i],LLMSeat)]
         usage=[m.get('token_usage') for m in model_rows]

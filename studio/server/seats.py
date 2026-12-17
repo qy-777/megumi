@@ -32,6 +32,7 @@ class Setup(BaseModel):
 
 
 class Start(Setup):
+    story: bool=False
     parent_id: str | None=None
     link_id: str | None=None
 
@@ -50,6 +51,19 @@ class Save(Slot):
 class Load(Slot):
     seats: dict[int,Literal['human','solver','cfr','llm','script','random']] | None=None
     template: str=Field(pattern=r'^[A-Za-z][A-Za-z0-9_]{0,31}$')
+
+
+class Invitation(BaseModel,extra='forbid'):
+    session_id: str
+
+
+class Rewind(Invitation):
+    step: int = Field(ge=0,strict=True)
+
+
+class Accept(BaseModel,extra='forbid'):
+    token: str = Field(min_length=24,max_length=80)
+    template: str
 
 
 class Return(BaseModel):
@@ -109,6 +123,8 @@ def install(app,resolve,limits,public):
     def open_session(req,checkpoint=None):
         ctx,seats=setup(req)
         b=ctx['bindings']
+        if req.story and list(req.seats.values()).count('human')!=1:
+            raise HTTPException(400,'连续视角需要一位玩家')
         if checkpoint is not None and checkpoint.bundle['config_hash']!=ctx['config_hash']:
             raise HTTPException(409,'世界已变化')
         if bool(req.parent_id)!=bool(req.link_id) or (req.previous and req.parent_id):
@@ -142,6 +158,16 @@ def install(app,resolve,limits,public):
             prior=sessions.get(req.parent_id)
             if not prior or req.parent_id in chains:
                 raise HTTPException(400,'invalid parent')
+            origin=specs[req.parent_id]
+            if origin.get('story') or req.story:
+                if not (origin.get('story') and req.story):
+                    raise HTTPException(400,'不能在场景中途更换叙事模式')
+                def modes(bindings,choices):
+                    return {identity:choices[i] for i,identity in enumerate(bindings.meta['stable_ids'])}
+                original=modes(prior[0].line.bindings,Start.model_validate(origin).seats)
+                incoming=modes(b,req.seats)
+                if any(mode!=original.get(actor,'script') for actor,mode in incoming.items()):
+                    raise HTTPException(400,'转场必须保留同一角色和座位')
             try:
                 link=link_for(prior[0],req.link_id)
                 if link.target!=req.template:
@@ -160,7 +186,66 @@ def install(app,resolve,limits,public):
             specs.pop(victim,None)
         specs[sid]=req.model_dump(mode='json',exclude={'parent_id','link_id','previous'})
         sessions[sid]=(game,req.template,ctx['config_hash'])
-        return dict(session_id=sid,state=game.state)
+        return dict(session_id=sid,state=game.state,returned=any(t.direction=='return' for t in game.transfers))
+
+    # Short-lived, one-use capabilities. Never transport a checkpoint to a browser.
+    from time import monotonic
+    invitations=OrderedDict()
+
+    @app.post('/api/seats/invite')
+    async def invite(req:Invitation):
+        from .worlds import find
+        if req.session_id not in sessions:
+            raise HTTPException(404,'unknown session')
+        game,name,cfg=sessions[req.session_id]
+        opts=game.line.bindings.meta.get('options')
+        spec=Start.model_validate(specs[req.session_id])
+        if (not opts or not opts.allow_saves or not opts.allow_takeover or opts.dialogue
+                or req.session_id in chains or (find(name) or (None,None))[1]!='template'
+                or list(spec.seats.values()).count('human')!=1 or 'llm' in spec.seats.values()):
+            raise HTTPException(403,'仅开放内置、无自由文本、单人和本地策略的接管')
+        if game.state!='PAUSED' or not game.line.t or game.lock.locked():
+            raise HTTPException(409,'请在本轮结算后分享')
+        token=secrets.token_urlsafe(24)
+        cp=game.checkpoint(name,cfg)
+        invitations[token]=(monotonic()+1800,spec,cp)
+        while len(invitations)>64:
+            invitations.popitem(last=False)
+        return dict(token=token,step=cp.next_step)
+
+    @app.post('/api/seats/accept')
+    async def accept(req:Accept):
+        entry=invitations.get(req.token)
+        if not entry or entry[0]<=monotonic() or entry[1].template!=req.template:
+            raise HTTPException(404,'挑战已过期或已有人接手')
+        _,spec,cp=entry
+        result=open_session(spec,cp)
+        del invitations[req.token]
+        return dict(**result,seats=spec.seats,step=cp.next_step,settings=spec.settings,seed=spec.seed)
+
+    @app.post('/api/seats/rewind')
+    async def rewind(req:Rewind):
+        previous=sessions.get(req.session_id)
+        if not previous or req.session_id in chains:
+            raise HTTPException(404,'请从主局复盘进入')
+        game,name,cfg=previous
+        opts=game.line.bindings.meta.get('options')
+        if (game.state!='FINISHED' or not opts or not opts.allow_takeover
+                or opts.dialogue or req.step>=game.line.t):
+            raise HTTPException(400,'此断点不能接管')
+        spec=Start.model_validate(specs[req.session_id])
+        bundle=game.report(name,cfg)['bundle']
+        ctx,seats=setup(spec)
+        if ctx['config_hash']!=cfg:
+            raise HTTPException(409,'世界已变化')
+        fork=Session.resume(bundle,req.step,seats,bindings=ctx['bindings'],ops=ctx['ops'],
+                            config_hash=cfg,tags=ctx['action_tags'])
+        # A fresh branch may spend only the remaining model allowance.
+        fork.budget=game.budget
+        result=open_session(spec)
+        sessions[result['session_id']]=(fork,name,cfg)
+        return dict(session_id=result['session_id'],step=fork.line.t,
+                    returned=any(t.direction=='return' for t in fork.transfers))
 
     @app.post('/api/seats/save')
     async def save(req:Save):
@@ -266,6 +351,23 @@ def install(app,resolve,limits,public):
             return dict(state=game.state)
         if public() and req.credentials:
             raise HTTPException(403,'sandbox disallows credentials')
+        story=specs[req.session_id].get('story',False)
+        from runtime.dialogue import player_view
+        def frame():
+            # Last settled beat only. Never advance the clock to preview a future turn.
+            from types import SimpleNamespace
+            from runtime.dialogue import project
+            from runtime.world import private_filter
+            line=game.line
+            b=line.bindings
+            i=next(i for i,seat in game.seats.items() if isinstance(seat,HumanSeat))
+            if b.info is not private_filter:
+                return dict(actor=i,turn=line.t,observations=[])
+            ctx=SimpleNamespace(t=line.t,history=line.history,budgets=line.budgets,
+                world_state=line.world_state,info_sets={i:private_filter(line.history,i,line.t)})
+            info=project(b,ctx,i,game.rows)
+            info=player_view(b,line.history,info,game.rows)
+            return {k:info[k] for k in ('actor','turn','observations','routes','previous','visible','events') if k in info}
         async def stream():
             from contextlib import aclosing
             events=game.stream(req.actions,{i:o.config() for i,o in req.credentials.items()},req.command=='auto',req.texts,req.beliefs)
@@ -275,11 +377,19 @@ def install(app,resolve,limits,public):
                         if (any(isinstance(s,HumanSeat) for s in game.seats.values())
                                 and row['event'] in ('seat_thinking','seat_decided')):
                             continue
+                        if row['event']=='waiting':
+                            line=game.line
+                            info=player_view(line.bindings,line.history,row['info'],game.rows)
+                            costs={a:line.bindings.cost(a,line.history,info['actor'],line.t).values
+                                   for a in dict.fromkeys(a for bundle in row['legal'] for a in bundle)}
+                            row=dict(row,info=info,costs=costs)
+                        if story and row['event']=='step_settled' and row['state'] in ('PAUSED','FINISHED'):
+                            row=dict(row,frame=frame())
                         yield 'data: '+json.dumps(row,default=str)+'\n\n'
-                if game.state=='FINISHED':
+                if game.state=='FINISHED' and not (story and req.session_id in chains):
                     yield 'data: '+json.dumps(dict(event='report',**game.report(name,digest)),default=str)+'\n\n'
             except SandboxLimitError:
                 raise
             except (ValueError,TypeError,KeyError):
-                yield 'data: {"event":"error","message":"Invalid move or session state"}\n\n'
+                yield 'data: {"event":"error","message":"动作不可用或本轮已结束，请核对当前轮次、可选动作和剩余资源。"}\n\n'
         return StreamingResponse(iter([r async for r in stream()]) if public() else stream(),media_type='text/event-stream')

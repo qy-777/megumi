@@ -1,0 +1,532 @@
+actors:
+  zhou:
+    budget:
+      time: 12
+      attention: 10
+      slot: 1
+      promise: 1
+    actions:
+    - build
+    - pledge
+    - credit
+    - explain
+    - screen
+    - idle
+    persona: 制作人 · 交稿前，得把合照剪进游戏。身边的人等你回头，楼下的人等你开口。 行动含义：build=戴上耳机，接着剪片尾，pledge=先回惠一句「等我半小时」，credit=把加藤惠的名字写进片尾，重新放一遍，explain=把合照发给英梨梨，问她想站在哪儿，screen=把耳机分给惠，陪她看一遍新版片尾，idle=放下手机，等一会儿。观测编号从0起分别是澄清、拒绝、暂缓、试探、合作、承诺。⊥只知道有人发言，看不到内容。大家同时行动。deal 估计英梨梨已签约的概率。
+    policy:
+      ∅:
+        build: 0.45
+        pledge: 0.14
+        credit: 0.18
+        explain: 0.23
+      ⊥:
+        explain: 0.5
+        pledge: 0.3
+        build: 0.2
+      '1':
+        build: 0.2
+        pledge: 0.17
+        credit: 0.25
+        explain: 0.38
+      '3':
+        build: 0.2
+        pledge: 0.17
+        credit: 0.25
+        explain: 0.38
+      '4':
+        build: 0.45
+        pledge: 0.14
+        credit: 0.18
+        explain: 0.23
+      '5':
+        build: 0.2
+        pledge: 0.17
+        credit: 0.25
+        explain: 0.38
+      '2':
+        build: 0.45
+        pledge: 0.14
+        credit: 0.18
+        explain: 0.23
+      '0':
+        build: 0.45
+        pledge: 0.14
+        credit: 0.18
+        explain: 0.23
+    presence: 1
+    expression: 0.95
+    reactions:
+    - choose:
+        credit: 1
+      when:
+        promised: 1
+        credit: 0
+    - sender: ning
+      signals:
+      - '4'
+      when:
+        credit: 1
+        screened: 0
+      choose:
+        screen: 1
+    - choose:
+        credit: 0.88
+        pledge: 0.12
+      sender: ning
+      signals:
+      - '3'
+      when:
+        credit: 0
+  ning:
+    budget:
+      time: 12
+      attention: 10
+      slot: 1
+      promise: 1
+    actions:
+    - mix
+    - ask
+    - mute
+    - idle
+    persona: 试玩与校对 · 游戏里的每条路你都走过。偏偏片尾漏了你的名字。 行动含义：mix=和伦也再试一遍游戏，ask=私信伦也，核对片尾名单，mute=告诉大家，这次不参加试玩，idle=放下手机，等一会儿。观测编号从0起分别是澄清、拒绝、暂缓、试探、合作、承诺。⊥只知道有人发言，看不到内容。大家同时行动。deal 估计英梨梨已签约的概率。
+    policy:
+      ∅:
+        idle: 0.5
+        ask: 0.3
+        mute: 0.2
+      ⊥:
+        ask: 0.5
+        idle: 0.3
+        mute: 0.2
+      '1':
+        mix: 0.2
+        ask: 0.53
+        mute: 0.27
+      '3':
+        mix: 0.2
+        ask: 0.53
+        mute: 0.27
+      '4':
+        mix: 0.53
+        ask: 0.24
+        mute: 0.23
+      '5':
+        mix: 0.6
+        ask: 0.2
+        idle: 0.2
+      '2':
+        mix: 0.53
+        ask: 0.24
+        mute: 0.23
+      '0':
+        mix: 0.53
+        ask: 0.24
+        mute: 0.23
+    presence: 0.6
+    expression: 0.95
+    reactions:
+    - sender: zhou
+      signals:
+      - '3'
+      when:
+        credit: 1
+      choose:
+        mix: 1
+    - choose:
+        mix: 0.82
+        idle: 0.18
+      when:
+        credit: 1
+    - choose:
+        idle: 0.75
+        ask: 0.25
+      sender: zhou
+      signals:
+      - '5'
+    - choose:
+        ask: 0.8
+        mute: 0.2
+      sender: zhou
+      signals:
+      - '2'
+      - '4'
+  tang:
+    budget:
+      time: 12
+      attention: 10
+      slot: 1
+      promise: 1
+    actions:
+    - draw
+    - sign
+    - wait
+    - idle
+    persona: 原画 · 你想知道社团还需不需要你。只有拿到正式条款才能签约。 行动含义：draw=给合照添一笔，sign=接受邀约，签下外部合同，wait=先留着线稿，问大家还要不要这张画，idle=放下手机，等一会儿。观测编号从0起分别是澄清、拒绝、暂缓、试探、合作、承诺。⊥只知道有人发言，看不到内容。大家同时行动。deal 估计英梨梨已签约的概率。
+    policy:
+      ∅:
+        draw: 0.53
+        sign: 0.24
+        wait: 0.23
+      ⊥:
+        wait: 0.7
+        draw: 0.2
+        idle: 0.1
+      '1':
+        draw: 0.2
+        sign: 0.53
+        wait: 0.27
+      '3':
+        draw: 0.25
+        sign: 0.38
+        wait: 0.37
+      '4':
+        draw: 0.58
+        sign: 0.15
+        wait: 0.27
+      '5':
+        draw: 0.2
+        sign: 0.53
+        wait: 0.27
+      '2':
+        draw: 0.53
+        sign: 0.24
+        wait: 0.23
+      '0':
+        draw: 0.53
+        sign: 0.24
+        wait: 0.23
+    presence: 1
+    expression: 0.68
+    reactions:
+    - sender: zhou
+      signals:
+      - '2'
+      choose:
+        draw: 0.9
+        wait: 0.1
+    - choose:
+        sign: 0.55
+        wait: 0.45
+      sender: yan
+      signals:
+      - '4'
+      when:
+        terms: 1
+        signed: 0
+    - choose:
+        wait: 0.85
+        draw: 0.15
+      sender: zhou
+      signals:
+      - ⊥
+  yu:
+    budget:
+      time: 12
+      attention: 10
+      slot: 1
+      promise: 1
+    actions:
+    - write
+    - argue
+    - listen
+    - idle
+    persona: 脚本 · 你交过三版结尾。第四版，你想让该开口的人亲自说。 行动含义：write=再写一段谢幕词，argue=要求重审片尾名单，listen=请伦也当着社团的面对词，idle=放下手机，等一会儿。观测编号从0起分别是澄清、拒绝、暂缓、试探、合作、承诺。⊥只知道有人发言，看不到内容。大家同时行动。deal 估计英梨梨已签约的概率。
+    policy:
+      ∅:
+        write: 0.53
+        argue: 0.24
+        listen: 0.23
+      ⊥:
+        argue: 0.6
+        listen: 0.3
+        idle: 0.1
+      '1':
+        write: 0.2
+        argue: 0.53
+        listen: 0.27
+      '3':
+        write: 0.2
+        argue: 0.53
+        listen: 0.27
+      '4':
+        write: 0.53
+        argue: 0.24
+        listen: 0.23
+      '5':
+        write: 0.2
+        argue: 0.53
+        listen: 0.27
+      '2':
+        write: 0.53
+        argue: 0.24
+        listen: 0.23
+      '0':
+        write: 0.53
+        argue: 0.24
+        listen: 0.23
+    presence: 0.95
+    expression: 0.95
+    decoding: 0.99
+    reactions:
+    - choose:
+        write: 0.8
+        listen: 0.2
+      when:
+        credit: 1
+    - choose:
+        argue: 0.85
+        listen: 0.15
+      sender: zhou
+      signals:
+      - '2'
+      - '4'
+  yan:
+    budget:
+      time: 12
+      attention: 10
+      slot: 1
+      promise: 1
+    actions:
+    - offer
+    - raisePay
+    - close
+    - idle
+    persona: 外部制作 · 你需要一张看一眼就忘不掉的画。今晚，你想请画它的人亲自开价。 行动含义：offer=私下邀请英梨梨加入新作，raisePay=把署名和稿费写进邀约，close=通知大家，撤回邀约，idle=放下手机，等一会儿。观测编号从0起分别是澄清、拒绝、暂缓、试探、合作、承诺。⊥只知道有人发言，看不到内容。大家同时行动。deal 估计英梨梨已签约的概率。
+    policy:
+      ∅:
+        offer: 0.53
+        raisePay: 0.24
+        close: 0.23
+      ⊥:
+        offer: 0.2
+        raisePay: 0.53
+        close: 0.27
+      '1':
+        offer: 0.2
+        raisePay: 0.53
+        close: 0.27
+      '3':
+        offer: 0.2
+        raisePay: 0.53
+        close: 0.27
+      '4':
+        offer: 0.53
+        raisePay: 0.24
+        close: 0.23
+      '5':
+        offer: 0.2
+        raisePay: 0.53
+        close: 0.27
+      '2':
+        offer: 0.53
+        raisePay: 0.24
+        close: 0.23
+      '0':
+        offer: 0.53
+        raisePay: 0.24
+        close: 0.23
+    presence: 1
+    expression: 0.95
+    reactions:
+    - when:
+        offer: 0
+        signed: 0
+      choose:
+        offer: 1.0
+    - choose:
+        raisePay: 0.75
+        idle: 0.25
+      sender: tang
+      signals:
+      - '2'
+      when:
+        signed: 0
+    - choose:
+        idle: 1
+      when:
+        signed: 1
+  chen:
+    budget:
+      time: 12
+      attention: 10
+      slot: 1
+      promise: 1
+    actions:
+    - extend
+    - inspect
+    - reject
+    - idle
+    persona: 制片 · 你答应评审今晚给他看样片。距离上一次说「马上」已经过去两小时。 行动含义：extend=替团队争取补交时间，inspect=向大家催一版可放映的样片，reject=退回当前样片，要求返工，idle=放下手机，等一会儿。观测编号从0起分别是澄清、拒绝、暂缓、试探、合作、承诺。⊥只知道有人发言，看不到内容。大家同时行动。deal 估计英梨梨已签约的概率。
+    policy:
+      ∅:
+        extend: 0.53
+        inspect: 0.24
+        reject: 0.23
+      ⊥:
+        extend: 0.24
+        inspect: 0.65
+        reject: 0.11
+      '1':
+        extend: 0.24
+        inspect: 0.65
+        reject: 0.11
+      '3':
+        extend: 0.24
+        inspect: 0.65
+        reject: 0.11
+      '4':
+        extend: 0.53
+        inspect: 0.24
+        reject: 0.23
+      '5':
+        extend: 0.2
+        inspect: 0.53
+        reject: 0.27
+      '2':
+        extend: 0.53
+        inspect: 0.24
+        reject: 0.23
+      '0':
+        extend: 0.53
+        inspect: 0.24
+        reject: 0.23
+    presence: 1
+    expression: 0.95
+    reactions:
+    - choose:
+        extend: 0.75
+        inspect: 0.25
+      sender: zhou
+      signals:
+      - '4'
+    - choose:
+        inspect: 0.85
+        reject: 0.15
+      sender: zhou
+      signals:
+      - '2'
+  qiao:
+    budget:
+      time: 12
+      attention: 10
+      slot: 1
+      promise: 1
+    actions:
+    - clarify
+    - relay
+    - deliver
+    - idle
+    persona: 候补原画 · 你想让自己的画上墙，又不愿意靠别人离开换来这个机会。 行动含义：clarify=发出带时间戳的画稿，澄清传言，relay=请社团核对画稿来源，deliver=把签过名的画稿送去放映室，idle=放下手机，等一会儿。观测编号从0起分别是澄清、拒绝、暂缓、试探、合作、承诺。⊥只知道有人发言，看不到内容。大家同时行动。deal 估计英梨梨已签约的概率。
+    policy:
+      ∅:
+        clarify: 0.53
+        relay: 0.24
+        deliver: 0.23
+      ⊥:
+        clarify: 0.65
+        relay: 0.28
+        deliver: 0.07
+      '1':
+        clarify: 0.65
+        relay: 0.28
+        deliver: 0.07
+      '3':
+        clarify: 0.65
+        relay: 0.28
+        deliver: 0.07
+      '4':
+        clarify: 0.53
+        relay: 0.24
+        deliver: 0.23
+      '5':
+        clarify: 0.2
+        relay: 0.53
+        deliver: 0.27
+      '2':
+        clarify: 0.53
+        relay: 0.24
+        deliver: 0.23
+      '0':
+        clarify: 0.53
+        relay: 0.24
+        deliver: 0.23
+    presence: 1
+    expression: 0.95
+    reactions:
+    - choose:
+        deliver: 0.7
+        clarify: 0.3
+      sender: zhou
+      signals:
+      - '0'
+      when:
+        credit: 1
+    - choose:
+        relay: 0.8
+        clarify: 0.2
+      sender: tang
+      signals:
+      - ⊥
+      - '2'
+  bai:
+    budget:
+      time: 12
+      attention: 10
+      slot: 1
+      promise: 1
+    actions:
+    - post
+    - retract
+    - withhold
+    - idle
+    persona: 音乐 · 合奏排到一半，群里都在问谁要走。你还有一首没录完的片尾曲。 行动含义：post=把有走廊杂音的排练录音发到全员群，retract=撤下录音，提醒大家别再转发，withhold=戴上耳机，单独核对录音，idle=放下手机，等一会儿。观测编号从0起分别是澄清、拒绝、暂缓、试探、合作、承诺。⊥只知道有人发言，看不到内容。大家同时行动。deal 估计英梨梨已签约的概率。
+    policy:
+      ∅:
+        post: 0.53
+        retract: 0.24
+        withhold: 0.23
+      ⊥:
+        post: 0.18
+        retract: 0.1
+        withhold: 0.72
+      '1':
+        post: 0.18
+        retract: 0.1
+        withhold: 0.72
+      '3':
+        post: 0.18
+        retract: 0.1
+        withhold: 0.72
+      '4':
+        post: 0.53
+        retract: 0.24
+        withhold: 0.23
+      '5':
+        post: 0.9
+        retract: 0.06
+        withhold: 0.04
+      '2':
+        post: 0.53
+        retract: 0.24
+        withhold: 0.23
+      '0':
+        post: 0.53
+        retract: 0.24
+        withhold: 0.23
+    presence: 1
+    expression: 0.95
+    reactions:
+    - choose:
+        retract: 0.9
+        withhold: 0.1
+      sender: qiao
+      signals:
+      - '0'
+      when:
+        posted: 1
+    - choose:
+        withhold: 0.7
+        post: 0.3
+      sender: yan
+      signals:
+      - ⊥

@@ -147,13 +147,24 @@ def probe(port):
         bundle=last['bundle']
         restored=json.loads(request(port,'/api/replay/import',{'bundle':bundle})[1])
         report['seats_replay_v2']=bundle['version']==2 and restored['fingerprint']==bundle['fingerprint']
+        import yaml
+        for item in templates:
+            if item.get('origin')!='template' or not yaml.safe_load(item['ui']).get('stage'):
+                continue
+            world=yaml.safe_load(item['scenario'])
+            start=json.loads(request(port,'/api/seats/start',dict(template=item['name'],
+                seats={str(i):'script' for i in range(len(world['actors']))}))[1])
+            _,stream=request(port,'/api/seats/advance',dict(session_id=start['session_id'],command='auto'))
+            replay=json.loads(stream.strip().splitlines()[-1][6:])['bundle']
+            restored=json.loads(request(port,'/api/replay/import',{'bundle':replay})[1])
+            report['stage_'+item['name']]=restored['fingerprint']==replay['fingerprint']
         code, page = request(port, '/')
         report['page'] = code == 200 and '<div id="root"' in page.decode('utf8', 'replace')
         report['index'] = index and code == 200
     except (OSError, ValueError, KeyError, StopIteration,
             urllib.error.URLError, urllib.error.HTTPError) as exc:
         report['error'] = str(exc)
-    report['ok'] = all(report.get(k) for k in
+    report['ok'] = all(value for k,value in report.items() if k.startswith('stage_')) and all(report.get(k) for k in
                        ('templates', 'simulate', 'best_response', 'equilibrium', 'mods', 'lint', 'index', 'page', 'seats_replay_v2'))
     return report
 

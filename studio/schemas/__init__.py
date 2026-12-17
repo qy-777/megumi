@@ -65,7 +65,15 @@ class Goal(Model):
     payoff_state: Key | None = None
 
 
+class Reaction(Model):
+    sender: Key | None = None
+    signals: list[Symbol] = Field(default_factory=list)
+    when: dict[Key,float] = Field(default_factory=dict)
+    choose: dict[Key,Prob]
+
+
 class Actor(Model):
+    reactions: list[Reaction] = Field(default_factory=list,max_length=32)
     stable_actor_id: Key | None = None
     scoring_role: Literal['player','observer','environment']='player'
     hidden_objectives: list[Goal] = Field(default_factory=list,max_length=64)
@@ -128,7 +136,29 @@ class Probe(Model):
 from runtime.continuation import Bounds, ContinuationLink
 
 
+class OutcomeRule(Model):
+    actions: list[Key] = Field(default_factory=list,max_length=16)
+    at_least: dict[Key,float] = Field(default_factory=dict)
+    below: dict[Key,float] = Field(default_factory=dict)
+    add: dict[Key,float] = Field(default_factory=dict,max_length=16)
+    set_state: dict[Key,float] = Field(default_factory=dict,max_length=16)
+    delay: int = Field(default=0,ge=0,le=24,strict=True)
+
+
+class Availability(Model):
+    at_least: dict[Key,float] = Field(default_factory=dict)
+    below: dict[Key,float] = Field(default_factory=dict)
+    remaining: int = Field(default=1,ge=1,strict=True)
+
+
 class RuntimeOptions(Model):
+    observed_routes: dict[Key,Key] = Field(default_factory=dict)
+    visible_fields: dict[Key,list[Key]] = Field(default_factory=dict)
+    availability: dict[Key,Availability] = Field(default_factory=dict)
+    effects: list[OutcomeRule] = Field(default_factory=list,max_length=96)
+    renewable: list[Key] = Field(default_factory=list)
+    contact_traces: dict[Key,list[Key]] = Field(default_factory=dict)
+    payoffs: dict[Key,Key] = Field(default_factory=dict)
     save_slots: int = Field(default=1, ge=1, strict=True)
     allow_takeover: bool = Field(default=False,strict=True)
     allow_saves: bool = Field(default=False,strict=True)
@@ -259,12 +289,47 @@ class ScenarioTemplate(Model):
             raise ValueError('actions need unique ids and a free silent action')
         if len(actions)!=len({x.id for x in actions}):
             raise ValueError('duplicate action id')
+        rt=self.runtime
+        if rt:
+            if rt.observed_routes.keys()-rt.groups.keys():
+                raise ValueError('unknown observation group')
+            if rt.visible_fields.keys()-self.actors.keys() or any(
+                    set(keys)-rt.initial_state.keys() for keys in rt.visible_fields.values()):
+                raise ValueError('unknown seat or visible state field')
+            for action,gate in rt.availability.items():
+                if action not in {a.id for a in pool if not a.silent}:
+                    raise ValueError('availability requires a known non-idle action')
+                for name in self.actors:
+                    if action in self.actor_actions(name) and (
+                            gate.at_least.keys() | gate.below.keys()) - set(rt.visible_fields.get(name,())):
+                        raise ValueError('availability cannot reveal a hidden field through the menu')
+            for rule in rt.effects:
+                if set(rule.actions)-ids or not (rule.add or rule.set_state):
+                    raise ValueError('effects need known actions and an update')
+                if (rule.add.keys() | rule.set_state.keys() | rule.at_least.keys() | rule.below.keys()) - rt.initial_state.keys():
+                    raise ValueError('effects reference undeclared state')
+                if rule.delay and rule.add or rule.add.keys() & rule.set_state.keys():
+                    raise ValueError('delay requires set_state only and updates must be disjoint')
+            if rt.payoffs.keys()-self.actors.keys() or set(rt.payoffs.values())-rt.initial_state.keys():
+                raise ValueError('invalid payoff reference')
+            if rt.contact_traces.keys()-rt.channels.keys() or any(set(v)-self.actors.keys() for v in rt.contact_traces.values()):
+                raise ValueError('trace needs a routed action and known observers')
         for who,actor in self.actors.items():
             own=set(self.actor_actions(who))
             if own-ids:
                 raise ValueError(f'actors.{who}.actions: unknown action id')
             if not any(a.id in own and a.silent for a in pool):
                 raise ValueError(f'actors.{who}.actions needs a free silent action')
+            for reaction in actor.reactions:
+                if reaction.sender is not None and reaction.sender not in self.actors:
+                    raise ValueError('unknown reaction sender')
+                if bool(reaction.sender)!=bool(reaction.signals) or any(
+                        x=='∅' or x.isdecimal() and int(x)>=self.signal_count for x in reaction.signals):
+                    raise ValueError('reaction requires a sender and observed signals')
+                if reaction.when.keys()-set(rt.visible_fields.get(who,()) if rt else ()):
+                    raise ValueError('reaction requires visible state')
+                if reaction.choose.keys()-own or abs(sum(reaction.choose.values())-1)>1e-6:
+                    raise ValueError('reaction requires own actions with probabilities summing to 1')
             for symbol, weights in actor.policy.items():
                 if symbol.isdecimal() and int(symbol)>=self.signal_count:
                     raise ValueError('policy outside signal_count')
@@ -394,7 +459,54 @@ class ResultTitle(Model):
     value: float
 
 
+Asset = Annotated[str,Field(pattern=r"^[a-zA-Z][a-zA-Z0-9_-]{0,48}\.(?:jpg|png|webp)$")]
+
+
+class SceneEnd(Model):
+    title: str
+    line: str
+    at_least: dict[Key,float] = Field(default_factory=dict)
+    below: dict[Key,float] = Field(default_factory=dict)
+
+
+class InboxRoute(Model):
+    witness: str = ""
+    title: str
+    missing: str
+
+
+class Stage(Model):
+    locations: dict[int,str] = Field(default_factory=dict)
+    transitions: dict[Key,str] = Field(default_factory=dict)
+    stay: str = ''
+    exit_line: str = ''
+    exit_label: str = ''
+    welcome_back: str = ''
+    priority: dict[Key,list[Key]] = Field(default_factory=dict)
+    lines: dict[Key,dict[Key,dict[int,str]]] = Field(default_factory=dict)
+    routes: dict[Key,InboxRoute] = Field(default_factory=dict)
+    opening: dict[Key,str] = Field(default_factory=dict)
+    notes: dict[Key,str] = Field(default_factory=dict)
+    reminders: dict[Key,str] = Field(default_factory=dict)
+    indicators: dict[Key,dict[str,str]] = Field(default_factory=dict)
+    impressions: dict[Key,list[str]] = Field(default_factory=dict)
+    channels: dict[Key,str] = Field(default_factory=dict)
+    cover: Asset
+    faces: dict[Key,Asset]
+    reactions: dict[Key,dict[Symbol,Asset]] = Field(default_factory=dict)
+    bios: dict[Key,str]
+    voices: dict[Key,list[str]]
+    resources: dict[Key,str]
+    readings: dict[Key,str]
+    verdicts: list[SceneEnd] = Field(min_length=1)
+    questions: dict[Key,str] = Field(default_factory=dict)
+    meeting: int | None = None
+    invitation: str = ''
+    feature: bool = False
+
+
 class UITemplate(Model):
+    stage: Stage | None = None
     narrative: Narrative | None = None
     relationships: PairPanel | None = None
     tuning: Tuning | None = None
@@ -413,6 +525,31 @@ class UITemplate(Model):
     values: tuple[str,...]
 
     def match(self, s):
+        if self.stage:
+            v=self.stage
+            if not s.runtime or any(x.keys()!=s.actors.keys() for x in (v.faces,v.voices,v.bios)):
+                raise ValueError('stage needs runtime and a portrait, bio and voice per seat')
+            if ((v.transitions.keys() | v.priority.keys())-s.actors.keys() or
+                    any(set(row)-s.actors.keys() for row in v.priority.values()) or
+                    any(not 1<=t<=s.rounds for t in v.locations)):
+                raise ValueError('unknown stage actor or invalid time')
+            for route,cast in v.lines.items():
+                if route not in v.routes or cast.keys()-s.actors.keys() or any(
+                        not 0<=n<s.signal_count for row in cast.values() for n in row):
+                    raise ValueError('invalid route, speaker or symbol in stage.lines')
+            if v.routes.keys()-set(s.runtime.observed_routes.values()):
+                raise ValueError('unknown inbox route')
+            if (v.opening.keys()-s.actors.keys() or (v.notes.keys() | v.reminders.keys())-self.actions.keys()
+                    or v.indicators.keys()-s.runtime.initial_state.keys()
+                    or v.channels.keys()-s.runtime.groups.keys()):
+                raise ValueError('unknown stage seat, action, indicator or channel')
+            if v.impressions and v.impressions.keys()!=s.actors.keys():
+                raise ValueError('stage impressions require all seats')
+            if any(len(lines)!=s.signal_count for lines in (*v.voices.values(),*v.impressions.values())):
+                raise ValueError('stage requires a line per signal')
+            if v.questions.keys()-s.runtime.belief_probe.keys() or v.readings.keys()-s.runtime.initial_state.keys() or any(
+                (e.at_least.keys() | e.below.keys())-s.runtime.initial_state.keys() for e in v.verdicts):
+                raise ValueError('unknown stage reading or probe')
         if len(self.values)!=s.signal_count:
             raise ValueError("ui.values must match signal_count")
         if self.relationships:

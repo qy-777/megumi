@@ -1,0 +1,63 @@
+"""Finite declarative outcomes. Predicates read the same pre-settlement snapshot."""
+from dataclasses import dataclass, replace
+from math import isfinite
+
+from engine.defaults import StandardResolver
+from engine.protocols import ResourceVec, ScheduleEffect, StatePatch
+
+
+@dataclass(frozen=True)
+class AvailabilityMask:
+    base: object
+    gates: dict
+
+    def __call__(self,ctx,i):
+        mask=dict(self.base(ctx,i))
+        state=ctx.world_state.state
+        for action,gate in self.gates.items():
+            if (ctx.bindings.rounds-ctx.t < gate.remaining
+                    or any(state[k]<x for k,x in gate.at_least.items())
+                    or any(state[k]>=x for k,x in gate.below.items())):
+                mask[action]=False
+        return mask
+
+
+@dataclass(frozen=True)
+class Ledger:
+    rules: tuple
+    renew: frozenset
+
+    def __call__(self,events,ctx):
+        effects=[]
+        for item in StandardResolver()(events,ctx):
+            values=tuple(0. if k in self.renew else v for k,v in enumerate(item.delta.values))
+            effects.append(replace(item,delta=ResourceVec(values)))
+        before=ctx.world_state.state
+        ids={e.action_id for e in events}
+        updates={}
+        for rule in self.rules:
+            if not ids.issuperset(rule.actions) or any(before[k]<x for k,x in rule.at_least.items()) or any(
+                    before[k]>=x for k,x in rule.below.items()):
+                continue
+            if rule.delay:
+                effects.append(ScheduleEffect(ctx.t+rule.delay,StatePatch(dict(rule.set_state))))
+                continue
+            updates.update(rule.set_state)
+            for k,v in rule.add.items():
+                updates[k]=updates.get(k,before[k])+v
+        if not all(isfinite(v) for v in updates.values()):
+            raise ValueError('nonfinite outcome')
+        if updates:
+            effects.append(StatePatch(updates))
+        return tuple(effects)
+
+
+@dataclass(frozen=True)
+class Outcomes:
+    keys: tuple
+    default: object
+
+    def __call__(self,history,i):
+        if self.keys[i] is None:
+            return self.default(history,i)
+        return history[-1].world_state.state[self.keys[i]] if history else 0.

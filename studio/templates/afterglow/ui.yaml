@@ -1,0 +1,41 @@
+title: 挖角前夜
+intro: '暑假最后一晚，社团借来了学校的放映室。十二点一过，比赛的投稿窗口就要关了。伦也说，交稿前，大家总得坐在一起，把亲手做的游戏从头玩到尾。
+
+
+  可结尾还缺一张合照。他只好先放片尾。十七个名字顺着白墙往上爬，最后一行消失时，加藤惠伸手按住了空格键。
+
+
+  「安艺同学，能再放一次吗？」
+
+
+  英梨梨的座位空着。几分钟前，一位带着新作邀约的制作人来找过她。她把外套留在了椅背上，画册却带走了。'
+metrics:
+  score: 目标
+  reserve: 余量
+  violation: 偏离
+  alert: 预警
+values:
+- 澄清
+- 拒绝
+- 暂缓
+- 试探
+- 合作
+- 承诺
+stage:
+  cover: room.png
+  feature: true
+tuning:
+  controls:
+    vision:
+      label: 消息透明度
+      path: controls.visibility
+      default: 1
+    reach:
+      label: 碰面被发现的概率倍率
+      path: controls.reach
+      default: 1
+modules:
+- parts/cast.yaml
+- parts/choices.yaml
+- parts/scenes.yaml
+- parts/endings.yaml

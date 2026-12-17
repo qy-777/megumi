@@ -4,15 +4,16 @@ import {call} from './api'
 import {parseDocs,describe,labels} from './util'
 import {applyAppearance,metricsOf,termOf} from './customui'
 import {configFor,projectRoster} from './narrative'
+import {playerView,needsSession} from './player-view'
 import SeatBox from './seats'
 import CustomPlay from './customplay'
 import Report from './report'
 
-export default function Play({docs,params,adjust,onTune,onActive,studioRoot}){
+export default function Play({library,docs,params,adjust,onTune,onActive,studioRoot}){
   const {s,u}=useMemo(()=>parseDocs(docs),[docs])
   const [role,target]=useState(''),[endings,setEndings]=useState(null),[presets,setPresets]=useState([])
   const [enabled,toggle]=useState(false),[preset,pick]=useState('')
-  const [view,set]=useState(null),[sid,session]=useState(null),[result,reveal]=useState(null)
+  const [wire,set]=useState(null),[sid,session]=useState(null),[result,reveal]=useState(null)
   const [busy,wait]=useState(false),[err,warn]=useState('')
   const [uiCfg,setCfg]=useState(null),[customMode,setCustom]=useState(false),[uiNote,setNote]=useState('')
   const actor=Object.hasOwn(u.roles,role)?role:Object.keys(u.roles)[0]
@@ -29,6 +30,7 @@ export default function Play({docs,params,adjust,onTune,onActive,studioRoot}){
     }).catch(()=>{})
     return ()=>{alive=false}
   },[docs.name,docs.scenario,docs.ui])
+  const player=playerView({s,u,quick:wire,role:actor}),view=player.quick
   const phase=result?'report':(view?(view.done?'report':'match'):'lobby')
   useEffect(()=>{
     if(uiCfg)applyAppearance(studioRoot||document.querySelector('.studio'),u,uiCfg)
@@ -50,7 +52,7 @@ export default function Play({docs,params,adjust,onTune,onActive,studioRoot}){
         const data=await call('play/start',payload())
         session(data.session_id);set(data);onActive(true)
       }else{
-        const data=view.done?view:await call('play/step',{session_id:sid,action_id:action,round:view.round})
+        const data=view.done?wire:await call('play/step',{session_id:sid,action_id:action,round:view.round})
         set(data)
         if(data.done){
           reveal(await call('play/reveal',{session_id:sid}))
@@ -69,7 +71,7 @@ export default function Play({docs,params,adjust,onTune,onActive,studioRoot}){
   const term=(key,fallback)=>termOf(uiCfg,key,fallback)
   const {hud:hudMetrics,cards:reviewCards}=metricsOf(uiCfg)
   const context={
-    docs,u,config:uiCfg,phase,round:view?.round||0,rounds:view?.rounds||0,
+    docs:{name:docs.name},u:player.copy,config:uiCfg,phase,round:view?.round||0,rounds:view?.rounds||0,
     view,result,actor,roles:u.roles,actions:view?.actions||[],done:!!view?.done||phase==='report',
     feedback:view?.feedback||null,inbox:view?.inbox||null,resources:view?.resources||null,
     humanRole:actor,submit:(action)=>submit(action),start:()=>submit(),
@@ -82,11 +84,11 @@ export default function Play({docs,params,adjust,onTune,onActive,studioRoot}){
     <button onClick={()=>setCustom(!customMode)}>{customMode?'切回默认体验界面':'启用自定义界面'}</button>
   </div>
   const roster=projectRoster(s,u,params.overrides)
-  const seatProps={name:docs.name,roles:Object.keys(roster.s.actors).map(k=>u.roles[k]),labels:u.actions,u:roster.u,s:roster.s,
+  const seatProps={library,name:docs.name,roles:Object.keys(roster.s.actors).map(k=>u.roles[k]),labels:u.actions,u:roster.u,s:roster.s,
     source:{s,u},adjust,values:params.overrides}
-  if((docs.manifest?.engine||docs.manifest?.events||s.signal_count>2||roster.s!==s||s.runtime||!s.focus||Object.values(s.actors).some(a=>!a.budget||typeof a.budget==='object'||a.hidden_objectives?.length)||u.narrative||u.relationships||u.endings?.length)&&!customMode)return <div className="lobby">
-    <h1>{u.title}</h1><p>{u.narrative?.background||u.intro}</p>
-    <SeatBox primary {...seatProps}/>{uiSwitch}</div>
+  // The legacy single-action endpoint supports a strict subset of world rules.
+  // Layout, prose and art never decide which simulation contract is used.
+  if(needsSession(roster.s,docs.manifest))return <SeatBox primary {...seatProps} onActive={onActive}/>
   if(customMode)return <div className="match">
     {uiSwitch}
     <CustomPlay name={docs.name} context={context}
@@ -100,7 +102,32 @@ export default function Play({docs,params,adjust,onTune,onActive,studioRoot}){
     <Report {...{u,docs,result,actor,call}} onRestart={()=>{set(null);session(null);reveal(null)}}
       overrides={params?.overrides} onTune={onTune} onBranch={resume}/>
   </div>
-  if(view)return <div className="match">
+  if(view)return <QuickTurn player={player} {...{hudMetrics,term,notice,submit,busy,uiSwitch}}/>
+  return <div className="lobby">
+    <h1>{u.title}</h1><p>{u.intro}</p>
+    <div className="row"><small>已解锁结局图鉴　{endings?.unlocked??0} / {endings?.total??0}</small>
+      {params?.overrides&&Object.keys(params.overrides).length>0&&<small>本局使用调参设置</small>}</div>
+    <div className="roster" data-panel="roster">{Object.entries(u.roles).map(([k,v])=>
+      <button key={k} aria-pressed={actor===k} disabled={busy} onClick={()=>target(k)}>
+        <UserRound/><strong>{v}</strong><small>{labels(u,k)?Object.keys(labels(u,k)).length+' 个专属动作':'—'}</small>
+      </button>)}</div>
+    <button className="on launch" disabled={busy} onClick={()=>submit()}>开始这一局 →</button>
+    <details className="opt"><summary>AI 演员设置</summary>
+      <label><input type="checkbox" checked={enabled} onChange={e=>toggle(e.target.checked)}/> 接入 AI 驱动 NPC</label>
+      {enabled&&<><small>只向所选服务发送各 NPC 自己的人设、私有历史与可选动作；调用失败自动回退本地规则。</small>
+        <label>本地 AI 预设<select aria-label="AI 预设" value={preset} onChange={e=>pick(e.target.value)}>
+          <option value="">选择预设</option>{presets.map(p=><option key={p.id} value={p.id}>{p.label} · {p.base_url}</option>)}
+        </select></label></>}
+    </details>
+    <SeatBox key={docs.name} {...seatProps}/>
+    {notice}
+    {uiSwitch}
+  </div>
+}
+
+function QuickTurn({player,hudMetrics,term,notice,submit,busy,uiSwitch}){
+  const {quick:view,copy:u}=player,actor=player.ids[player.actor]
+  return <div className="match">
     {hudMetrics.length>0&&<div className="hudmetrics" role="status">
       {hudMetrics.map(k=><small key={k} data-hud={k}>{k}</small>)}</div>}
     <div className="turn" data-panel="turn"><strong data-term="turn">第 {view.round} / {view.rounds} 轮</strong>
@@ -121,26 +148,6 @@ export default function Play({docs,params,adjust,onTune,onActive,studioRoot}){
         <small>{a.reason||(a.signal==null?'保持沉默':(a.verify?'核实 · ':'')+u.values[a.signal])}</small></button>)}
     </div>}
     {busy&&<p role="status">等待其他人决定…</p>}
-    {uiSwitch}
-  </div>
-  return <div className="lobby">
-    <h1>{u.title}</h1><p>{u.intro}</p>
-    <div className="row"><small>已解锁结局图鉴　{endings?.unlocked??0} / {endings?.total??0}</small>
-      {params?.overrides&&Object.keys(params.overrides).length>0&&<small>本局使用调参设置</small>}</div>
-    <div className="roster" data-panel="roster">{Object.entries(u.roles).map(([k,v])=>
-      <button key={k} aria-pressed={actor===k} disabled={busy} onClick={()=>target(k)}>
-        <UserRound/><strong>{v}</strong><small>{labels(u,k)?Object.keys(labels(u,k)).length+' 个专属动作':'—'}</small>
-      </button>)}</div>
-    <button className="on launch" disabled={busy} onClick={()=>submit()}>开始这一局 →</button>
-    <details className="opt"><summary>AI 演员设置</summary>
-      <label><input type="checkbox" checked={enabled} onChange={e=>toggle(e.target.checked)}/> 接入 AI 驱动 NPC</label>
-      {enabled&&<><small>只向所选服务发送各 NPC 自己的人设、私有历史与可选动作；调用失败自动回退本地规则。</small>
-        <label>本地 AI 预设<select aria-label="AI 预设" value={preset} onChange={e=>pick(e.target.value)}>
-          <option value="">选择预设</option>{presets.map(p=><option key={p.id} value={p.id}>{p.label} · {p.base_url}</option>)}
-        </select></label></>}
-    </details>
-    <SeatBox key={docs.name} {...seatProps}/>
-    {notice}
     {uiSwitch}
   </div>
 }

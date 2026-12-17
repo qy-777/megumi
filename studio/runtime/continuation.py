@@ -39,6 +39,7 @@ class MappingRule(Contract):
 
 
 class ContinuationLink(Contract):
+    at_step: int | None = Field(default=None, ge=1, strict=True)
     id: Name
     target: Name
     enter: dict[Name,MappingRule] = Field(default_factory=dict)

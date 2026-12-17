@@ -1,0 +1,85 @@
+actions:
+- id: release
+  cost:
+    seal: 1
+    oil: 2
+  signal: 0
+- id: seal
+  cost:
+    seal: 1
+    oil: 1
+  signal: 1
+- id: ferry
+  cost:
+    dispatch: 1
+    oil: 1
+  signal: 2
+- id: escort
+  cost:
+    dispatch: 1
+    oil: 1
+  signal: 3
+- id: check
+  cost:
+    seal: 1
+    oil: 2
+  signal: 0
+- id: issue
+  cost:
+    seal: 1
+    oil: 1
+  signal: 1
+- id: signal
+  cost:
+    dispatch: 1
+    oil: 1
+  signal: 2
+- id: warn
+  cost:
+    dispatch: 1
+    oil: 1
+  signal: 3
+- id: boat
+  cost:
+    seal: 1
+    oil: 2
+  signal: 0
+- id: ship
+  cost:
+    seal: 1
+    oil: 1
+  signal: 1
+- id: watch
+  cost:
+    dispatch: 1
+    oil: 1
+  signal: 2
+- id: guide
+  cost:
+    dispatch: 1
+    oil: 1
+  signal: 3
+- id: raft
+  cost:
+    seal: 1
+    oil: 2
+  signal: 0
+- id: crew
+  cost:
+    seal: 1
+    oil: 1
+  signal: 1
+- id: count
+  cost:
+    dispatch: 1
+    oil: 1
+  signal: 2
+- id: plea
+  cost:
+    dispatch: 1
+    oil: 1
+  signal: 3
+- id: idle
+  cost:
+    oil: 0
+  signal: null

@@ -1,0 +1,23 @@
+stage:
+  readings:
+    safe: 救援
+    grain: 筹粮
+    cargo: 水运
+    reserve: 存粮
+    shortage: 查出亏空
+  verdicts:
+  - title: 灯下的两本账
+    line: 人上了岸，粮也过了河。主簿另起一页，把借走的门板一块一块记下来。
+    at_least:
+      safe: 6
+      cargo: 4
+      grain: 3
+      reserve: 1
+    below:
+      shortage: 1
+  - title: 空碗过河
+    line: 孩子们终于能在干地上睡了。有人问早饭几时开，船夫转头去看河心。
+    at_least:
+      safe: 6
+  - title: 渡口还有一盏灯
+    line: 天亮时，报平安的名册仍有空行。守桥的人没有吹熄那盏灯。

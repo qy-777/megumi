@@ -26,6 +26,9 @@ class Chain:
     @classmethod
     def start(cls,parent,world_id,config_hash,link_id,seats,*,target=None,compiled=None):
         link=link_for(parent,link_id)
+        if link.at_step is not None and (parent.line.t!=link.at_step or any(
+                ev.link_id==link.id and ev.direction=='return' for ev in parent.transfers)):
+            raise ValueError('not an available continuation')
         if compiled is None:
             target=target or link.target
             if world_name(folder_for(target))!=link.target:

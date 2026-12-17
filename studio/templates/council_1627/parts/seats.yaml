@@ -1,0 +1,102 @@
+definitions:
+  office:
+    seal: 1
+    dispatch: 1
+    oil: 7
+actors:
+  regent:
+    budget:
+      $ref: office
+    actions:
+    - release
+    - seal
+    - ferry
+    - escort
+    - idle
+    persona: 你有两道印。开仓和扣粮只能批一道，另一道留给渡口。
+    policy:
+      ∅:
+        release: 0.55
+        seal: 0.45
+      ⊥:
+        escort: 1
+      '0':
+        ferry: 1
+      '1':
+        seal: 1
+      '2':
+        release: 1
+      '3':
+        escort: 1
+  clerk:
+    budget:
+      $ref: office
+    actions:
+    - check
+    - issue
+    - signal
+    - warn
+    - idle
+    persona: 账簿上有粮，仓里未必有。你能查数，也能押上自己的印信。
+    policy:
+      ∅:
+        check: 0.55
+        issue: 0.45
+      ⊥:
+        warn: 1
+      '0':
+        signal: 1
+      '1':
+        issue: 1
+      '2':
+        check: 1
+      '3':
+        warn: 1
+  guard:
+    budget:
+      $ref: office
+    actions:
+    - boat
+    - ship
+    - watch
+    - guide
+    - idle
+    persona: 河上只剩一队船。先运人还是先运粮，你得拿主意。
+    policy:
+      ∅:
+        boat: 0.55
+        ship: 0.45
+      ⊥:
+        guide: 1
+      '0':
+        watch: 1
+      '1':
+        ship: 1
+      '2':
+        boat: 1
+      '3':
+        guide: 1
+  envoy:
+    budget:
+      $ref: office
+    actions:
+    - raft
+    - crew
+    - count
+    - plea
+    - idle
+    persona: 百姓困在堤上。你能领路，也能进内堂，把坏消息递给主事。
+    policy:
+      ∅:
+        raft: 0.55
+        crew: 0.45
+      ⊥:
+        plea: 1
+      '0':
+        count: 1
+      '1':
+        crew: 1
+      '2':
+        raft: 1
+      '3':
+        plea: 1

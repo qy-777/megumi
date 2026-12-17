@@ -1,0 +1,78 @@
+.featureEntry{margin:14px 0 0 auto;background:#352b43;color:#fff2df;font-weight:500}
+.featureEntry:hover{background:#544561}
+.st{--ink:#272439;--accent:#b44331;--paper:#fffaf1;color:var(--ink);max-width:1080px;margin:22px auto;line-height:1.65}
+.st .stCover{background:linear-gradient(90deg,rgba(31,29,51,.96),rgba(44,34,56,.64) 57%,rgba(123,56,44,.22)),var(--back,linear-gradient(115deg,#33284c,#e97158 76%,#ffc579));background-position:center;background-size:cover;color:var(--paper);padding:clamp(24px,4vw,52px);border-radius:20px}
+.stCover>span{font-size:12px;letter-spacing:.22em;color:#ffdaac}
+.stCover h1{font:700 clamp(36px,6vw,70px)/1.24 "Songti SC","SimSun",serif;letter-spacing:.04em;margin:15px 0}
+.stCover p{font-size:clamp(16px,2vw,20px);max-width:31em;margin:12px 0 21px;text-wrap:pretty;line-height:1.75}
+.st button{transition:background .18s,border-color .18s;text-align:left}
+.st button:hover{background:#f7e7d5;color:#412831}
+.st button.stPrimary{background:#ffcc88;color:#322231;border-radius:9px;padding:12px 19px;font-size:16px;font-weight:700;margin:5px 12px 6px 0}
+.st button.stPrimary:hover{background:#ffe2ad}
+.st small{color:#696273}
+.st .stRow{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:20px 0 13px}
+.st .stRow strong{margin-right:auto}
+.st .stRow label{display:flex;margin:0;align-items:center;gap:5px}
+.st .stRow label input{width:auto;margin:0}
+.st .stRow span,.stRead span{background:#e9e5e1;color:#443747;padding:5px 10px;border-radius:6px;font-variant-numeric:tabular-nums}
+.stCast{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.stCast button{display:flex;align-items:flex-start;gap:12px;background:white;padding:16px 12px;min-height:130px;border:2px solid transparent;border-radius:13px}
+.stCast button[aria-pressed=true]{background:#fff3e0;border-color:#b44331}
+.stCast strong{font-size:18px}
+.stCast p{font-size:13px;font-weight:400;color:#5d5460;margin-top:5px}
+.stPortrait{display:grid;place-items:center;flex:none;width:48px;height:63px;border-radius:5px;background:hsl(var(--hue) 40% 86%);color:hsl(var(--hue) 38% 29%);font:700 26px serif;overflow:hidden}
+.stPortrait img{width:100%;height:100%;object-fit:cover;object-position:center 20%}
+.stPortrait:has(img){width:72px;height:104px}
+.st details{background:transparent;margin:10px 0;border:0;border-top:1px solid #d9d4ce;padding:12px 0;border-radius:0;box-shadow:none;overflow-wrap:anywhere}
+.st summary{cursor:pointer;font-weight:600}
+.st .stBody{display:grid;grid-template-columns:1.45fr 1fr;gap:18px;align-items:start}
+.stBody .stCover{padding:28px 26px;border-radius:15px 15px 0 0}
+.stBody .stCover p{margin:10px 0 0}
+.st .stPaper{background:white;color:var(--ink);padding:20px 24px;border-radius:14px;min-width:0}
+.stBody .stCover+.stPaper{border-radius:0 0 15px 15px}
+.stMessage{display:flex;align-items:center;gap:16px;padding:11px 0;border-bottom:1px solid #f1ede6;font-size:16px}
+.stMessage small{font-size:12px}
+.stMessage:last-child{border:none}
+.stChoose>p,.stReview .stPaper>p{margin:10px 0;color:#6d6571}
+.st select{max-width:100%;background:#f0eeeb;color:#302735}
+.stChoose select{display:block;width:100%;margin-top:6px}
+.stActions{display:grid;gap:8px;margin:18px 0}
+.stActions button{background:#342e46;color:#fff8ed;display:block;padding:12px 15px;font-size:15px}
+.stActions button small{display:block;font-weight:400;color:#ffd09b}
+.stActions button:hover small{color:#9a4035}
+.stReview .stPaper{margin:16px 0}
+.st .stRead{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+.stRead span{background:#ffffff19;color:#fff5d9}
+.stReview h3,.stTwist{font-weight:600;color:var(--accent);margin:8px 0}
+.stCompare{padding:18px;background:#fff5e8;border-radius:10px}
+.st [role=status]{margin:12px 0;color:#9a3824}
+@media(max-width:990px){.stCast{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.st .stBody{display:flex;flex-direction:column}.stBody>div{width:100%}.st .stRow{gap:6px}.st .stRow strong{width:100%}.st .stPaper{padding:16px}.stCast button{flex-direction:column;gap:6px}.stCast .stPortrait{width:100%;height:48px}.stCast .stPortrait:has(img){height:138px}.stCover h1{font-size:35px}.st select{white-space:normal}.stBody .stCover{padding:18px}}
+
+.st .stPause{display:flex;gap:8px;align-items:center;font-size:13px}.st .stPause input{width:auto;margin:0}
+.st [hidden]{display:none}
+.stCover input{background:#fff;color:#33284c;padding:10px}
+.stPaper .stRead span{background:#f4eee3;color:#483b30}
+
+.stQuote{display:block;margin:4px 0;font-size:14px;font-weight:400;opacity:.92}
+.st [role=status]:empty{display:none}
+.st .stActions button{font-weight:650}
+
+.stCover .stPrologue p{font-size:clamp(16px,1.6vw,18px);max-width:38em;margin:0 0 .85em;line-height:1.85}
+.stCover .stPrologue{margin:18px 0 22px}
+.stReceipt{border-left:3px solid #bd624d;padding:1px 12px;line-height:1.6}
+.stReceipt strong,.stEffect{display:block}
+.stGuide{color:#6d6571;font-size:15px}
+.stInbox h3{margin:22px 0 0;font-size:18px}
+.stInbox .stMessage p{margin:3px 0 0}
+.stHidden p{font-size:14px;color:#72697a}
+.st .stHidden .stPortrait{height:45px}
+.stChoose h2{font-size:20px;margin:0}
+.st .stActions button{border:1px solid #e5dfd6;background:#fffcf7;color:#30283e;line-height:1.55}
+.st .stActions button:hover,.st .stActions button:focus-visible{background:#fff1df;border-color:#b44331}
+.st .stActions button small{color:#974234;font-size:12px;margin-top:5px}
+.st .stActions button strong{font-size:16px}
+.st .stQuote{color:#644362}
+.st .stEffect{font-size:13px;font-weight:400;color:#666070}
+.st .stChoose .stActions{margin:12px 0}
+.st .stBody{grid-template-columns:1.16fr 1fr}

@@ -1,0 +1,36 @@
+stage:
+  readings:
+    progress: 交付进度 · 目标 18
+    credit: 已补署名
+    missed: 逾期失约
+    signed: 外签
+    rumor: 传言净增
+    talk: 寄出合照
+  verdicts:
+  - title: 你说的等一下，比夏天还长
+    at_least:
+      missed: 1
+    line: 「嗯，我知道你忙。」加藤惠把椅子推回桌下。第二天，伦也才发现她整晚都坐在自己旁边。
+  - title: 空出来的那一格
+    at_least:
+      talk: 1
+    below:
+      progress: 18
+    line: 投稿窗口关了。聊天记录里还留着一张没画完的合照，空白的地方，有人用红笔画了个圈。
+  - title: 有人赶上了末班车
+    at_least:
+      signed: 1
+    line: 英梨梨签了字。合照没删，她把自己的图层留在了最上面。
+  - title: 请等字幕走完
+    at_least:
+      progress: 18
+      credit: 1
+    line: 放映室亮灯后，加藤惠还坐着。她把片尾倒回去三秒，拍了张有自己名字的照片。
+  - title: 片尾的十七个名字
+    at_least:
+      progress: 18
+    line: 灯亮了。大家都在问第一女主角写得像不像她。只有加藤惠从头到尾没在片尾找到自己的名字。
+  - title: 明年夏天，还来吗？
+    line: 上传停在了午夜。群里静了很久，忽然有人问，明早的豆浆还买八杯吗？
+  questions:
+    deal: 猜一猜，英梨梨已签约的可能性有多大？

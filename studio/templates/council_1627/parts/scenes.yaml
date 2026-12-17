@@ -1,0 +1,15 @@
+stage:
+  locations:
+    1: 内堂 · 初更
+    2: 渡口 · 二更
+    3: 堤上 · 四更
+    4: 将晓 · 最后一渡
+  exit_line: 鸡叫头遍。堂前的脚印里积着水。
+  exit_label: 拆开天明的回报
+  routes:
+    hall:
+      title: 堂议
+      missing: 帘外雨声忽然大了。看得见他站起来，听不清他说什么。
+    private:
+      title: 单独呈递
+      missing: 信封上署了名，内页的字被雨水洇成一片。

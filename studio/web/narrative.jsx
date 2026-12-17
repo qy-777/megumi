@@ -45,18 +45,16 @@ export function Dials({spec,values,adjust,roles}){
   </>
 }
 
-export function Inbox({pending,roles,story,values}){
-  const {info}=pending
+export function Inbox({view}){
+  const {info,roles,copy,lines}=view
+  const turn=info.logical_round??info.turn
   return <section>
-    <h3>第 {(info.logical_round??info.turn)+1} 轮 · {roles[info.actor]}</h3>
+    <h3>第 {turn+1} 轮 · {roles[info.actor]}</h3>
     {info.private_goal&&<p>仅自己可见 · {info.private_goal}</p>}
     {info.phase&&<p>阶段 · {info.phase}</p>}
     <p>剩余资源 {info.budget.map((v,i)=>[info.resource_names?.[i],v].join(' ')).join(' / ')}</p>
-    {story?.rounds?.[info.turn+1]&&<blockquote>{story.rounds[info.turn+1]}</blockquote>}
-    {info.messages?info.messages.map((m,j)=><p key={j}>
-      {roles[m.sender]} · {({private:'私聊',broadcast:'广播',group:'群聊',ambient:'环境'})[m.scope]}
-      {' · '}{m.symbol==='⊥'?'仅知接触':m.text??values?.[m.symbol]??'收到信号 '+m.symbol}</p>):
-      info.observations.map(([t,i,v],j)=><p key={j}>第 {t+1} 轮 · {roles[i]} · {v}</p>)}
+    {copy.narrative?.rounds?.[turn+1]&&<blockquote>{copy.narrative.rounds[turn+1]}</blockquote>}
+    {lines.map(e=><p key={e.id}>第 {e.turn+1} 步 · {e.name} · {e.channel}　{e.text}</p>)}
   </section>
 }
 

@@ -1,0 +1,31 @@
+title: 崇祯 1627 · 一夜渡河
+intro: '架空议事 · 人物、地名与制度均为虚构。
+
+
+  河水冲断了西堤。天亮以前，四个人要把人和粮送到同一边。船若空着走，能多接几家人。可他们明天吃什么？
+
+
+  每更可用正印和急签各一次，灯油却要撑到天亮。四人同时落笔。同一更里，放粮碰上装船，粮才运得快。若封仓令与出米单撞在一起，下一更才会查出亏空。'
+metrics:
+  score: 目标
+  reserve: 余量
+  violation: 偏离
+  alert: 预警
+values:
+- 第一项呈请
+- 第二项呈请
+- 第一道急签
+- 第二道急签
+stage:
+  feature: true
+  cover: river.webp
+protocol:
+  layout_preset: desk_panel
+  theme:
+    accent: '#925b34'
+modules:
+- parts/cast.yaml
+- parts/choices.yaml
+- parts/scenes.yaml
+- parts/endings.yaml
+- parts/prose.yaml

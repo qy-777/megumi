@@ -489,10 +489,13 @@ def worlds_clone(req: CloneRequest):
 
 @app.post('/api/worlds/open_dir')
 def worlds_open(request: HTTPRequest):
+    return _open_local_folder(request,dict(**worlds_info(), opened=False))
+
+
+def _open_local_folder(request,info):
     import os
     import subprocess
     import sys
-    info = dict(**worlds_info(), opened=False)
     if (not getattr(app.state, 'desktop', False) or os.getenv('CI')
             or not request.client or request.client.host not in ('127.0.0.1', '::1')
             or request.headers.get('origin', str(request.base_url).rstrip('/')) != str(request.base_url).rstrip('/')):
@@ -533,7 +536,7 @@ def export(req: ExportRequest):
         if req.format=='yaml' or (req.format=='zip' and source and source.get('single')):
             data=worlds.portable(name,req.template,scenario,ui,req.format)
         else:
-            protocol=source['manifest'].get('ui_protocol') if source and source.get('single') else None
+            protocol=source['manifest'].get('ui_protocol') if source else None
             data=worlds.package(name,scenario,ui,protocol=protocol)
     except (ValueError, yaml.YAMLError, RecursionError) as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -628,10 +631,8 @@ def _replay_context(req=None, world_id=None, data_only=False, settings=None, ove
     except (ValueError, TypeError, yaml.YAMLError, RecursionError) as exc:
         raise HTTPException(400 if settings else 422,str(exc)) from exc
     sandbox_limits(turns=b.rounds, episodes=req.paths if req and "paths" in req.model_fields_set else 1)
-    cfg = worlds.ui_config(docs['manifest'].get('name', '') or
-                           (world_id or (req.template if req else 'unknown')))
     return dict(s=s, bindings=b, ops=list(ops),config_hash=digest,
-                action_tags=cfg['protocol']['action_tags'],
+                action_tags=b.meta.get('action_tags',{}),
                 manifest=docs['manifest'], folder=docs['folder'])
 
 
@@ -692,6 +693,53 @@ def replay_import(req: ReplayImportRequest):
                 config_hash=ctx['config_hash'])
 
 
+def stage_files(name):
+    import re
+    found=worlds.find(name)
+    if not found or not found[0].is_dir():
+        raise HTTPException(404,'unknown stage')
+    roots=[found[0]/'assets']
+    local=None
+    if not engine_sandbox.effective(sandbox_mode):
+        local=paths.user_data_dir()/'portraits'/name
+        if not local.parent.is_symlink():
+            roots.append(local)
+    files={}
+    for root in roots:
+        if root.is_symlink() or not root.is_dir() or root.resolve().parent!=root.parent.resolve():
+            continue
+        for file in root.iterdir():
+            if (re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_-]{0,48}\.(?:jpg|webp|png)',file.name)
+                    and not file.is_symlink() and file.is_file() and file.stat().st_size<=12_000_000):
+                files[file.name]=file
+    return files,local
+
+
+@app.get('/api/stage/{name}')
+def stage_inventory(name:str):
+    files,local=stage_files(name)
+    return dict(files=list(files),folder=str(local) if local else None)
+
+
+@app.post('/api/stage/{name}/open')
+def stage_open(name:str,request:HTTPRequest):
+    _,local=stage_files(name)
+    if not local or local.is_symlink() or local.parent.is_symlink():
+        raise HTTPException(403,'只允许本地素材目录')
+    if getattr(app.state,'desktop',False):
+        local.mkdir(parents=True,exist_ok=True)
+    return _open_local_folder(request,dict(path=str(local),opened=False))
+
+
+@app.get('/api/stage/{name}/{asset}')
+def stage_image(name:str,asset:str):
+    from fastapi.responses import FileResponse
+    files,_=stage_files(name)
+    if asset not in files:
+        raise HTTPException(404,'missing image')
+    return FileResponse(files[asset],headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
+
+
 @app.post('/api/replay/counterfactual')
 def replay_counterfactual(req: ReplayCounterfactualRequest):
     """Fork at ``at_step`` under locked CRN and return a structured TimelineDiff."""
@@ -732,6 +780,7 @@ def replay_counterfactual(req: ReplayCounterfactualRequest):
     branch = runner.branch()
     diff = runner.run()
     return dict(**diff.to_dict(),
+                state_values=dict(branch.world_state.state),
                 branch_fingerprint=history_fingerprint(branch.history),
                 telemetry=telemetry_report(branch.history,
                                            bindings=ctx['bindings'],
