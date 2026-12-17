@@ -3,6 +3,7 @@ import {UserRound} from 'lucide-react'
 import {call} from './api'
 import {parseDocs,describe,labels} from './util'
 import {applyAppearance,metricsOf,termOf} from './customui'
+import {configFor} from './narrative'
 import SeatBox from './seats'
 import CustomPlay from './customplay'
 import Report from './report'
@@ -38,7 +39,7 @@ export default function Play({docs,params,onTune,onActive,studioRoot}){
       ...(String(chosen.base_url).includes('localhost')||String(chosen.base_url).includes('127.0.0.1')
         ?{api_key:'local'}:{})}:{}
     return {template:docs.name,scenario:docs.scenario,ui:docs.ui,human_role:actor,
-      ...(params?.overrides&&Object.keys(params.overrides).length?{overrides:params.overrides}:{}),
+      ...configFor(u,params.overrides),
       ...(enabled?{...ai,ai_roles:Object.keys(u.roles).filter(k=>k!==actor)}:{})}
   }
   async function submit(action){
@@ -80,6 +81,10 @@ export default function Play({docs,params,onTune,onActive,studioRoot}){
     <small>{uiNote||(customMode?'自定义界面已启用':'使用默认界面')}</small>
     <button onClick={()=>setCustom(!customMode)}>{customMode?'切回默认体验界面':'启用自定义界面'}</button>
   </div>
+  const seatProps={name:docs.name,roles:Object.keys(s.actors).map(k=>u.roles[k]),labels:u.actions,u,s,values:params.overrides}
+  if((s.runtime||u.narrative||u.relationships||u.endings?.length)&&!customMode)return <div className="lobby">
+    <h1>{u.title}</h1><p>{u.narrative?.background||u.intro}</p>
+    <SeatBox primary {...seatProps}/>{uiSwitch}</div>
   if(customMode)return <div className="match">
     {uiSwitch}
     <CustomPlay name={docs.name} context={context}
@@ -132,7 +137,7 @@ export default function Play({docs,params,onTune,onActive,studioRoot}){
           <option value="">选择预设</option>{presets.map(p=><option key={p.id} value={p.id}>{p.label} · {p.base_url}</option>)}
         </select></label></>}
     </details>
-    <SeatBox key={docs.name} name={docs.name} roles={Object.keys(s.actors).map(k=>u.roles[k])} labels={u.actions}/>
+    <SeatBox key={docs.name} {...seatProps}/>
     {notice}
     {uiSwitch}
   </div>

@@ -1,9 +1,15 @@
 import React,{useState,useRef,useEffect} from 'react'
 import {call,download} from './api'
 
+import {Inbox,Review,configFor} from './narrative'
+
 const modes={script:'规则',random:'随机',human:'人类',solver:'最佳回应',cfr:'局部 CFR+',llm:'语言模型'}
-export default function SeatBox({name,roles,labels}){
-  const [seats,setSeats]=useState(roles.map(()=>'script'))
+export default function SeatBox({name,roles,labels,u,s,values,primary=false}){
+  const [seats,setSeats]=useState(roles.map((_,i)=>primary&&i===0?'human':'script'))
+  const [text,say]=useState(''),[prompts,prompt]=useState({})
+  const previous=useRef(null),controller=useRef(null)
+  const modelParser=s.runtime?.dialogue&&s.runtime?.parser==='model'
+  useEffect(()=>()=>controller.current?.abort(),[])
   const [providers,list]=useState({}),[options,configure]=useState({provider:'ollama'})
   const [sid,start]=useState(''),[pending,ask]=useState(null),[busy,wait]=useState(false)
   const [log,show]=useState([]),[report,finish]=useState(null),[message,note]=useState('')
@@ -28,11 +34,13 @@ export default function SeatBox({name,roles,labels}){
       if(command==='probe')return note((await call('llm/probe',config())).message)
       if(interrupt){
         const r=await call('seats/advance',{session_id:sid,command})
-        if(r.state==='ABORTED'){start('');ask(null)}
+        if(r.state==='ABORTED'){start('');ask(null);say('');if(key.current)key.current.value=''}
         return note(r.state)
       }
-      const setup={template:name,seats:{...seats}}
-      const credentials=Object.fromEntries(Object.entries(seats).filter(([,s])=>s==='llm').map(([i])=>[i,config()]))
+      const setup={template:name,seats:{...seats},...configFor(u,values),
+        ...(command==='continue'?{previous:previous.current}:{})}
+      if(command==='continue')command='auto'
+      const credentials=Object.fromEntries(Object.entries(seats).filter(([,s])=>s==='llm'||modelParser).map(([i])=>[i,{...config(),system_prompt:prompts[i]||''}]))
       if(!sid){finish(null);pick(0);show([])}
       if(command==='batch'){
         const r=await call('seats/batch',{...setup,credentials,seeds:[20261215,20261216,20261217]})
@@ -40,8 +48,10 @@ export default function SeatBox({name,roles,labels}){
       }
       const session_id=sid||(await call('seats/start',setup)).session_id
       start(session_id)
-      const res=await fetch('/api/seats/advance',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({session_id,credentials,command,actions})})
+      controller.current=new AbortController()
+      const texts=pending&&text?{[pending.info.actor]:text}:{}
+      const res=await fetch('/api/seats/advance',{signal:controller.current.signal,method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({session_id,credentials,command,actions,texts})})
       if(!res.ok)throw Error('推进失败 · HTTP '+res.status)
       const reader=res.body.getReader(),decoder=new TextDecoder()
       let buf=''
@@ -54,37 +64,46 @@ export default function SeatBox({name,roles,labels}){
         for(const line of rows){
           const r=JSON.parse(line.slice(6))
           if(r.event==='error')throw Error(r.message)
+          say('')
           ask(r.event==='waiting'?r:null)
           if(r.event==='seat_thinking')note(roles[r.actor]+' 正在选择…')
           if(r.event==='seat_decided')show(old=>[...old,roles[r.actor]+' · '+r.actions.map(a=>labels[a]||a).join(' + ')+' '+r.rationale+(r.fallback?'（已降级）':'')])
           if(r.event==='step_settled')note('第 '+r.turn+' 轮已结算')
-          if(r.event==='report'){finish(r);start('')}
+          if(r.event==='report'){previous.current=session_id;finish(r);start('');if(key.current)key.current.value=''}
         }
       }
     }catch(e){note(e.message)}finally{if(!interrupt)wait(false)}
   }
-  return <details className="seatbox"><summary>混编测试盒 · 逐轮观察与批量对照</summary>
+  return <details className="seatbox" open={primary||undefined}><summary>{primary?'参与方式':'混编测试盒 · 逐轮观察与批量对照'}</summary>
     <fieldset disabled={busy||!!sid} className="row">{roles.map((role,i)=><label key={i}>{role}
       <select value={seats[i]} onChange={e=>setSeats(seats.map((s,j)=>i===j?e.target.value:s))}>
         {Object.entries(modes).map(([id,l])=><option key={id} value={id}>{l}</option>)}</select></label>)}</fieldset>
-    {seats.includes('llm')&&<div className="row">
+    {seats.map((mode,i)=>mode==='llm'&&<label key={i}>{roles[i]} · 系统提示词（可选）
+      <input value={prompts[i]||''} maxLength={4000} onChange={e=>prompt({...prompts,[i]:e.target.value})}/></label>)}
+    {(seats.includes('llm')||modelParser)&&<div className="row">
       <select aria-label="服务商" value={options.provider} onChange={e=>{
         const provider=e.target.value,[base_url,model]=providers[provider]
         key.current.value='';configure({provider,base_url,model})
       }}>{Object.keys(providers).map(p=><option key={p}>{p}</option>)}</select>
       {['base_url','model'].map((f,i)=><input key={f} aria-label={f} placeholder={f}
         value={options[f]??providers[options.provider]?.[i]??''} onChange={e=>configure({...options,[f]:e.target.value})}/>)}
-      <input ref={key} type="password" autoComplete="off" placeholder="密钥（本地可留空）"/>
+      <input ref={key} aria-label="服务密钥" type="password" autoComplete="off" placeholder="密钥（本地可留空）"/>
       <button disabled={busy} onClick={()=>run('probe')}>检测连接</button></div>}
     <div className="row">
-      {pending?<div>{roles[pending.info.actor]} · 私有观测 {JSON.stringify(pending.info.observations)}
-        {pending.legal.map((a,i)=><button key={i} disabled={busy} onClick={()=>run('step',{[pending.info.actor]:a})}>{a.map(x=>labels[x]||x).join(' + ')||'等待'}</button>)}</div>:
-        <><button disabled={busy} onClick={()=>run('step')}>推进一轮</button><button disabled={busy} onClick={()=>run('auto')}>自动围观</button></>}
+      {pending?<div><Inbox pending={pending} roles={roles} story={u.narrative}/>
+        {s.runtime?.dialogue&&<input aria-label="台词" maxLength={500} placeholder="可选台词" value={text} onChange={e=>say(e.target.value)}/>}
+        {pending.legal.map((a,i)=><button key={i} disabled={busy} onClick={()=>run(primary?'auto':'step',{[pending.info.actor]:a})}>{a.map(x=>labels[x]||x).join(' + ')||'等待'}</button>)}</div>:
+        <><button disabled={busy} onClick={()=>run('step')}>推进一轮</button><button disabled={busy} onClick={()=>run('auto')}>{seats.includes('human')?'开始 / 继续':'自动围观'}</button></>}
       {sid?<><button onClick={()=>run('pause')}>暂停</button><button onClick={()=>run('abort')}>中止</button></>:
         <button disabled={busy||seats.includes('human')} onClick={()=>run('batch')}>批量对照 · 3 局</button>}
     </div>
     <p role="status">{message}</p>
     {report&&<div>得分 {report.scores.map(x=>x.toFixed(3)).join(' / ')} <button onClick={()=>download(JSON.stringify(report.bundle),'replay.json','application/json')}>下载战报</button></div>}
+    {report&&<Review {...{report,u,roles}}/>}
+    {report&&Object.keys(s.runtime?.continuation||{}).length>0&&<button disabled={busy} onClick={()=>run('continue')}>继承状态开启下一局</button>}
+    {report&&seats.includes('human')&&<details><summary>决策回顾</summary>
+      {report.decisions.map((d,i)=><p key={i}>第 {d.turn+1} 轮 · {roles[d.actor]} · {d.actions.map(a=>labels[a]||a).join(' + ')} {d.rationale}</p>)}
+    </details>}
     {row&&<details><summary>反事实 · 只改一手</summary>
       <select aria-label="原始出招" value={choice} onChange={e=>pick(+e.target.value)}>
         {report.bundle.actions.map(([t,i,a],j)=><option key={j} value={j}>第 {t+1} 轮 · {roles[i]} · {a.map(x=>labels[x]||x).join(' + ')}</option>)}

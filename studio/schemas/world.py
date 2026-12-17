@@ -55,8 +55,10 @@ class World:
         def attr(k):
             return np.array([getattr(a,k) for a in s.actors.values()])
         self.src,self.dst=np.array([(self.names.index(e.source),self.names.index(e.target)) for e in s.edges]).T
-        self.detect=np.array([e.detection*s.actors[e.source].presence for e in s.edges])
-        self.layers=[channel(s,e,self.c) for e in s.edges]
+        from runtime.world import WorldCompiler
+        compiled=WorldCompiler.compile(s,self.c)
+        self.detect=np.array(list(compiled.detection.values()))
+        self.layers=list(compiled.matrices.values())
         # NumPy equivalent of core.trajectory_engine.channel_kernel: compose the
         # three contact-extended row-stochastic layers, renormalise, then take
         # the inverse-CDF cut points used by the sampling kernel.
@@ -80,7 +82,7 @@ class World:
         self.allowed=np.ones((len(self.names),len(self.actions)),bool)
         for i,name in enumerate(self.names):
             if s.actors[name].actions is not None:
-                own=set(s.actor_actions(name))
+                own=set(compiled.spaces[i])
                 self.allowed[i]=[a.id in own for a in self.actions]
         def first(i,pred,fallback):
             return next((j for j,a in enumerate(self.actions) if self.allowed[i,j] and pred(a)),fallback)
@@ -92,9 +94,7 @@ class World:
         self.acheck=np.array([first(i,verified,self.adirect[i]) for i in range(len(self.names))])
         self.rules={i:np.array([[a.policy.get(sym,{}).get(k,0.) for k in self.ids] for sym in SYMBOLS])
                     for i,a in enumerate(s.actors.values()) if a.policy}
-        self.budget=attr('budget')
-        self.initial=np.array([a.attention if a.attention is not None else
-                               s.rounds*3 for a in s.actors.values()])
+        self.budget,self.initial=np.array(list(compiled.budgets.values())).T
         self.left=np.tile(self.budget,(self.n,1))
         self.energy=np.tile(self.initial,(self.n,1))
         self.contact,self.seen,self.miss,self.retract=np.zeros((4,*self.left.shape),bool)
@@ -226,7 +226,8 @@ class World:
     def points(self,edges):
         y=self.obs[:,edges]
         truth=self.value[:,self.src[edges]]
-        return ((y==1)&(truth==1)).astype(float)-self.s.false_cost*((y>=0)&(y<2)&(truth!=y))
+        from runtime.world import points
+        return points(y,truth,self.s.false_cost)
 
     def personal(self,i):
         edges=np.flatnonzero(self.src==i)

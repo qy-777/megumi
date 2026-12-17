@@ -247,7 +247,7 @@ def build_bindings(scenario, manifest: Mapping[str, Any] | None = None,
 
 def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
                   folder: str | Path | None = None, *,
-                  sandbox: bool | None = None) -> Tuple[Bindings, "do"]:
+                  sandbox: bool | None = None, legacy=False) -> Tuple[Bindings, "do"]:
     """Return ``(Bindings, do-sequence)`` for a scenario + Mod manifest.
 
     The default binding reproduces the classic model. Custom callables from a
@@ -261,7 +261,9 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
     sb = _sb(sandbox)
     _sandbox.assert_no_external_code(folder, sandbox_mode=sb)
     _sandbox.enforce_limits(sandbox_mode=sb, turns=scenario.rounds)
-    hooks = load_hooks(folder, sandbox=sb) if (decl or "hooks" in str(decl)) else None
+    opts=getattr(scenario,'runtime',None)
+    needs_hooks=opts and (opts.parser=='hook' or 'objective' in opts.observation)
+    hooks=load_hooks(folder,sandbox=sb) if decl or needs_hooks else None
     actors = list(scenario.actors)
     idx = {name: k for k, name in enumerate(actors)}
     actions = [a.id for a in scenario.action_pool()]
@@ -312,6 +314,10 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
         if library:
             b = b.replace_meta(intervention_library=library)
     interventions = _parse_interventions(decl.get("interventions"), hooks, sandbox=sb)
+    from runtime.world import WorldCompiler
+    from schemas import ScenarioTemplate
+    if not legacy and isinstance(scenario,ScenarioTemplate):
+        b=WorldCompiler.compile(scenario).bind(b,scenario,decl,hooks).replace_meta(legacy_bindings=b)
     return b, interventions
 
 

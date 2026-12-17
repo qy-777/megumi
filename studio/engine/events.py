@@ -184,6 +184,12 @@ def normalize_events(value: Any, actor: int, *, t: int, b, H_t: History,
             raise ContractViolation("bad_action_event",
                                     f"event[{idx}] of actor {actor} has no action_id",
                                     where=f"event[{idx}]", actor=actor, t=t)
+        options=b.meta.get('options')
+        if options and action_id in options.channels:
+            names=[n for n in options.channels[action_id] if actor in model.group_members(n)]
+            if not names:
+                raise ValueError('sender outside group')
+            payload['group']=','.join(names)
         scope = scope or model.scope_of(action_id)
         if scope not in SCOPES:
             raise ContractViolation("bad_scope",

@@ -8,6 +8,7 @@ immutable history (and therefore every review/telemetry figure) bit for bit.
 """
 from __future__ import annotations
 
+import math
 import hashlib
 import re
 import json
@@ -81,6 +82,7 @@ class ReplayBundle:
     interventions: Tuple[Dict[str, Any], ...] = ()
     actions: Tuple[Tuple[int, int, Tuple[Hashable, ...]], ...] = ()
     episode_id: int = 0
+    extension: dict | None = None
 
     def action_map(self) -> Dict[Tuple[int, int], Tuple[Hashable, ...]]:
         return {(int(t), int(actor)): tuple(ids) for t, actor, ids in self.actions}
@@ -91,7 +93,7 @@ class ReplayBundle:
                     interventions=[dict(x) for x in self.interventions],
                     actions=[[t, actor, list(ids)]
                              for t, actor, ids in self.actions],
-                    episode_id=self.episode_id)
+                    episode_id=self.episode_id, **(self.extension or {}))
 
     def to_json(self, **kw) -> str:
         return json.dumps(self.to_dict(), sort_keys=True, ensure_ascii=False, **kw)
@@ -106,7 +108,18 @@ class ReplayBundle:
         missing = [k for k in FIELDS if k not in raw]
         if missing:
             raise ValueError(f"ReplayBundle missing field(s): {missing}")
-        unknown = [k for k in raw if k not in FIELDS + ("episode_id",)]
+        extension=None
+        if raw.get('version')==2:
+            fields=('version','initial','settings','overrides','fingerprint')
+            extension={k:raw.get(k) for k in fields}
+            if not re.fullmatch('[0-9a-f]{32}',str(extension['fingerprint'])):
+                raise ValueError('invalid fingerprint')
+            for k in fields[1:-1]:
+                d=extension[k]
+                if not isinstance(d,dict) or len(d)>128 or any(
+                        type(x) not in (int,float) or not math.isfinite(x) for x in d.values()):
+                    raise ValueError('invalid replay parameters')
+        unknown = [k for k in raw if k not in FIELDS + ("episode_id",) and k not in (extension or {})]
         if unknown:
             raise ValueError(f"ReplayBundle has unknown field(s): {unknown}")
         if not isinstance(raw["world_id"], str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_]{0,31}", raw["world_id"]):
@@ -148,7 +161,7 @@ class ReplayBundle:
             raise ValueError("ReplayBundle.episode_id out of range")
         return cls(world_id=str(raw["world_id"]), config_hash=cfg,
                    master_seed=seed, interventions=tuple(dict(x) for x in inter),
-                   actions=tuple(parsed), episode_id=eid)
+                   actions=tuple(parsed), episode_id=eid, extension=extension)
 
     @classmethod
     def from_json(cls, text: str) -> "ReplayBundle":
@@ -234,9 +247,19 @@ def replay_bundle(bundle: ReplayBundle, bindings, *, config_hash: str | None = N
     if any(t >= bindings.rounds or i not in bindings.actors or any(a not in bindings.actions for a in ids)
            for t, i, ids in bundle.actions):
         raise ValueError("out-of-domain action")
+    from .protocols import WorldState
+    if not bundle.extension:
+        bindings=bindings.meta.get('legacy_bindings',bindings)
+    initial=(bundle.extension or {}).get('initial',{})
+    opts=bindings.meta.get('options')
+    allowed=set(opts.initial_state)|set(opts.continuation.values()) if opts else set()
+    if set(initial)-allowed:
+        raise ValueError('undeclared initial state')
     b = scripted_bindings(bindings, bundle.action_map())
     history = kernel_run(b, seed=bundle.master_seed, episode_id=bundle.episode_id,
-                         interventions=ops, guard=guard)
+                         interventions=ops, guard=guard,world_state=WorldState(state=initial))
+    if bundle.extension and history_fingerprint(history)!=bundle.extension['fingerprint']:
+        raise ValueError('replay divergence')
     observed = {(r.t, i): tuple(ev.action_id for ev in events)
                 for r in history for i, events in r.events.items()}
     if observed != bundle.action_map():

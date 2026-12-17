@@ -96,7 +96,21 @@ class Controls(Model):
     suspicion: Prob = 0
 
 
+class RuntimeOptions(Model):
+    dialogue: bool = False
+    parser: Literal['passthrough','rules','hook','model'] = 'passthrough'
+    rules: dict[str,Key] = Field(default_factory=dict,max_length=64)
+    groups: dict[Key,list[Key]] = Field(default_factory=dict)
+    channels: dict[Key,list[Key]] = Field(default_factory=dict)
+    observation: list[Literal['resources','objective','channel']] = Field(default_factory=list)
+    continuation: dict[Key,Key] = Field(default_factory=dict)
+    initial_state: dict[Key,float] = Field(default_factory=dict)
+    calls: int = Field(default=64,ge=0,le=512)
+    tokens: int = Field(default=64000,ge=0,le=1000000)
+
+
 class ScenarioTemplate(Model):
+    runtime: RuntimeOptions | None = None
     actions: list[Action] = Field(default_factory=list,max_length=12)
 
     def repertoire(self):
@@ -224,7 +238,45 @@ class TuneConfig(Model):
     note: str = ''
 
 
+class Narrative(Model):
+    background: str = ''
+    rounds: dict[int,str] = Field(default_factory=dict)
+    contrast_card: bool = False
+
+
+class PairPanel(Model):
+    title: str
+    keys: dict[Key,dict[Key,Key]]
+
+
+class Dial(Model):
+    label: str
+    path: str = Field(pattern=r'^(controls\.[a-z_]+|actors\.\w+\.\w+|edges\.\d+\.(detection|disclosure|noise_scale\.[012])|theory\.\w+|noise\.[012]|check_cost|send_cost|false_cost|rounds)$')
+    kind: Literal['slider','switch'] = 'slider'
+    min: float = 0
+    max: float = 1
+    step: float = Field(default=0.01,gt=0)
+    default: float
+
+
+class Tuning(Model):
+    master_seed: int = Field(default=20261215,ge=0,lt=2**32)
+    controls: dict[Key,Dial]
+    presets: dict[str,dict[Key,float]] = Field(default_factory=dict)
+
+
+class ResultTitle(Model):
+    title: str
+    metric: Literal['score','internal_fraction','remaining']
+    op: Literal['lt','gt','eq']
+    value: float
+
+
 class UITemplate(Model):
+    narrative: Narrative | None = None
+    relationships: PairPanel | None = None
+    tuning: Tuning | None = None
+    endings: list[ResultTitle] = Field(default_factory=list)
     role_actions: dict[Key,dict[Key,str]] = Field(default_factory=dict)
     tune: TuneConfig | None = None
     onboarding: Onboarding | None = None
@@ -239,6 +291,18 @@ class UITemplate(Model):
     values: tuple[str,str]
 
     def match(self, s):
+        if self.relationships:
+            for name, row in self.relationships.keys.items():
+                if name not in s.actors or set(row)-s.actors.keys():
+                    raise ValueError('unknown relationship actor')
+        if self.tuning:
+            from runtime.world import tune
+            dials=self.tuning.controls
+            if 'master_seed' in dials or len({d.path for d in dials.values()})!=len(dials):
+                raise ValueError('reserved name or duplicate tuning path')
+            tune(s,self,{k:d.default for k,d in dials.items()})
+            for preset in self.tuning.presets.values():
+                tune(s,self,preset)
         for name, keys in [('roles',s.actors), ('actions',[a.id for a in s.action_pool()]),
                            ('metrics',METRICS)]:
             if set(getattr(self,name)) != set(keys):

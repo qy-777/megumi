@@ -1,5 +1,6 @@
 import React,{useState} from 'react'
 import {Package,Upload,Download,Stethoscope,X} from 'lucide-react'
+import {configFor} from './narrative'
 import {parseDocs,stringifyWorld} from './util'
 import {blob,call,download} from './api'
 
@@ -49,7 +50,10 @@ export default function Mods({items,name,docs,onSelect,values,active}){
     wait(true)
     try{
       const {s,u}=parseDocs(docs)
-      if(include)Object.assign(s.controls,values)
+      if(include&&u.tuning){
+        for(const [k,d] of Object.entries(u.tuning.controls))d.default=values[k]??d.default
+        u.tuning.master_seed=values.master_seed??u.tuning.master_seed??20261215
+      }else if(include)Object.assign(s.controls,values)
       const data=await blob('worlds/export',{name,template:name,...stringifyWorld(s,u)})
       download(data,name+'.megumi','application/octet-stream')
       setNote('已导出 '+name+'.megumi（manifest.json + 两份 YAML）')
@@ -59,7 +63,7 @@ export default function Mods({items,name,docs,onSelect,values,active}){
   async function check(){
     wait(true)
     try{
-      const r=await call('lint',{template:name,overrides:values})
+      const r=await call('lint',{template:name,...configFor(parseDocs(docs).u,values)})
       setHealth(r.status)
       setNote('世界体检：'+r.status+' · '+r.checks.length+' 项 · '+r.seconds+' 秒')
     }catch(e){setNote(e.message)}

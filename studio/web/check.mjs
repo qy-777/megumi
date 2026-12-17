@@ -3,6 +3,7 @@
 import {unzipSync,strFromU8,zipSync,strToU8} from 'fflate'
 import {createCanvas,loadImage} from '@napi-rs/canvas'
 import {JSDOM} from 'jsdom'
+import {createServer} from 'node:http'
 import {parse} from 'yaml'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
@@ -59,6 +60,7 @@ assert.ok($('nav').textContent.includes('体验'))
 assert.ok($('nav').textContent.includes('调参'))
 assert.doesNotMatch($('header').textContent,/Pro|硬核|专业模式/);assert.ok($('.modbox button'))
 assert.match($('.lobby').textContent,/已解锁结局图鉴/)
+assert.equal($('[aria-label=台词]'),null)
 $('.seatbox').open=true
 assert.equal(document.querySelectorAll('.seatbox fieldset select').length,Object.keys(scenario.actors).length)
 click('自动围观')
@@ -269,4 +271,70 @@ await until(()=>$('.lobby')&&$('.lobby h1'))
 click('开始这一局')
 await until(()=>$('.turn strong')?.textContent.includes('第 1 /'))
 console.log('Custom UI: broken script isolated, default Play still works PASS')
+click('调参 (Tune)')
+await until(()=>$('.tune'))
+if(!$('.mods [aria-label="导入 .megumi"]'))click('Mod 库')
+await until(()=>$('.mods [aria-label="导入 .megumi"]'))
+const richer='runtime'+Date.now()
+const [first,second]=Object.keys(scenario.actors)
+const runtime={dialogue:true,initial_state:{link:4},continuation:{link:'copy'}}
+const richWorld=JSON.parse(JSON.stringify(scenario))
+for(const edge of richWorld.edges)edge.detection=1
+for(const actor of Object.values(richWorld.actors))actor.presence=1
+richWorld.controls.reach=1
+const extra={...ui,narrative:{contrast_card:true,background:'test background',rounds:{1:'test opening'}},
+  relationships:{title:'test matrix',keys:{[first]:{[second]:'link'}}},
+  tuning:{controls:{noise:{path:'edges.0.noise_scale.0',label:'test noise',default:1}},
+    presets:{'test preset':{noise:0.4}}}}
+const rich=zipSync({'manifest.json':strToU8(JSON.stringify({...manifest,name:richer})),
+  'scenario.yaml':strToU8(JSON.stringify({...richWorld,runtime,rounds:1})),
+  'ui.yaml':strToU8(JSON.stringify(extra))})
+const richInput=$('.mods [aria-label="导入 .megumi"]')
+Object.defineProperty(richInput,'files',{value:[new window.File([rich],'rich.megumi')],configurable:true})
+richInput.dispatchEvent(new Event('change',{bubbles:true}))
+await until(()=>$('.mods select')?.value===richer)
+click('test preset')
+await until(()=>$('.dials output')?.textContent==='0.4'&&$('.comparison'))
+click('体验 (Play)')
+await until(()=>$('.lobby')?.textContent.includes('test background'))
+click('开始 / 继续')
+await until(()=> $('[aria-label=台词]'))
+assert.match($('.seatbox').textContent,/test opening/)
+edit('台词','test message')
+await pause(50)
+$('.seatbox section').nextElementSibling.nextElementSibling.click()
+await until(()=>$('.seatbox table'))
+assert.match($('.seatbox table').textContent,/test matrix.*4/)
+click('继承状态')
+await until(()=> $('[aria-label=台词]'))
+console.log('Optional narrative, dialogue, tuning, pair matrix and continuation PASS')
+click('中止')
+await until(()=>!$('.seatbox fieldset').disabled)
+const provider=createServer(async(req,res)=>{
+  let raw=''
+  for await (const chunk of req)raw+=chunk
+  const messages=JSON.parse(raw).messages
+  const prompt=JSON.parse(messages.at(-1).content)
+  const decision={actions:prompt.legal_actions[0],rationale:'test public statement',utterance:'test utterance'}
+  res.setHeader('Content-Type','application/json')
+  res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(decision)}}]}))
+})
+await new Promise(resolve=>provider.listen(0,'127.0.0.1',resolve))
+try{
+  const firstSeat=$('.seatbox fieldset select')
+  firstSeat.value='llm'
+  firstSeat.dispatchEvent(new Event('change',{bubbles:true}))
+  await until(()=>$('[aria-label=base_url]'))
+  edit('base_url','http://127.0.0.1:'+provider.address().port+'/v1')
+  await pause(30)
+  click('自动围观')
+  await until(()=>$('.seatbox')?.textContent.includes('导出反差名场面'))
+  download=null
+  click('导出反差名场面')
+  await until(()=>download)
+  const card=await loadImage(download)
+  assert.equal(card.width,1200)
+  assert.equal(card.height,540)
+  console.log('Loopback model decision and contrast PNG PASS')
+}finally{provider.close()}
 window.close()

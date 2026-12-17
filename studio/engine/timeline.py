@@ -92,7 +92,7 @@ class Timeline:
         prefix = self.history[:at_step]
         base_b = bindings or self.bindings
         budget_state = self._budgets_at(prefix)
-        state_at = prefix[-1].world_state if prefix else WorldState()
+        state_at = prefix[-1].world_state if prefix else WorldState(state=base_b.meta.get('initial_state',{}))
         state_at = state_at or WorldState()
         rng = self.rng.replace_episode(episode_id) if episode_id is not None else self.rng
         branch = Timeline(bindings=base_b, history=prefix, budgets=budget_state,

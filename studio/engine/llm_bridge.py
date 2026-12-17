@@ -1,4 +1,7 @@
 """Request-scoped compatible chat transport."""
+import asyncio
+from dataclasses import dataclass
+from .sandbox import effective, SandboxLimitError
 import json
 import time
 import httpx
@@ -11,32 +14,72 @@ PRESETS = dict(ollama=('http://localhost:11434/v1','qwen2.5:7b'),
                custom=('', ''))
 
 
+@dataclass
+class CallBudget:
+    calls: int = 64
+    tokens: int = 64000
+
+    def reserve(self, messages):
+        # Conservative byte envelope for tokenizers without a local counter.
+        limit=len(json.dumps(messages,ensure_ascii=False).encode())+160
+        if self.calls<1 or self.tokens<limit:
+            return False
+        self.calls-=1
+        self.tokens-=limit
+        return True
+
+
 def decide(info, legal, config, transport=None):
+    return asyncio.run(decide_async(info,legal,config,transport))
+
+
+async def decide_async(info, legal, config, transport=None, budget=None):
+    if effective(False):
+        raise SandboxLimitError('network_disabled','sandbox forbids external models',status=403)
+    budget=budget or CallBudget()
     start=time.monotonic()
     url, model=PRESETS[config.get('provider','ollama')]
     url=(config.get('base_url') or url).rstrip('/')
     key=config.get('api_key','')
-    if key and (key in url or key in (config.get('model') or model)):
+    if key and (key in url or key in (config.get('model') or model) or key in config.get('system_prompt','')):
         return tuple(legal[0]),dict(rationale='密钥只能放在授权字段中',retry_count=0,
                                    fallback=True,action_probs={},latency_ms=0)
     headers={'Authorization':'Bearer '+key} if key else {}
     prompt=dict(private=info,legal_actions=legal,output={'actions':legal[0],'rationale':'一句简短的决策说明'})
+    if config.get('dialogue'):
+        prompt['output']['utterance']='可选公开台词'
+    usage=0
     msg='模型没有返回合法 JSON'
-    def result(actions, reason, fallback):
+    def result(actions, reason, fallback, text=None):
         return tuple(actions),dict(rationale=reason,retry_count=n,fallback=fallback,
-            action_probs={},latency_ms=round(1000*(time.monotonic()-start)))
+            action_probs={},utterance=text,token_usage=usage or None,latency_ms=round(1000*(time.monotonic()-start)))
+    if not key and config.get('provider','ollama') in ('openai','deepseek','openrouter'):
+        n=0
+        return result(legal[0],'未填写服务密钥',True)
     for n in range(3):
         try:
-            with httpx.Client(transport=transport,timeout=4,follow_redirects=False) as client:
-                r=client.post(url+'/chat/completions',headers=headers,json=dict(
+            messages=[dict(role='user',content=json.dumps(prompt,ensure_ascii=False,default=str))]
+            if config.get('system_prompt'):
+                messages.insert(0,dict(role='system',content=config['system_prompt']))
+            if key and key in json.dumps(messages,ensure_ascii=False):
+                return result(legal[0],'请勿在提示词中填写密钥',True)
+            if not budget.reserve(messages):
+                n=max(0,n-1)
+                return result(legal[0],'本局模型预算已用尽',True)
+            async with httpx.AsyncClient(transport=transport,timeout=4,follow_redirects=False,trust_env=False) as client:
+                r=await client.post(url+'/chat/completions',headers=headers,json=dict(
                     model=config.get('model') or model,max_tokens=96,response_format={'type':'json_object'},
-                    messages=[dict(role='user',content=json.dumps(prompt,ensure_ascii=False,default=str))]))
+                    messages=messages))
                 r.raise_for_status()
                 data=json.loads(r.json()['choices'][0]['message']['content'])
-                acts,reason=data['actions'],data['rationale']
+                usage+=int((r.json().get('usage') or {}).get('total_tokens',0))
+                acts,reason=data['actions'],data.get('rationale',data.get('thought'))
+                text=data.get('utterance') if config.get('dialogue') else None
+                if text is not None and (not isinstance(text,str) or len(text)>500 or (key and key in text)):
+                    raise ValueError('invalid text')
                 if (isinstance(acts,list) and tuple(acts) in legal and isinstance(reason,str)
                         and reason.strip() and not (key and key in reason)):
-                    return result(acts,reason[:240],False)
+                    return result(acts,reason[:240],False,text)
         except httpx.HTTPStatusError as exc:
             msg='密钥无效或无权限' if exc.response.status_code in (401,403) else '请检查模型名称与服务地址'
             break
@@ -46,7 +89,7 @@ def decide(info, legal, config, transport=None):
         except (httpx.HTTPError,httpx.InvalidURL,UnicodeError):
             msg='无法连接，请检查 Ollama 是否启动或服务地址是否正确'
             break
-        except (KeyError,IndexError,ValueError,TypeError):
+        except (KeyError,IndexError,ValueError,TypeError,AttributeError,OverflowError):
             msg='请检查模型的 JSON 输出能力'
         prompt['repair']=llm_fix_pack(dict(code='illegal_bundle',field_path='actions',
             violated_invariant='select one legal bundle within budget and mutex constraints',

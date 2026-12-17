@@ -139,6 +139,14 @@ def probe(port):
         report['mods'] = (clone['name'] == copy_id and opened == dict(path=home, opened=False)
                           and any(t['name'] == copy_id for t in listing['worlds']))
         report['lint'] = request(port, '/api/lint', {'template': copy_id})[0] == 200
+        roster=json.loads(_actor_keys(templates[0]['scenario']))
+        start=json.loads(request(port,'/api/seats/start',dict(template=name,
+            seats={str(i):'script' for i in range(len(roster))}))[1])
+        _,stream=request(port,'/api/seats/advance',dict(session_id=start['session_id'],command='auto'))
+        last=json.loads(stream.strip().splitlines()[-1][6:])
+        bundle=last['bundle']
+        restored=json.loads(request(port,'/api/replay/import',{'bundle':bundle})[1])
+        report['seats_replay_v2']=bundle['version']==2 and restored['fingerprint']==bundle['fingerprint']
         code, page = request(port, '/')
         report['page'] = code == 200 and '<div id="root"' in page.decode('utf8', 'replace')
         report['index'] = index and code == 200
@@ -146,7 +154,7 @@ def probe(port):
             urllib.error.URLError, urllib.error.HTTPError) as exc:
         report['error'] = str(exc)
     report['ok'] = all(report.get(k) for k in
-                       ('templates', 'simulate', 'best_response', 'equilibrium', 'mods', 'lint', 'index', 'page'))
+                       ('templates', 'simulate', 'best_response', 'equilibrium', 'mods', 'lint', 'index', 'page', 'seats_replay_v2'))
     return report
 
 

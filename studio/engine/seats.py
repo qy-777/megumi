@@ -1,12 +1,21 @@
 from typing import Protocol
-from .llm_bridge import decide
+import asyncio
+from .llm_bridge import decide, decide_async
 
 
 class SeatPolicy(Protocol):
     def choose(self, info, legal, *, action, draw, evaluate, config): ...
 
 
-class HumanSeat:
+    async def decide(self, info, legal, **context): ...
+
+
+class LocalSeat:
+    async def decide(self,info,legal,**context):
+        return self.choose(info,legal,**context)
+
+
+class HumanSeat(LocalSeat):
     def choose(self, info, legal, *, action, **kwargs):
         if tuple(action) not in legal:
             raise ValueError('illegal human action')
@@ -14,6 +23,9 @@ class HumanSeat:
 
 
 class LLMSeat:
+    async def decide(self,info,legal,*,config,budget,**context):
+        return await decide_async(info,legal,config,self.transport,budget)
+
     def __init__(self, transport=None):
         self.transport=transport
 
@@ -21,7 +33,12 @@ class LLMSeat:
         return decide(info,legal,config,self.transport)
 
 
-class ScriptSeat:
+class ScriptSeat(LocalSeat):
+    async def decide(self,info,legal,*,script,**context):
+        if script and not self.random:
+            return script(),{}
+        return self.choose(info,legal,**context)
+
     def __init__(self, random=False):
         self.random=random
 
@@ -31,6 +48,9 @@ class ScriptSeat:
 
 class SolverSeat:
     """One-information-set CFR+ with sampled continuations or pure best response."""
+    async def decide(self,info,legal,**context):
+        return await asyncio.to_thread(self.choose,info,legal,**context)
+
     def __init__(self, method='best_response', iterations=4):
         self.method,self.iterations=method,iterations
 
