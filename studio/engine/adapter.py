@@ -3,25 +3,50 @@
 A Mod may declare, in ``manifest.json`` under the ``engine`` key, either
 built-in default names or explicit Python callables / module paths for each
 Protocol slot. This module resolves those declarations into a ``Bindings``
-object and provides the two hooks the server needs:
+object plus an ordered intervention list, and provides the hooks the server
+needs:
 
-  * ``build_bindings(scenario, manifest)`` -- used by /api/simulate, /api/lint;
+  * ``build_bindings(scenario, manifest, folder=None)`` -- used by
+    /api/simulate, /api/lint;
+  * ``build_runtime(scenario, manifest, folder=None)`` -- same, but also
+    returns parsed ``do()`` interventions so the main paths can run the engine;
   * ``scan_contracts()`` -- used by /api/worlds/reload to re-check every Mod's
-    custom engine declarations after a hot reload.
+    custom declarations after a hot reload.
 
 No Mod source is executed at import time; resolution is lazy and validated.
 The frozen scientific layer is never imported here.
 """
 from __future__ import annotations
 
+import hashlib
 import importlib
+import importlib.util
 import json
+import sys
 from pathlib import Path
-from typing import Any, Dict, Mapping
+from types import ModuleType
+from typing import Any, Dict, List, Mapping, Tuple
 
 from . import defaults as D
+from . import sandbox as _sandbox
 from .bindings import Bindings
 from .guards import audit_bindings
+from .interventions import Scope, do
+from .protocols import ActionModel, SCOPES
+
+# Public-network sandbox switch. The service entry sets this from
+# MEGUMI_SANDBOX_MODE at import time; every resolution path below reads it.
+sandbox_mode: bool = False
+
+
+def set_sandbox_mode(enabled: bool) -> bool:
+    global sandbox_mode
+    sandbox_mode = bool(enabled)
+    return sandbox_mode
+
+
+def _sb(override: bool | None = None) -> bool:
+    return _sandbox.effective(sandbox_mode or override)
 
 DEFAULT_NAMES = {
     "cost": {"static": "StaticCost", "context": "ContextCost"},
@@ -37,47 +62,212 @@ DEFAULT_NAMES = {
     "policy": {"uniform": "UniformPolicy"},
 }
 
+SLOTS = ("cost", "gain", "value", "info", "shock", "discovery",
+         "channel", "objective", "preference", "policy",
+         "active_actors", "feasible", "resolver", "visibility")
+HOOK_CACHE: Dict[str, Tuple[str, ModuleType]] = {}
 
-def _resolve(value: Any, slot: str):
+
+def load_hooks(folder: str | Path | None, *, sandbox: bool | None = None) -> ModuleType | None:
+    """Load ``<folder>/hooks.py`` by path, bypassing Python's import cache.
+
+    Hot reload is supported: the module name embeds the file's mtime hash so a
+    freshly edited hooks.py always produces a new module object. Syntax or
+    runtime errors during execution propagate as structured diagnostics from
+    the caller (never silently swallowed). In sandbox mode the import is
+    refused outright with a 403-structured diagnostic.
+    """
+    _sandbox.assert_no_external_code(folder, sandbox_mode=_sb(sandbox))
+    if not folder:
+        return None
+    path = Path(folder) / "hooks.py"
+    if not path.is_file():
+        return None
+    try:
+        stamp = f"{path.stat().st_mtime_ns}-{path.stat().st_size}"
+    except OSError:
+        stamp = "0"
+    key = str(path.resolve())
+    source = path.read_bytes()
+    digest = hashlib.blake2b(source, digest_size=8).hexdigest()
+    cached = HOOK_CACHE.get(key)
+    if cached and cached[0] == digest:
+        return cached[1]
+    name = f"megumi_hook_{digest}"
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load hooks from {path}")
+    module = importlib.util.module_from_spec(spec)
+    exec(compile(source, str(path), "exec"), module.__dict__)
+    HOOK_CACHE[key] = (digest, module)
+    return module
+
+
+def has_custom_engine(manifest: Mapping[str, Any] | None) -> bool:
+    """Whether a manifest requests engine semantics (overrides or interventions)."""
+    if not isinstance(manifest, Mapping):
+        return False
+    decl = manifest.get("engine")
+    if not isinstance(decl, Mapping) or not decl:
+        return False
+    return (any(k in decl for k in SLOTS) or bool(decl.get("interventions"))
+            or decl.get("events") is not None or decl.get("action_model") is not None)
+
+
+def _resolve(value: Any, slot: str, hooks: ModuleType | None = None,
+             *, sandbox: bool | None = None):
     """Resolve a declaration to a callable/class.
 
     Accepted forms:
       * a live callable (already registered in-process);
       * a built-in short name in DEFAULT_NAMES[slot];
+      * ``hooks:attr`` -- an attribute of the Mod's local hooks.py;
       * a fully qualified ``module.path:attr`` string (imported lazily).
     """
+    _sandbox.assert_builtin_declaration(value, slot, sandbox_mode=_sb(sandbox))
     if callable(value):
-        return value
+        return _instantiate_class(value, value)
     if isinstance(value, str):
+        if value.startswith("hooks:"):
+            attr = value.split(":", 1)[1]
+            if hooks is None or not hasattr(hooks, attr):
+                raise ValueError(f"hooks.py has no callable {attr!r}")
+            obj = getattr(hooks, attr)
+            if not callable(obj):
+                raise ValueError(f"hooks.{attr} is not callable")
+            return _instantiate_class(obj, value)
         if ":" in value:
             module_path, attr = value.split(":", 1)
             mod = importlib.import_module(module_path)
             obj = getattr(mod, attr)
             if not callable(obj):
                 raise ValueError(f"{value} is not callable")
-            return obj
+            return _instantiate_class(obj, value)
         name = DEFAULT_NAMES.get(slot, {}).get(value.lower())
         if name:
-            return getattr(D, name)
+            return _instantiate_class(getattr(D, name), value)
     raise ValueError(f"unresolvable engine declaration for {slot}: {value!r}")
 
 
-def build_bindings(scenario, manifest: Mapping[str, Any] | None = None) -> Bindings:
-    """Construct a Bindings from a ScenarioTemplate + optional Mod manifest.
+def _instantiate_class(obj, label):
+    """A declared class (no ctor args) is a hook; instances/functions pass through."""
+    if isinstance(obj, type):
+        try:
+            return obj()
+        except TypeError as exc:
+            raise ValueError(
+                f"{label!r} is a class needing constructor args; expose a "
+                f"configured instance or a module-level factory instead") from exc
+    return obj
 
-    The default binding reproduces the classic model; the ``engine`` block of
-    the manifest may override any slot by name or by a module path. Custom
-    callables are resolved lazily so hot reload sees the latest code.
+
+def _parse_interventions(decl, hooks: ModuleType | None,
+                         *, sandbox: bool | None = None) -> "do":
+    """Turn a declarative intervention list into an ordered ``do()`` sequence.
+
+    Each entry is ``{"op": "<builder>", ...kwargs}``. Bare ``{"set": slot,
+    "value": "hooks:fn"}`` entries are also accepted.
+    """
+    seq = do()
+    for item in decl or ():
+        if not isinstance(item, Mapping):
+            continue
+        scope_raw = item.get("scope") or {}
+        scope = Scope(**{k: v for k, v in scope_raw.items() if k in
+                         ("t_from", "t_to", "actors", "pairs")}) if scope_raw else None
+        meta = item.get("meta")
+        if "set" in item:
+            slot = item["set"]
+            value = _resolve(item.get("value"), slot, hooks, sandbox=sandbox)
+            seq = seq.set(slot, value, scope=scope, meta=meta)
+            continue
+        op = item.get("op", "")
+        method = getattr(seq, op, None) if isinstance(op, str) and op.isidentifier() and not op.startswith("_") else None
+        if method is None:
+            raise ValueError(f"unknown intervention op: {op!r}")
+        kwargs = {k: v for k, v in item.items() if k not in ("op", "scope", "meta")}
+        for key in ("channel", "information_filter", "filter", "policy", "preference",
+                    "gain", "shock", "objective", "value"):
+            if key in kwargs and isinstance(kwargs[key], str):
+                kwargs[key] = _resolve(kwargs[key], key, hooks, sandbox=sandbox)
+        if "coupla" in kwargs:  # tolerate a common misspelling
+            kwargs["copula"] = kwargs.pop("coupla")
+        seq = method(scope=scope, meta=meta, **kwargs)
+    return seq
+
+
+def parse_action_model(raw: Any, hooks: ModuleType | None = None,
+                       *, sandbox: bool | None = None) -> ActionModel | None:
+    """Parse the declarative ``engine.events`` block into an ``ActionModel``.
+
+    Supported fields: ``simultaneous``, ``max_bundle``, ``default_scope``,
+    ``scopes`` (action id -> scope), ``groups`` (name -> actor indices),
+    ``mutex`` (list of mutually exclusive action-id lists),
+    ``ambient_detection``, ``relay`` and ``bundle_policy`` (a hook reference).
+    All fields are optional and validated here so a broken Mod surfaces a
+    clear error at lint/reload time instead of mid-simulation.
+    """
+    if raw is None:
+        return None
+    if not isinstance(raw, Mapping):
+        raise ValueError("engine.events must be a mapping")
+    scopes = {str(k): str(v) for k, v in (raw.get("scopes") or {}).items()}
+    unknown = sorted({v for v in scopes.values() if v not in SCOPES})
+    if unknown:
+        raise ValueError(f"unknown action scope(s): {unknown}; expected {list(SCOPES)}")
+    default_scope = str(raw.get("default_scope", "private"))
+    if default_scope not in SCOPES:
+        raise ValueError(f"unknown default_scope {default_scope!r}; expected {list(SCOPES)}")
+    groups = {str(k): tuple(int(x) for x in v)
+              for k, v in (raw.get("groups") or {}).items()}
+    mutex = tuple(tuple(x) for x in (raw.get("mutex") or ()))
+    bundle_policy = None
+    if raw.get("bundle_policy"):
+        bundle_policy = _resolve(raw["bundle_policy"], "policy", hooks, sandbox=sandbox)
+    model = ActionModel(
+        simultaneous=bool(raw.get("simultaneous", True)),
+        max_bundle=max(1, int(raw.get("max_bundle", 3))),
+        default_scope=default_scope, scopes=scopes, groups=groups, mutex=mutex,
+        ambient_detection=float(raw.get("ambient_detection", 0.0)),
+        relay=bool(raw.get("relay", True)),
+        receipt_visible=bool(raw.get("receipt_visible", False)),
+        bundle_policy=bundle_policy,
+    )
+    if not 0.0 <= model.ambient_detection <= 1.0:
+        raise ValueError("engine.events.ambient_detection must lie in [0,1]")
+    return model
+
+
+def build_bindings(scenario, manifest: Mapping[str, Any] | None = None,
+                   folder: str | Path | None = None, *,
+                   sandbox: bool | None = None) -> Bindings:
+    """Construct a Bindings from a ScenarioTemplate + optional Mod manifest."""
+    return build_runtime(scenario, manifest, folder, sandbox=sandbox)[0]
+
+
+def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
+                  folder: str | Path | None = None, *,
+                  sandbox: bool | None = None) -> Tuple[Bindings, "do"]:
+    """Return ``(Bindings, do-sequence)`` for a scenario + Mod manifest.
+
+    The default binding reproduces the classic model. Custom callables from a
+    Mod's ``engine`` block (including ``hooks.py``) are resolved lazily so hot
+    reload sees the latest code. ``do()`` interventions are parsed into a
+    composable sequence the kernel applies at every step.
     """
     manifest = manifest or {}
     decl = manifest.get("engine", {}) if isinstance(manifest, Mapping) else {}
+    decl = decl if isinstance(decl, Mapping) else {}
+    sb = _sb(sandbox)
+    _sandbox.assert_no_external_code(folder, sandbox_mode=sb)
+    _sandbox.enforce_limits(sandbox_mode=sb, turns=scenario.rounds)
+    hooks = load_hooks(folder, sandbox=sb) if (decl or "hooks" in str(decl)) else None
     actors = list(scenario.actors)
     idx = {name: k for k, name in enumerate(actors)}
     actions = [a.id for a in scenario.action_pool()]
     pairs = [(idx[e.source], idx[e.target]) for e in scenario.edges]
     cost_table = {a.id: D.ResourceVec(tuple(float(a.cost[k]) for k in range(len(a.cost))))
                   for a in scenario.action_pool()}
-    # Value table keyed by (sender, receiver, action) -> first action signal.
     values: Dict[tuple, Any] = {}
     for e in scenario.edges:
         i, j = idx[e.source], idx[e.target]
@@ -93,15 +283,39 @@ def build_bindings(scenario, manifest: Mapping[str, Any] | None = None) -> Bindi
         accuracy=1.0 - float(scenario.controls.friction),
         meta={"template": manifest.get("name", "unknown")},
     )
+    if not decl:
+        b = b.replace_meta(actor_budgets={i: (a.budget, a.attention if a.attention is not None else a.budget)
+                                         for i, a in enumerate(scenario.actors.values())},
+                           actor_spaces={idx[name]: scenario.actor_actions(name) for name in actors})
+    if decl.get("initial_budget") is not None:
+        b = b.replace_meta(initial_budget=decl["initial_budget"])
     overrides = {}
-    for slot in ("cost", "gain", "value", "info", "shock", "discovery",
-                 "channel", "objective", "preference", "policy"):
+    for slot in SLOTS:
         if slot in decl:
-            overrides[slot] = _resolve(decl[slot], slot)
-    return b.replace(**overrides) if overrides else b
+            overrides[slot] = _resolve(decl[slot], slot, hooks, sandbox=sb)
+    if overrides:
+        b = b.replace(**overrides)
+    # Optional simultaneous multi-action / broadcast model. The model lives in
+    # Bindings.meta so do() interventions and fork() inherit it copy-on-write.
+    events_decl = decl.get("events", decl.get("action_model"))
+    if events_decl is None and isinstance(manifest, Mapping):
+        events_decl = manifest.get("events")
+    model = parse_action_model(events_decl, hooks, sandbox=sb)
+    if model is not None:
+        b = b.replace_meta(action_model=model)
+        # In-game do() operators that a JointResolver may mount at runtime.
+        library = {}
+        for name, spec in ((events_decl or {}).get("interventions") or {}).items():
+            library[str(name)] = _parse_interventions(
+                spec if isinstance(spec, (list, tuple)) else [spec], hooks,
+                sandbox=sb).ops
+        if library:
+            b = b.replace_meta(intervention_library=library)
+    interventions = _parse_interventions(decl.get("interventions"), hooks, sandbox=sb)
+    return b, interventions
 
 
-def scan_contracts(worlds_module) -> Dict[str, Any]:
+def scan_contracts(worlds_module, *, sandbox: bool | None = None) -> Dict[str, Any]:
     """Re-resolve and audit every installed Mod's engine declaration.
 
     Used by /api/worlds/reload: returns per-world contract status so a bad
@@ -115,16 +329,19 @@ def scan_contracts(worlds_module) -> Dict[str, Any]:
         if entry is None:
             continue
         manifest = entry.get("manifest", {})
-        if not isinstance(manifest, Mapping) or "engine" not in manifest:
+        has_custom = has_custom_engine(manifest)
+        if not has_custom:
             results.append(dict(name=name, status="default", has_custom=False))
             continue
         try:
             from schemas.simulate import parse
             s, _ = parse(entry["scenario"], entry["ui"])
-            b = build_bindings(s, manifest)
+            folder = entry.get("path")
+            b, seq = build_runtime(s, manifest, folder, sandbox=sandbox)
             audit = audit_bindings(b)
             results.append(dict(name=name, status=audit["status"], has_custom=True,
                                 checks=len(audit["checks"]),
+                                interventions=len(seq.ops),
                                 violations=audit["violations"]))
         except Exception as exc:  # structured, never crashes reload
             results.append(dict(name=name, status="error", has_custom=True,
@@ -133,4 +350,7 @@ def scan_contracts(worlds_module) -> Dict[str, Any]:
                 errors=[w for w in results if w["status"] == "error"])
 
 
-__all__ = ["build_bindings", "scan_contracts", "DEFAULT_NAMES", "_resolve"]
+__all__ = ["build_bindings", "build_runtime", "scan_contracts", "load_hooks",
+           "has_custom_engine", "DEFAULT_NAMES", "SLOTS", "_resolve",
+           "_parse_interventions", "parse_action_model", "sandbox_mode",
+           "set_sandbox_mode"]

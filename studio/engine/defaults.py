@@ -344,10 +344,97 @@ class UniformPolicy:
         return {a: p for a in legal}
 
 
+@dataclass(frozen=True)
+class UniformBundlePolicy:
+    """Default ``BundlePolicy``: uniform over legal budget-feasible bundles.
+
+    Keys of the returned law are tuples of action ids (an empty tuple = the
+    free silent action is submitted alone). ``ctx['bundles']`` carries the
+    pre-computed legal bundle set so a custom hook can reuse it.
+    """
+
+    def __call__(self, I_it: InfoSet, legal_mask: LegalMask,
+                 ctx: Mapping[str, Any]) -> ActionDistribution:
+        bundles = list(ctx.get("legal_bundles") or ctx.get("bundles") or [()]) or [()]
+        p = 1.0 / len(bundles)
+        return {tuple(bundle): p for bundle in bundles}
+
+
+# ---------------------------------------------------------------------------
+# Phase-barrier functionals (WorldState-aware, all injectable)
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class AllActors:
+    """Default ActiveActorsFn: everybody acts each period (classic tempo)."""
+
+    def __call__(self, ctx):
+        return frozenset(ctx.bindings.actors)
+
+
+@dataclass(frozen=True)
+class BudgetFeasible:
+    """Default FeasibleActionsFn: ``A_i(b_it) = {a : 0 <= c_i(a) <= b_it}``."""
+
+    def __call__(self, ctx, actor):
+        b, budget = ctx.bindings, ctx.budgets[actor]
+        return {a: (all(v >= 0 for v in b.cost(a, (), actor, ctx.t).values)
+                    and b.cost(a, (), actor, ctx.t) <= budget)
+                for a in b.actions}
+
+
+@dataclass(frozen=True)
+class StandardResolver:
+    """Default JointResolver: bundle cost + gain, no side effects.
+
+    Produces exactly one ``ResourceDelta`` per actor, reproducing the classic
+    settlement ``b_{i,t+1} = [b_it - sum_e c(a_e) + g_i(H_t,a_t)]_+``.
+    """
+
+    def __call__(self, events, ctx):
+        from .events import bundle_cost
+        from .protocols import ResourceDelta
+        b = ctx.bindings
+        out = []
+        for actor in b.actors:
+            own = tuple(e for e in events if e.actor_id == actor)
+            cost = bundle_cost(own, b.resource_dim)
+            gain = b.gain(ctx.history, dict(ctx.actions), actor, ctx.t)
+            out.append(ResourceDelta(actor_id=actor,
+                                     delta=ResourceVec(
+                                         tuple(g - c for g, c in
+                                               zip(gain.values, cost.values)))))
+        return tuple(out)
+
+
+@dataclass(frozen=True)
+class ScopeVisibility:
+    """Default VisibilityFn: route by scope/targets, optional 2nd-order receipts.
+
+    ``receipt_visible`` is read from ``ActionModel``; when true every
+    successfully discovered event yields a receipt to its sender, which changes
+    ``I_{i,t+1}`` but never the observation symbol ``y_ij``.
+    """
+
+    def __call__(self, events, ctx):
+        from .events import visibility
+        from .protocols import ActionModel, VisibilityPlan
+        model = ctx.bindings.meta.get("action_model")
+        model = model if isinstance(model, ActionModel) else ActionModel()
+        receivers = visibility(events, ctx.bindings.actors, model)
+        receipts = frozenset()
+        if model.receipt_visible:
+            receipts = frozenset((i, j, e)
+                                 for (i, j), idxs in receivers.items()
+                                 for e in idxs)
+        return VisibilityPlan(receivers=receivers, receipts=receipts)
+
+
 __all__ = [
+    "AllActors", "BudgetFeasible", "StandardResolver", "ScopeVisibility",
     "StaticCost", "ContextCost", "ZeroGain", "BaselineGain", "TableValueSignal",
     "ConstantValueSignal", "FullInformation", "SlidingWindowFilter", "TruncatedFilter",
     "NoShock", "DiscreteShock", "ExogenousShock", "MarginalDiscovery", "h_t_len",
     "SymmetricChannelLayer", "CascadeChannel", "CountObjective",
     "FirstComponentPreference", "RiskPreference", "UniformPolicy",
+    "UniformBundlePolicy",
 ]

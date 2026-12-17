@@ -90,9 +90,9 @@ class LLMPolicy:
                     data=json.loads(response.json()['choices'][0]['message']['content'])
                 action=data['action_id']
                 note=data['thought'].strip()
-                if action in legal_actions and 0<len(note)<=180 and '\n' not in note:
+                if action in legal_actions and self.key not in note and 0<len(note)<=180 and '\n' not in note:
                     self.degraded=False
                     return action,note
             except (httpx.HTTPError,ValueError,TypeError,KeyError,IndexError,AttributeError):
-                pass
+                self.degraded = True
         return self.fallback.select_action(obs,legal_actions,state)

@@ -1,0 +1,272 @@
+"""Deterministic replay bundles: world + config hash + seed + actions only.
+
+A ``ReplayBundle`` never serialises a trajectory, random stream or engine
+output. It keeps the smallest sufficient statistic -- world id, configuration
+hash, ``master_seed``, declarative intervention descriptors and the player
+action sequence -- and relies on the coordinate RNG to reproduce the entire
+immutable history (and therefore every review/telemetry figure) bit for bit.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+import json
+from dataclasses import dataclass, replace as _dc_replace
+from typing import Any, Dict, Hashable, Iterable, Mapping, Sequence, Tuple
+
+from .kernel import run as kernel_run
+from .protocols import ABSENT, ActionModel, History, InfoSet
+from .rng import CoordinateRNG
+
+FIELDS = ("world_id", "config_hash", "master_seed", "interventions", "actions")
+
+
+def validate_descriptor(item):
+    import math
+    if not isinstance(item, dict) or item.get("op") != "clamp_budget" or set(item) - {"op", "actor", "amount", "scope"}:
+        raise ValueError("replay accepts only declarative budget clamps")
+    scope = item.get("scope", {})
+    if (type(item.get("actor")) is not int or type(item.get("amount")) not in (int, float)
+            or not math.isfinite(item["amount"]) or item["amount"] < 0
+            or not isinstance(scope, dict) or set(scope) - {"t_from", "t_to"}
+            or any(type(v) is not int or v < 0 for v in scope.values())):
+        raise ValueError("invalid clamp parameters")
+
+
+def hash_config(*parts: Any) -> str:
+    """Stable hash over the declarative world configuration (not its outputs)."""
+    payload = json.dumps([p if isinstance(p, (str, int, float, type(None)))
+                          else json.dumps(p, sort_keys=True, ensure_ascii=False,
+                                          default=str)
+                          for p in parts], ensure_ascii=False, separators=(",", ":"))
+    return hashlib.blake2b(payload.encode("utf8"), digest_size=16,
+                           person=b"megumi-cfg").hexdigest()
+
+
+def history_fingerprint(history: History) -> str:
+    """Canonical digest of an immutable history (for reproducibility asserts)."""
+    rows = []
+    for rec in history:
+        rows.append(dict(
+            t=rec.t,
+            actions=[[str(k), str(v)] for k, v in sorted(rec.actions.items(), key=str)],
+            observations=[[f"{k[0]}:{k[1]}", str(v)]
+                          for k, v in sorted(rec.observations.items(), key=str)],
+            event_observations=[[f"{k[0]}:{k[1]}:{k[2]}", str(v)]
+                                for k, v in sorted(rec.event_observations.items(), key=str)],
+            budgets=[[str(k), list(v.values)] for k, v in sorted(rec.budgets.items(), key=str)],
+            events=[[str(k), [[str(e.action_id), e.scope, list(e.targets),
+                               list(e.cost.values),
+                               e.relay_from.as_tuple() if e.relay_from else None]
+                              for e in evs]]
+                    for k, evs in sorted(rec.events.items(), key=str)],
+            receipts=[[str(k), [list(x) for x in v]]
+                      for k, v in sorted(rec.receipts.items(), key=str)],
+            fired=[[type(x).__name__, str(x)] for x in rec.fired],
+            effects=[[type(x).__name__, str(x)] for x in rec.effects],
+        ))
+    blob = json.dumps(rows, sort_keys=True, ensure_ascii=False,
+                      separators=(",", ":"))
+    return hashlib.blake2b(blob.encode("utf8"), digest_size=16,
+                           person=b"megumi-hst").hexdigest()
+
+
+@dataclass(frozen=True)
+class ReplayBundle:
+    """The minimal sufficient statistic of one deterministic episode."""
+
+    world_id: str
+    config_hash: str
+    master_seed: int
+    interventions: Tuple[Dict[str, Any], ...] = ()
+    actions: Tuple[Tuple[int, int, Tuple[Hashable, ...]], ...] = ()
+    episode_id: int = 0
+
+    def action_map(self) -> Dict[Tuple[int, int], Tuple[Hashable, ...]]:
+        return {(int(t), int(actor)): tuple(ids) for t, actor, ids in self.actions}
+
+    def to_dict(self) -> Dict[str, Any]:
+        return dict(world_id=self.world_id, config_hash=self.config_hash,
+                    master_seed=self.master_seed,
+                    interventions=[dict(x) for x in self.interventions],
+                    actions=[[t, actor, list(ids)]
+                             for t, actor, ids in self.actions],
+                    episode_id=self.episode_id)
+
+    def to_json(self, **kw) -> str:
+        return json.dumps(self.to_dict(), sort_keys=True, ensure_ascii=False, **kw)
+
+    def verify(self, config_hash: str) -> bool:
+        return self.config_hash == config_hash
+
+    @classmethod
+    def from_dict(cls, raw: Mapping[str, Any]) -> "ReplayBundle":
+        if not isinstance(raw, Mapping):
+            raise ValueError("ReplayBundle must be a JSON object")
+        missing = [k for k in FIELDS if k not in raw]
+        if missing:
+            raise ValueError(f"ReplayBundle missing field(s): {missing}")
+        unknown = [k for k in raw if k not in FIELDS + ("episode_id",)]
+        if unknown:
+            raise ValueError(f"ReplayBundle has unknown field(s): {unknown}")
+        if not isinstance(raw["world_id"], str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_]{0,31}", raw["world_id"]):
+            raise ValueError("invalid world_id")
+        seed = raw["master_seed"]
+        if not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed < 2**64:
+            raise ValueError("ReplayBundle.master_seed must be a 64-bit integer")
+        cfg = str(raw["config_hash"])
+        if len(cfg) != 32 or any(c not in "0123456789abcdef" for c in cfg):
+            raise ValueError("ReplayBundle.config_hash must be a blake2b-16 hex digest")
+        inter = raw["interventions"]
+        if not isinstance(inter, (list, tuple)) or not all(isinstance(x, Mapping) for x in inter):
+            raise ValueError("ReplayBundle.interventions must be a list of objects")
+        if len(inter) > 64:
+            raise ValueError("too many interventions")
+        for item in inter:
+            validate_descriptor(item)
+        acts = raw["actions"]
+        if not isinstance(acts, (list, tuple)):
+            raise ValueError("ReplayBundle.actions must be a list")
+        if len(acts) > 24 * 12:
+            raise ValueError("too many action rows")
+        coords = set()
+        parsed = []
+        for row in acts:
+            if not isinstance(row, (list, tuple)) or len(row) != 3:
+                raise ValueError("each action row must be [t, actor, [action ids]]")
+            t, actor, ids = row
+            if not isinstance(ids, (list, tuple)):
+                raise ValueError("action ids must be a list")
+            if (type(t) is not int or type(actor) is not int or t < 0 or actor < 0
+                    or (t, actor) in coords or len(ids) > 12
+                    or any(type(a) not in (str, int) for a in ids)):
+                raise ValueError("invalid action coordinate or bundle")
+            coords.add((t, actor))
+            parsed.append((t, actor, tuple(ids)))
+        eid = int(raw.get("episode_id", 0))
+        if not 0 <= eid < 2**32:
+            raise ValueError("ReplayBundle.episode_id out of range")
+        return cls(world_id=str(raw["world_id"]), config_hash=cfg,
+                   master_seed=seed, interventions=tuple(dict(x) for x in inter),
+                   actions=tuple(parsed), episode_id=eid)
+
+    @classmethod
+    def from_json(cls, text: str) -> "ReplayBundle":
+        return cls.from_dict(json.loads(text))
+
+
+def export_bundle(history: History, *, world_id: str, config_hash: str,
+                  master_seed: int, interventions: Iterable[Mapping[str, Any]] = (),
+                  episode_id: int = 0) -> ReplayBundle:
+    """Derive a bundle from a REAL engine history (never invented actions)."""
+    actions = []
+    for rec in history:
+        for actor, events in sorted(rec.events.items(), key=lambda x: str(x[0])):
+            actions.append((rec.t, actor, tuple(e.action_id for e in events)))
+    return ReplayBundle(world_id=world_id, config_hash=config_hash,
+                        master_seed=master_seed,
+                        interventions=tuple(dict(x) for x in interventions),
+                        actions=tuple(actions), episode_id=episode_id)
+
+
+# --- Scripted policies: real Protocol slots, not kernel mocks ---------------
+@dataclass(frozen=True)
+class ScriptedPolicy:
+    """Classic ``Policy`` replaying recorded actions; elsewhere the base law.
+
+    ``fallback`` is the original injected policy, so a counterfactual with a
+    single-step override changes exactly that (t, actor) coordinate.
+    """
+
+    actions: Mapping[Tuple[int, int], Tuple[Hashable, ...]]
+    fallback: Any = None
+
+    def __call__(self, I_it: InfoSet, legal_mask, ctx):
+        t, actor = ctx["t"], ctx["actor"]
+        chosen = self.actions.get((t, actor))
+        if chosen is None and self.fallback is not None:
+            return self.fallback(I_it, legal_mask, ctx)
+        action = chosen[0] if chosen else next(
+            (a for a, ok in legal_mask.items() if ok), None)
+        if not legal_mask.get(action):
+            raise ValueError("illegal scripted action")
+        return {action: 1.0}
+
+
+@dataclass(frozen=True)
+class ScriptedBundlePolicy:
+    """``BundlePolicy`` reading the recorded simultaneous action bundle."""
+
+    actions: Mapping[Tuple[int, int], Tuple[Hashable, ...]]
+    fallback: Any = None
+
+    def __call__(self, I_it: InfoSet, legal_mask, ctx):
+        t = ctx.t if hasattr(ctx, "t") else ctx["t"]
+        actor = I_it.actor if I_it.actor >= 0 else ctx.get("actor", 0)
+        bundle = self.actions.get((t, actor))
+        if bundle is None and self.fallback is not None:
+            return self.fallback(I_it, legal_mask, ctx)
+        if any(not legal_mask.get(a) for a in bundle or ()):
+            raise ValueError("illegal scripted bundle")
+        return {tuple(bundle or ()): 1.0}
+
+
+def scripted_bindings(bindings, actions: Mapping[Tuple[int, int], Tuple[Hashable, ...]]):
+    """Copy-on-write binding whose policy slots replay the recorded actions."""
+    out = bindings.replace(policy=ScriptedPolicy(actions, bindings.policy))
+    model = bindings.meta.get("action_model")
+    if isinstance(model, ActionModel):
+        out = out.replace_meta(action_model=_dc_replace(
+            model, bundle_policy=ScriptedBundlePolicy(
+                actions, model.bundle_policy)))
+    return out
+
+
+def replay_bundle(bundle: ReplayBundle, bindings, *, config_hash: str | None = None,
+                  interventions: Sequence = (), guard=None,
+                  sandbox: bool | None = None) -> History:
+    """Reproduce the full history from a bundle using the REAL kernel + CRN."""
+    if config_hash is not None and not bundle.verify(config_hash):
+        raise ValueError(f"config hash mismatch for world {bundle.world_id!r}")
+    from .adapter import _parse_interventions
+    bundle = ReplayBundle.from_dict(bundle.to_dict())
+    ops = list(interventions) + list(_parse_interventions(bundle.interventions, None, sandbox=True).ops)
+    if any(t >= bindings.rounds or i not in bindings.actors or any(a not in bindings.actions for a in ids)
+           for t, i, ids in bundle.actions):
+        raise ValueError("out-of-domain action")
+    b = scripted_bindings(bindings, bundle.action_map())
+    history = kernel_run(b, seed=bundle.master_seed, episode_id=bundle.episode_id,
+                         interventions=ops, guard=guard)
+    observed = {(r.t, i): tuple(ev.action_id for ev in events)
+                for r in history for i, events in r.events.items()}
+    if observed != bundle.action_map():
+        raise ValueError("incomplete or inconsistent action sequence")
+    return history
+
+
+def describe_history(history: History) -> Dict[str, Any]:
+    """Compact, JSON-safe review payload reproduced wholesale by a bundle."""
+    return dict(steps=len(history), fingerprint=history_fingerprint(history),
+                actions=[[rec.t, i, [str(e.action_id) for e in evs]]
+                         for rec in history
+                         for i, evs in sorted(rec.events.items(), key=lambda x: str(x[0]))],
+                observations=[[rec.t, f"{k[0]}:{k[1]}", str(v)]
+                              for rec in history
+                              for k, v in sorted(rec.observations.items(), key=str)
+                              if v != ABSENT],
+                budgets=[[rec.t, i, list(v.values)]
+                         for rec in history
+                         for i, v in sorted(rec.budgets.items(), key=str)])
+
+
+__all__ = ["ReplayBundle", "FIELDS", "hash_config", "history_fingerprint",
+           "export_bundle", "import_bundle", "replay_bundle", "scripted_bindings",
+           "ScriptedPolicy", "ScriptedBundlePolicy", "describe_history"]
+
+
+def import_bundle(data: Any) -> ReplayBundle:
+    """Import from dict or JSON text (the /api/replay/import payload)."""
+    if isinstance(data, (str, bytes, bytearray)):
+        return ReplayBundle.from_json(data.decode("utf8") if isinstance(data, (bytes, bytearray))
+                                      else data)
+    return ReplayBundle.from_dict(data)

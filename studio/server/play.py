@@ -26,6 +26,7 @@ class SessionRef(Model):
 
 
 class Step(SessionRef):
+    api_key: SecretStr | None = None
     action_id: Key
     round: int|None=None
 
@@ -53,7 +54,7 @@ class Session:
         for name in ai_roles:
             options=ai_roles[name] if isinstance(ai_roles,dict) else config
             self.ai[name]=LLMPolicy(RulePolicy({}),base_url=options.base_url,
-                api_key=options.api_key.get_secret_value() if options.api_key else None,model=options.model)
+                api_key=None,model=options.model)
 
     def resources(self,i):
         w=self.w
@@ -100,7 +101,13 @@ class Session:
             state=dict(persona=w.s.actors[name].persona,resources=self.resources(j),
                 actions=[dict(**a.model_dump(),label=self.ui.actions[a.id]) for a in w.actions if a.id in legal],
                 history=history,round=w.turn+1,default=w.ids[choices[0,j]],values=self.ui.values)
-            return self.ai[name].select_action(obs,legal,state)
+            from copy import copy
+            policy=copy(self.ai[name])
+            if req.api_key:
+                policy.key=req.api_key.get_secret_value()
+            action, thought=policy.select_action(obs,legal,state)
+            self.ai[name].degraded=policy.degraded
+            return action, None if policy.key and policy.key in str(thought) else thought
         thoughts={}
         if self.ai:
             with ThreadPoolExecutor(max_workers=len(self.ai)) as pool:

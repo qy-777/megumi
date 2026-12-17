@@ -200,9 +200,8 @@ def test_ai_presets_masked():
     assert {'ollama', 'openai'} <= {p['id'] for p in presets}
     assert '11434' in next(p['base_url'] for p in presets if p['id'] == 'ollama')
     assert all('api_key' not in p and 'api_key_masked' in p for p in presets)
-    row = client.post('/api/ai-presets', json={'id': 'ollama', 'api_key': 'secret-1234'}).json()
-    assert row['api_key_masked'].endswith('1234') and 'secret' not in row['api_key_masked']
-    assert storage.ai_preset('ollama', reveal=True)['api_key'] == 'secret-1234'
+    assert client.post('/api/ai-presets',json={'id':'ollama','api_key':'secret-1234'}).status_code==400
+    assert not storage.ai_preset('ollama', reveal=True)['api_key']
     storage.put_ai_preset('ollama', api_key='')
     assert client.get('/api/ai-presets').json()[0]['configured'] is False
 

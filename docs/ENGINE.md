@@ -42,3 +42,20 @@ $$
 四字母表的批量程序由 core/cuda_graph.py 组合通用设备算子与插件规则。决策键按组、时点、四种内容或接触或缺失、信任与资源标记编码。轨迹使用按样本和事件编号索引的随机数，同一偏离重放复用原路径的随机数。每轮抽取一个主体时点，对五个备选行动重算分数，按键求平均偏离收益、折扣、正部截断及访问加权策略平均。估计量受共享键、可变合法集与有限采样影响。
 
 发现失败立即返回缺失或虚警接触。仅发现且授权时串行抽三层内容核，身份错归只换可见标签。纯中介模式的接收端只能使用解码内容、其授权元数据和历史先验。方向偏斜与粘性分别改变解释和信念更新，双向可见率按方向做有界平移。退出后不可逆，退出与锁定模式通过独立开关选择。时序按同批、层级、同级奇偶分批，后批只读取先前子期的可见结果。贴现流按累计权重归一后与末值混合。碰撞、协调失误、策略熵和阈值触发率分别报告。
+
+## 5. Studio 引擎层实现映射（studio/engine/）
+
+软件层把上述形式化语义实现为可注入的不可变内核（`protocols.py` 纯接口、`defaults.py` 默认实现、`kernel.py` 逐步推进、`rng.py` 坐标 CRN、`guards.py` 契约守卫）。2026-12 升级补齐：
+
+- **作用域 do() 中间件**（`interventions.py`）：`do()` 算子支持 `Scope(t_from, t_to, actors, pairs)` 与 `meta`，按顺序组合，作用轨迹记录在 `Bindings.meta['interventions']`（copy-on-write，不污染事实运行）。
+- **统一分叉/重放**（`timeline.py` / `kernel.py`）：`Timeline.fork(at_step)` 与 `Timeline.replay(from_step)` 共用坐标 RNG，未改动坐标逐字节一致；`regret_at(from_step, actor)` 给出单步后悔 Δs_i，读档改写与关键求解复用同一不可变快照。
+- **可定位诊断**（`guards.py`）：违例携带 `loc = 模块.函数@槽位:t[N]`，覆盖分布合法性、可行域、信息集一致性与历史不可变；`audit_bindings` 静态探测 + 运行时守卫双通道。
+- **主链路贯通**（`adapter.py` / `bridge.py`）：带 `manifest.engine` 声明或 `do()` 干预的 Mod 在 `/api/simulate`、`/api/lint` 与 `/api/engine/counterfactual` 真正走引擎语义；无自定义声明时保留既有默认行为零回归。`hooks.py` 按路径延迟加载并支持热重载。
+
+## 6. 产品化层（不改五阶段栅栏）
+
+- `sandbox.py` + `adapter.sandbox_mode` + `server/app.sandbox_mode`：白名单内置默认函数、硬上限、请求超时熔断；`build_runtime` / `load_hooks` / `_resolve` / `scan_contracts` 与 `/api/simulate`、`/api/lint`、`/api/engine/counterfactual` 全部显式传递开关。
+- `telemetry.py`：只读后处理，不污染 `kernel.py`；用同一坐标 CRN 重放出 `out -> base -> in` 三层链，标注误读类型并汇总语义标签精力账单。
+- `counterfactual.py`：`Timeline` 之上的 `CounterfactualRunner` / `TimelineDiff`，`fork(at_step)` 共享不可变前缀并锁定 CRN。
+- `replay_bundle.py`：最小充分统计量 + `ScriptedPolicy` 注入真实 `Policy` / `BundlePolicy` 槽位复现历史。
+- `ui_schema.py`：声明式 UI 协议校验与 `llm_fix` 修复包；`guards.format_diagnostics` 统一错误字典。

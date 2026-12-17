@@ -16,7 +16,10 @@ python studio/desktop/app.py --check   # 只验服务健康与静态资源，不
 
 | 入口 | 内容 |
 | --- | --- |
-| [前端说明](studio/web/README.md) | 三层 UI：体验 (Play) / 调参 (Tune) / 硬核 (Pro) 与 Mod 库 |
+| [前端说明](studio/web/README.md) | 两层 UI：体验 (Play) / 调参 (Tune) 与 Mod 库 |
+| [AI 生成 Mod 提示词包](docs/LLM_MOD_PROMPT.md) | 复制给任意 LLM 即可生成合法剧本 + 专属界面：引擎规则、字段表、黄金模板与自愈修复包 |
+| [Mod 开发指南](docs/MOD_DEV_GUIDE.md) | 零源码依赖：Hello Mod、字段字典、阶段栅栏钩子契约、5 种 Effect 与体检排错表 |
+| [自定义界面与包格式](docs/MOD_TEMPLATE_GUIDE.md) | 可选游戏 UI、`.megumi` 包格式与补充钩子示例 |
 | [Mod 投稿约定](docs/CONTRIBUTING_TEMPLATES.md) | `.megumi` 包格式与社区投稿路径 |
 | [官方剧本](studio/templates/saekano_shuraba/scenario.yaml) | 内置默认世界 `saekano_shuraba` |
 | [桌面化报告](docs/STUDIO_DESKTOP_REPORT.md) · [打包报告](docs/STUDIO_PACKAGING_REPORT.md) | 验收门禁、启动命令与跨平台发布 |

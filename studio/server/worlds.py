@@ -35,14 +35,38 @@ def find(name):
         return None
     for origin, root in (('template', TEMPLATES), ('mod', WORLDS)):
         folder = root / name
-        if folder.is_dir() and all((folder / f).is_file() for f in REQUIRED):
+        if folder.is_dir() and folder.resolve().parent == root.resolve() and any((folder / f).is_file() for f in ('scenario.yaml','world.yaml')):
             return folder, origin
     return None
 
 
 def read_folder(folder, origin, name=None):
     name = name or folder.name
-    docs = {Path(f).stem: (folder / f).read_text(encoding='utf8') for f in REQUIRED}
+    from schemas import ScenarioTemplate, METRICS
+    source = folder / 'scenario.yaml'
+    if not source.exists():
+        source = folder / 'world.yaml'
+    if source.is_symlink() or (folder/'ui.yaml').is_symlink():
+        raise ValueError("linked YAML")
+    raw=source.read_text('utf8')
+    if (folder/'ui.yaml').is_file():
+        from engine.ui_schema import REQUIRED_FIELDS
+        ui=(folder/'ui.yaml').read_text('utf8')
+        try:
+            doc=yaml.safe_load(ui)
+        except yaml.YAMLError as exc:
+            raise ValueError(f"ui.yaml: {exc}") from exc
+        if isinstance(doc,dict) and 'layout_preset' in doc:
+            labels={k:v for k,v in doc.items() if k not in REQUIRED_FIELDS}
+            ui=yaml.safe_dump(labels, allow_unicode=True) if labels else None
+    else:
+        ui=None
+    if ui is None:
+        s=ScenarioTemplate.model_validate(yaml.safe_load(raw))
+        ui=yaml.safe_dump(dict(title=name,intro=name,roles={k:k for k in s.actors},
+             actions={a.id:a.id for a in s.action_pool()},metrics={k:k for k in METRICS},
+             sliders=dict(visibility='可见度',verification='核实',audit='抽查'),values=['0','1']))
+    docs=dict(scenario=raw,ui=ui)
     manifest = {}
     file = folder / 'manifest.json'
     if file.is_file():
@@ -56,6 +80,126 @@ def read_folder(folder, origin, name=None):
 def read(name):
     found = find(name)
     return read_folder(*found, name=name) if found else None
+
+
+# --- optional custom game UI -------------------------------------------------
+UI_MAX_ENTRY = 120_000
+UI_THEME_KEYS = ('accent', 'font', 'background')
+UI_PANEL_KEYS = ('inbox', 'moves', 'resources', 'turn', 'feedback', 'roster')
+UI_FIELDS = ('custom', 'theme', 'labels', 'hidden', 'hud', 'entry')
+
+
+def ui_config(name):
+    """Return a validated declarative UI config and the custom JS entry.
+
+    Never executes UI code on the server. Syntax / runtime isolation happens in
+    the browser; here we only validate shape, size and path safety so a broken
+    Mod can never take down /api/worlds/reload.
+    """
+    found = find(name)
+    from engine.ui_schema import DEFAULT_PROTOCOL, validate_ui_protocol
+    result = dict(name=name, available=False, custom=False, theme={}, labels={},
+                  hidden=[], hud=[], entry=None, script=None, diagnostics=[],
+                  protocol=dict(DEFAULT_PROTOCOL), protocol_file=None,
+                  protocol_diagnostics=[])
+    if found is None:
+        result['diagnostics'].append('unknown world')
+        return result
+    folder, _ = found
+    ui_dir = folder / 'ui'
+    config = {}
+    manifest = ui_dir / 'manifest.json'
+    if manifest.is_file():
+        try:
+            raw = manifest.read_text(encoding='utf8')
+            if len(raw) > UI_MAX_ENTRY:
+                raise ValueError('ui/manifest.json 过大')
+            data = json.loads(raw)
+            config = data if isinstance(data, dict) else {}
+        except (ValueError, OSError, UnicodeDecodeError) as exc:
+            result['diagnostics'].append(f'ui/manifest.json: {exc}')
+            config = {}
+    # Declarative fields (safe, no code).
+    theme = config.get('theme', {})
+    if isinstance(theme, dict):
+        result['theme'] = {k: str(theme[k])[:120] for k in UI_THEME_KEYS
+                           if k in theme and isinstance(theme[k], (str, int, float))}
+    labels = config.get('labels', {})
+    if isinstance(labels, dict):
+        result['labels'] = {str(k): str(v)[:80] for k, v in labels.items()
+                            if k in UI_PANEL_KEYS}
+    hidden = config.get('hidden', [])
+    if isinstance(hidden, list):
+        result['hidden'] = [k for k in hidden if k in UI_PANEL_KEYS]
+    hud = config.get('hud', [])
+    if isinstance(hud, list):
+        result['hud'] = [str(k)[:40] for k in hud][:6]
+    from engine.adapter import _sb
+    result['custom'] = bool(config.get('custom', False)) and not _sb()
+    # --- declarative UI protocol (plain data, never evaluated) -------------
+    protocol_raw, protocol_file = None, None
+    for candidate in ('protocol.yaml', 'ui.yaml'):
+        path = ui_dir / candidate
+        if not path.is_file():
+            continue
+        protocol_file = f'ui/{candidate}'
+        try:
+            text = path.read_text(encoding='utf8')
+            if len(text) > UI_MAX_ENTRY:
+                raise ValueError('UI 协议文件过大')
+            protocol_raw = yaml.safe_load(text)
+        except (ValueError, OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+            result['protocol_diagnostics'].append(
+                dict(file=protocol_file, field_path='ui_protocol',
+                     error_code='invalid_document',
+                     violated_invariant='ui_protocol must be a YAML mapping',
+                     expected_example=DEFAULT_PROTOCOL, message=str(exc)))
+            protocol_raw = {}
+        break
+    root=folder/'ui.yaml'
+    if protocol_raw is None and root.is_file() and not root.is_symlink():
+        from engine.ui_schema import REQUIRED_FIELDS
+        try:
+            doc=yaml.safe_load(root.read_text('utf8'))
+            if isinstance(doc,dict) and 'layout_preset' in doc:
+                protocol_raw={k:doc[k] for k in REQUIRED_FIELDS if k in doc}
+                protocol_file='ui.yaml'
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            result['diagnostics'].append(str(exc))
+    if protocol_raw is None and isinstance(config.get('ui_protocol'), dict):
+        protocol_raw, protocol_file = config['ui_protocol'], 'ui/manifest.json'
+    if protocol_raw is not None:
+        proto, violations = validate_ui_protocol(protocol_raw, strict=True,
+                                                 file=protocol_file)
+        result['protocol'] = proto.to_dict()
+        result['protocol_file'] = protocol_file
+        result['protocol_diagnostics'].extend(violations)
+        # Smooth fallback: legacy declarative theme wins; the protocol theme
+        # only fills in when the Mod has no legacy appearance block.
+        if not result['theme']:
+            result['theme'] = dict(accent=proto.theme['accent'])
+    if _sb():
+        return result
+    entry = str(config.get('entry', 'index.js'))
+    # Path safety: only a single file name directly under ui/.
+    if entry in ('', '.', '..') or '/' in entry or '\\' in entry or '..' in entry:
+        result['diagnostics'].append('ui.entry 需为 ui/ 下的单个文件名')
+        return result
+    script = ui_dir / entry
+    if not script.is_file():
+        if result['custom']:
+            result['diagnostics'].append(f'ui/{entry} 不存在')
+        return result
+    if script.is_symlink() or script.stat().st_size > UI_MAX_ENTRY:
+        result['diagnostics'].append(f'ui/{entry} 过大或为链接')
+        return result
+    try:
+        result['script'] = script.read_text(encoding='utf8')
+        result['entry'] = entry
+        result['available'] = True
+    except (OSError, UnicodeDecodeError) as exc:
+        result['diagnostics'].append(f'ui/{entry}: {exc}')
+    return result
 
 
 def scan():
@@ -116,6 +260,12 @@ def clone(source_id, new_id, title):
         (stage / 'ui.yaml').write_text(raw, encoding='utf8')
         manifest = dict(item['manifest'], name=new_id, title=ui['title'])
         (stage / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf8')
+        # Annotated, disabled-by-default extension scaffold for new Mods.
+        try:
+            from engine.scaffold import ensure_scaffold
+            ensure_scaffold(stage)
+        except (ImportError, OSError, ValueError):
+            raise ValueError("invalid scaffolding")
         stage.rename(dest)
     return dict(name=new_id, path=str(dest.resolve()), **scan())
 
@@ -159,6 +309,11 @@ def save_world(name, scenario, ui, assets=None):
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf8')
     (folder / 'scenario.yaml').write_text(scenario, encoding='utf8')
     (folder / 'ui.yaml').write_text(ui, encoding='utf8')
+    try:
+        from engine.scaffold import ensure_scaffold
+        ensure_scaffold(folder)
+    except (ImportError, OSError, ValueError):
+        raise ValueError("invalid scaffolding")
     if isinstance(assets, dict):
         assets = [{'path': k, 'content': v} for k, v in assets.items()]
     for item in assets or []:
@@ -203,6 +358,14 @@ def package(name, scenario=None, ui=None):
                 for file in sorted(folder.rglob('*')):
                     if file.is_file() and file.stat().st_size <= MAX_ENTRY:
                         z.write(file, 'assets/' + file.relative_to(folder).as_posix())
+            # Optional custom game UI (declarative config + component script).
+            ui_dir = found[0] / 'ui'
+            if ui_dir.is_dir():
+                for file in sorted(ui_dir.rglob('*')):
+                    if file.is_file() and not file.is_symlink() \
+                            and file.stat().st_size <= UI_MAX_ENTRY \
+                            and file.suffix.lower() in ('.js', '.json', '.css', '.md', '.yaml'):
+                        z.write(file, 'ui/' + file.relative_to(ui_dir).as_posix())
     return out.getvalue()
 
 
@@ -225,6 +388,11 @@ def import_package(filename, data):
             blobs = {n: z.read(n) for n in ('manifest.json', *REQUIRED)}
             extra = {n: z.read(n) for n in names
                      if n.startswith('assets/') and not n.endswith('/')}
+            ui_files = {n: z.read(n) for n in names
+                        if n.startswith('ui/') and not n.endswith('/')
+                        and not any(p in ('..', '') for p in Path(n).parts)
+                        and Path(n).suffix.lower() in ('.js', '.json', '.css', '.md', '.yaml')
+                        and len(z.read(n)) <= UI_MAX_ENTRY}
     except zipfile.BadZipFile as exc:
         raise ValueError('不是有效的 .megumi 包') from exc
     try:
@@ -250,9 +418,13 @@ def import_package(filename, data):
         dest = folder / safe
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(blob)
+    for rel, blob in ui_files.items():
+        dest = folder / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(blob)
     return dict(name=name, origin='mod', title=u.title, summary=u.intro[:200],
                 actors=list(s.actors), manifest=manifest,
-                assets=asset_urls(name, folder))
+                assets=asset_urls(name, folder), ui=ui_config(name))
 
 
 init()

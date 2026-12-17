@@ -180,7 +180,7 @@ def isolated_check(port):
     try:
         (paths.user_data_dir() / 'check_report.json').write_text(line, encoding='utf8')
     except OSError:
-        pass
+        report["ok"] = False
     print(line)
     return 0 if report.get('ok') else 1
 

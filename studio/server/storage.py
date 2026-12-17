@@ -1,6 +1,6 @@
 """Local SQLite persistence: session tree, snapshots, endings and AI presets.
 
-Nothing here leaves the machine. API keys are stored locally and only ever
+Nothing here leaves the machine. API keys are excluded from preset writes and only ever
 returned in a masked form through the HTTP API.
 """
 import json
@@ -224,7 +224,7 @@ def put_ai_preset(id, *, label=None, base_url=None, model=None, api_key=None):
                    (label if label is not None else row['label'],
                     base_url if base_url is not None else row['base_url'],
                     model if model is not None else row['model'],
-                    api_key if api_key is not None else row['api_key'], id))
+                    '', id))
     return ai_preset(id)
 
 

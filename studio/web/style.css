@@ -115,3 +115,19 @@ summary{cursor:pointer;font-weight:600}
 @media(max-width:900px){.tune .preview{margin-top:12px}}
 @media(max-width:480px){.tools fieldset{grid-template-columns:1fr}.barline{grid-template-columns:44px 1fr auto}.barline em{grid-column:3}}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+/* Optional custom Play UI: appearance variables + host + safe fallback */
+.studio{--ui-font:inherit;--ui-bg:#f5f6f2}
+.match{font-family:var(--ui-font)}
+.customplay{min-height:220px}
+.customroot{min-height:180px;padding:18px;border:1px dashed #b8cfc6;border-radius:14px;background:var(--ui-bg)}
+.uiswitch{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin:14px 0;padding:8px 12px;background:#eef4f1;border-radius:10px}
+.uiswitch button{padding:5px 10px;font-size:12px}
+.playwrap>.report,.playwrap{scroll-margin-top:8px}
+/* Declarative UI protocol: layout presets, theme, HUD and review cards */
+.studio[data-ui-layout="chat_feed"] .inbox{display:flex;flex-direction:column;gap:4px;border-left:4px solid var(--ui-accent,var(--accent))}
+.studio[data-ui-layout="chat_feed"] .inbox p{border-radius:12px;background:#f1f6f4;padding:10px 14px;border-top:0}
+.studio[data-ui-layout="desk_panel"] .moves button{border-radius:6px;background:var(--ui-primary,#165c54)}
+.studio[data-ui-layout="desk_panel"] .turn{border:1px solid #d5e2dd;border-radius:8px;padding:12px}
+.studio[data-ui-mode="dark"] .match,.studio[data-ui-mode="dark"] .customroot{background:#172522;color:#e8f2ee}
+.hudmetrics,.reviewcards{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:10px 0}
+.hudmetrics small,.reviewcards small{padding:4px 10px;border:1px solid #cfdfd8;border-radius:20px;background:#f3f8f5}

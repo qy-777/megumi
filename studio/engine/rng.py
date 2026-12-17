@@ -28,13 +28,24 @@ STAGE_DISCOVERY = 4
 STAGE_OUT = 5
 STAGE_BASE = 6
 STAGE_IN = 7
+STAGE_BUNDLE = 8    # sampling an action bundle (simultaneous multi-action)
+STAGE_RELAY = 9     # optional relay/forwarding draws
 
 
 def _derive_seed(master_seed: int, episode_id: int, t: int, stage: int,
-                 actor_i: int, target_j: int) -> int:
-    """Derive a 64-bit seed from a coordinate via a collision-resistant hash."""
-    payload = f"{master_seed}|{episode_id}|{t}|{stage}|{actor_i}|{target_j}".encode("ascii")
-    digest = hashlib.blake2b(payload, digest_size=8, person=b"megumi-crn").digest()
+                 actor_i: int, target_j: int, event_idx: int = -1) -> int:
+    """Derive a 64-bit seed from a coordinate via a collision-resistant hash.
+
+    ``event_idx`` is appended to the coordinate *only when non-negative*, so a
+    single-action run (the default) derives byte-identical seeds to the
+    classic 6-field coordinate. Multi-action / broadcast runs get one
+    independent stream per event index, keeping fork/replay aligned.
+    """
+    payload = f"{master_seed}|{episode_id}|{t}|{stage}|{actor_i}|{target_j}"
+    if event_idx >= 0:
+        payload += f"|{event_idx}"
+    digest = hashlib.blake2b(payload.encode("ascii"), digest_size=8,
+                             person=b"megumi-crn").digest()
     return int.from_bytes(digest, "big")
 
 
@@ -56,28 +67,82 @@ class CoordinateRNG:
         if not (0 <= self.episode_id < 2**32):
             raise ValueError("episode_id out of range")
 
-    def seed_for(self, t: int, stage: int, actor_i: int = -1, target_j: int = -1) -> int:
-        return _derive_seed(self.master_seed, self.episode_id, t, stage, actor_i, target_j)
+    def seed_for(self, t: int, stage: int, actor_i: int = -1, target_j: int = -1,
+                 event_idx: int = -1) -> int:
+        return _derive_seed(self.master_seed, self.episode_id, t, stage,
+                            actor_i, target_j, event_idx)
 
     def stream(self, t: int, stage: int, actor_i: int = -1,
-               target_j: int = -1) -> np.random.Generator:
+               target_j: int = -1, event_idx: int = -1) -> np.random.Generator:
         return np.random.default_rng(
-            self.seed_for(t, stage, actor_i, target_j)
+            self.seed_for(t, stage, actor_i, target_j, event_idx)
         )
 
-    def uniform(self, t: int, stage: int, actor_i: int = -1, target_j: int = -1) -> float:
-        return float(self.stream(t, stage, actor_i, target_j).random())
+    def uniform(self, t: int, stage: int, actor_i: int = -1, target_j: int = -1,
+                event_idx: int = -1) -> float:
+        return float(self.stream(t, stage, actor_i, target_j, event_idx).random())
 
     def choice(self, options: Sequence[Hashable], probs: Sequence[float],
-               t: int, stage: int, actor_i: int = -1, target_j: int = -1) -> Hashable:
+               t: int, stage: int, actor_i: int = -1, target_j: int = -1,
+               event_idx: int = -1) -> Hashable:
         """Sample from a discrete distribution using this exact coordinate."""
-        rng = self.stream(t, stage, actor_i, target_j)
-        arr = np.asarray(options, dtype=object)
+        rng = self.stream(t, stage, actor_i, target_j, event_idx)
         p = np.asarray(probs, dtype=float)
-        return arr[int(rng.choice(len(arr), p=p))]
+        # Index the original sequence: tuples/ActionEvent bundles must survive
+        # intact (np.asarray would silently reshape equal-length bundles).
+        return options[int(rng.choice(len(options), p=p))]
+
+    def for_event(self, event_idx: int):
+        """A view whose coordinates are pinned to one action event index.
+
+        ``for_event(-1)`` returns the base RNG itself: the classic
+        single-action path therefore keeps its exact 6-field coordinates.
+        """
+        return self if event_idx < 0 else EventRNG(self, event_idx)
 
     def replace_episode(self, episode_id: int) -> "CoordinateRNG":
         return CoordinateRNG(self.master_seed, episode_id)
+
+
+@dataclass(frozen=True)
+class EventRNG:
+    """Coordinate RNG scoped to one ``event_idx``.
+
+    Existing discovery / channel hooks accept ``rng`` and call
+    ``stream/uniform/choice`` with their usual arguments; this view appends the
+    event index automatically so each simultaneous event owns an independent
+    random stream while the unchanged coordinates stay CRN-aligned.
+    """
+
+    base: CoordinateRNG
+    event_idx: int
+
+    @property
+    def master_seed(self) -> int:
+        return self.base.master_seed
+
+    @property
+    def episode_id(self) -> int:
+        return self.base.episode_id
+
+    def seed_for(self, t: int, stage: int, actor_i: int = -1,
+                 target_j: int = -1) -> int:
+        return self.base.seed_for(t, stage, actor_i, target_j, self.event_idx)
+
+    def stream(self, t: int, stage: int, actor_i: int = -1,
+               target_j: int = -1) -> np.random.Generator:
+        return self.base.stream(t, stage, actor_i, target_j, self.event_idx)
+
+    def uniform(self, t: int, stage: int, actor_i: int = -1, target_j: int = -1) -> float:
+        return self.base.uniform(t, stage, actor_i, target_j, self.event_idx)
+
+    def choice(self, options, probs, t: int, stage: int, actor_i: int = -1,
+               target_j: int = -1):
+        return self.base.choice(options, probs, t, stage, actor_i, target_j,
+                                self.event_idx)
+
+    def for_event(self, event_idx: int) -> "EventRNG":
+        return EventRNG(self.base, event_idx)
 
 
 # Runtime-checkable protocol conformance is structural; assert shape in tests.
@@ -91,5 +156,6 @@ def stream_cache(rng: CoordinateRNG, coordinates) -> Dict[tuple, np.random.Gener
     }
 
 
-__all__ = ["CoordinateRNG", "STAGE_SHOCK", "STAGE_LEGAL", "STAGE_ACTION",
-           "STAGE_DISCOVERY", "STAGE_OUT", "STAGE_BASE", "STAGE_IN", "stream_cache"]
+__all__ = ["CoordinateRNG", "EventRNG", "STAGE_SHOCK", "STAGE_LEGAL",
+           "STAGE_ACTION", "STAGE_DISCOVERY", "STAGE_OUT", "STAGE_BASE",
+           "STAGE_IN", "STAGE_BUNDLE", "STAGE_RELAY", "stream_cache"]

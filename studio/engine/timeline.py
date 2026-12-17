@@ -5,15 +5,20 @@ at its tip. ``fork(at_step)`` creates a branch that reuses the shared prefix
 (no array copies) and re-runs from ``at_step`` under new bindings/interventions.
 This is the single primitive behind single-step regret attribution, save/load
 rewrites and solver counterfactual replay.
+
+The unified replay primitive is ``replay(from_step, interventions)``: it
+delegates to ``kernel.replay`` (native CRN) and returns a second ``Timeline``
+whose prefix is literally the same StepRecord objects as the source. Regret,
+branch rewind and solver what-if all route through it.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, Mapping, Tuple
+from typing import Any, Dict, List, Mapping, Tuple
 
 from .bindings import Bindings
-from .kernel import advance_with_interventions, initial_budgets, step
-from .protocols import History, ResourceVec, StepRecord
+from .kernel import advance_record, initial_budgets, step
+from .protocols import History, ResourceVec, StepRecord, WorldState
 from .rng import CoordinateRNG
 
 
@@ -25,12 +30,15 @@ class Timeline:
     history: History = ()
     budgets: Mapping[int, ResourceVec] = field(default_factory=dict)
     rng: CoordinateRNG = field(default_factory=CoordinateRNG)
+    step_fn: Any = None   # optional alternative kernel (default: phase barrier)
+    world_state: WorldState = field(default_factory=WorldState)
 
     @classmethod
     def start(cls, b: Bindings, amount: float | None = None,
-              rng: CoordinateRNG | None = None) -> "Timeline":
+              rng: CoordinateRNG | None = None, step_fn=None) -> "Timeline":
         return cls(bindings=b, history=(), budgets=initial_budgets(b, amount),
-                   rng=rng or CoordinateRNG())
+                   rng=rng or CoordinateRNG(), step_fn=step_fn,
+                   world_state=WorldState())
 
     @property
     def t(self) -> int:
@@ -43,25 +51,31 @@ class Timeline:
             return dict(self.budgets)
         return initial_budgets(self.bindings)
 
-    def advance(self, *, interventions=(), guard=None, episode_id: int | None = None) -> "Timeline":
+    def advance(self, *, interventions=(), guard=None,
+                episode_id: int | None = None) -> "Timeline":
         """Append one step; returns a NEW timeline. Original is untouched."""
         t = self.t
         b = self.bindings
-        for op in interventions:
-            b = op.apply(b, self.history, t)
+        if self.world_state.terminated:
+            return self            # Terminate effect: no further steps on this branch
         rng = self.rng.replace_episode(episode_id) if episode_id is not None else self.rng
-        rec = step(b, self.history, self._replay_budgets(), t, rng,
-                   interventions=interventions, guard=guard)
+        rec = advance_record(b, self.history, self._replay_budgets(), t, rng,
+                             interventions=interventions, guard=guard,
+                             step_fn=self.step_fn, world_state=self.world_state)
         new_history = self.history + (rec,)     # tuple concat: O(1) prefix share
         return Timeline(bindings=self.bindings, history=new_history,
-                        budgets=dict(rec.budgets), rng=rng)
+                        budgets=dict(rec.budgets), rng=rng, step_fn=self.step_fn,
+                        world_state=rec.world_state or WorldState(t + 1))
 
     def run(self, steps: int, *, interventions=(), guard=None,
             episode_id: int | None = None) -> "Timeline":
         out = self
         for _ in range(steps):
-            out = out.advance(interventions=interventions, guard=guard,
+            nxt = out.advance(interventions=interventions, guard=guard,
                               episode_id=episode_id)
+            if nxt is out:         # terminated branch stays frozen
+                break
+            out = nxt
         return out
 
     def fork(self, at_step: int, *, bindings: Bindings | None = None,
@@ -78,10 +92,49 @@ class Timeline:
         prefix = self.history[:at_step]
         base_b = bindings or self.bindings
         budget_state = self._budgets_at(prefix)
+        state_at = prefix[-1].world_state if prefix else WorldState()
+        state_at = state_at or WorldState()
         rng = self.rng.replace_episode(episode_id) if episode_id is not None else self.rng
-        branch = Timeline(bindings=base_b, history=prefix, budgets=budget_state, rng=rng)
+        branch = Timeline(bindings=base_b, history=prefix, budgets=budget_state,
+                          rng=rng, step_fn=self.step_fn, world_state=state_at)
         return branch.run(len(self.history) - at_step,
                           interventions=interventions, guard=guard)
+
+    def replay(self, from_step: int, *, interventions=(), guard=None,
+               episode_id: int | None = None) -> "Timeline":
+        """Unified counterfactual replay via native coordinate RNG.
+
+        Re-runs from ``from_step`` (inclusive) under ``interventions`` while the
+        shared prefix is kept by reference. Unlike ``fork`` this uses
+        ``kernel.replay`` so RNG coordinates at untouched steps are identical
+        to the original run -- the primitive used by regret attribution.
+        """
+        from .kernel import replay as kernel_replay
+        if not 0 <= from_step <= len(self.history):
+            raise ValueError(f"from_step {from_step} outside [0, {len(self.history)}]")
+        eid = self.rng.episode_id if episode_id is None else episode_id
+        _, full = kernel_replay(self.bindings, self.rng.master_seed, self.history,
+                                from_step=from_step, interventions=interventions,
+                                guard=guard, episode_id=eid,
+                                step_fn=self.step_fn)
+        return Timeline(bindings=self.bindings, history=full,
+                        budgets=dict(full[-1].budgets) if full else {},
+                        rng=self.rng.replace_episode(eid), step_fn=self.step_fn,
+                        world_state=(full[-1].world_state if full
+                                     else WorldState()) or WorldState())
+
+    def regret_at(self, from_step: int, actor: int, *, interventions=(),
+                  guard=None) -> float:
+        """Single-step regret: Δs_i from replaying at ``from_step``.
+
+        s_i is the scalar decision preference (decoupled from u_i). A positive
+        delta means the counterfactual policy at that step improved the score.
+        """
+        from .kernel import terminal_preference
+        base_score = terminal_preference(self.bindings, self.history, actor)
+        branch = self.replay(from_step, interventions=interventions, guard=guard)
+        cf_score = terminal_preference(self.bindings, branch.history, actor)
+        return float(cf_score - base_score)
 
     def _budgets_at(self, prefix: History) -> Dict[int, ResourceVec]:
         if not prefix:
@@ -93,6 +146,11 @@ class Timeline:
 
     def actions_of(self, i: int):
         return [rec.actions.get(i) for rec in self.history]
+
+    def diff(self, other: "Timeline") -> List[int]:
+        """Step indices where two timelines' records differ (shared prefix skipped)."""
+        n = min(len(self.history), len(other.history))
+        return [t for t in range(n) if self.history[t] != other.history[t]]
 
 
 __all__ = ["Timeline"]

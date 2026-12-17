@@ -1,9 +1,12 @@
 """Local HTTP API for MEGUMI Studio. No PyWebView bridge is required or used."""
+import asyncio
 import base64
 import secrets
+from typing import Literal
 
 import yaml
 from fastapi import FastAPI, HTTPException, Request as HTTPRequest, Response
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 
@@ -15,8 +18,58 @@ from schemas.linter import lint
 from schemas.policies import BestResponsePolicy, EquilibriumReference
 from schemas.simulate import parse, simulate
 
+from engine import adapter as engine_adapter
+from engine import sandbox as engine_sandbox
+from engine.guards import format_diagnostics
+from engine.ui_schema import (ACTION_TAGS, DEFAULT_PROTOCOL, EXAMPLES,
+                              LAYOUT_PRESETS, REQUIRED_FIELDS, THEME_KEYS,
+                              validate_ui_protocol)
+
 app = FastAPI()
 
+# Public-network sandbox switch: MEGUMI_SANDBOX_MODE=1 at service start.
+sandbox_mode: bool = engine_sandbox.configure_from_env()
+engine_adapter.set_sandbox_mode(sandbox_mode)
+
+
+@app.exception_handler(engine_sandbox.SandboxLimitError)
+async def sandbox_error(_request, exc: engine_sandbox.SandboxLimitError):
+    return JSONResponse(status_code=exc.status, content={'detail': exc.detail})
+
+
+@app.middleware('http')
+async def sandbox_deadline(request, call_next):
+    if not engine_sandbox.effective(sandbox_mode):
+        return await call_next(request)
+    if request.url.path.startswith('/mods/') or (request.method=='POST' and request.url.path.startswith(('/api/worlds/', '/api/ai-presets','/api/llm/'))):
+        return JSONResponse({'detail':'local only'},403)
+    import time
+    engine_sandbox.deadline.set(time.monotonic()+engine_sandbox.LIMITS.request_timeout_s)
+    try:
+        return await asyncio.wait_for(
+            call_next(request), timeout=engine_sandbox.LIMITS.request_timeout_s)
+    except asyncio.TimeoutError:
+        return JSONResponse(status_code=400, content={'detail': dict(
+            code='sandbox_request_timeout', sandbox=True, status=400,
+            message='request exceeded the sandbox deadline',
+            field_path='request.timeout_s',
+            violated_invariant='wall clock <= request_timeout_s',
+            expected_example={'paths': 32})})
+
+
+def sandbox_limits(**limits):
+    try:
+        return engine_sandbox.enforce_limits(sandbox_mode=sandbox_mode, **limits)
+    except engine_sandbox.SandboxLimitError as exc:
+        raise HTTPException(exc.status, exc.detail) from exc
+
+
+def _world_docs(req):
+    entry = worlds.read(req.template) if not (req.scenario and req.ui) else None
+    entry = entry or {}
+    return dict(scenario=req.scenario or entry.get('scenario', ''),
+                ui=req.ui or entry.get('ui', ''),
+                manifest=entry.get('manifest', {}), folder=entry.get('path'))
 
 class Request(Model):
     template: Key = 'saekano_shuraba'
@@ -29,7 +82,13 @@ class Request(Model):
 
 @app.get('/api/health')
 def health():
-    return dict(status='ok', static=dist.is_dir(), worlds=len(worlds.listing()))
+    return dict(status='ok', static=dist.is_dir(), worlds=len(worlds.listing()),
+                sandbox=sandbox_mode, limits=(dict(
+                    max_turns=engine_sandbox.LIMITS.max_turns,
+                    max_episodes=engine_sandbox.LIMITS.max_episodes,
+                    max_solver_iters=engine_sandbox.LIMITS.max_solver_iters,
+                    request_timeout_s=engine_sandbox.LIMITS.request_timeout_s)
+                    if sandbox_mode else None))
 
 
 @app.get('/api/templates')
@@ -71,9 +130,67 @@ def validate(req: Request):
     return {'valid': True}
 
 
+def _engine_ctx(req):
+    """Resolve (scenario, manifest, folder) for engine-backed worlds."""
+    s, _ = checked(req)
+    entry = worlds.read(req.template) if not (req.scenario and req.ui) else None
+    manifest = (entry or {}).get('manifest', {})
+    folder = (entry or {}).get('path')
+    engine_sandbox.assert_no_external_code(folder, sandbox_mode=sandbox_mode)
+    return s, manifest, folder
+
+
 @app.post('/api/simulate', response_model=SimulationBundle)
 def simulation(req: Request):
-    return simulate(*checked(req), req.paths, req.seed, req.overrides)
+    s0, manifest, folder = _engine_ctx(req)
+    sandbox_limits(turns=s0.rounds, episodes=req.paths)
+    bundle = simulate(*checked(req), req.paths, req.seed, req.overrides)
+    # Custom-hook Mods additionally run through the immutable engine; the extra
+    # section is additive so the strict SimulationBundle contract still holds.
+    try:
+        from engine.bridge import engine_summary
+        from engine.sandbox import call_with_timeout
+        s = s0
+        if engine_adapter.has_custom_engine(manifest):
+            bundle.engine = call_with_timeout(
+                engine_summary, s, manifest, folder, seed=req.seed,
+                paths=min(req.paths, 128), sandbox=sandbox_mode,
+                sandbox_mode=sandbox_mode)
+    except engine_sandbox.SandboxLimitError as exc:
+        raise HTTPException(exc.status, exc.detail) from exc
+    except (ValueError, ImportError, TypeError, AttributeError, OSError):
+        raise HTTPException(422, 'invalid engine configuration')
+    return bundle
+
+
+class CounterfactualRequest(Request):
+    from_step: int = Field(default=0, ge=0, le=24)
+    interventions: list[dict] = Field(default_factory=list)
+    actor: str | None = None
+
+
+@app.post('/api/engine/counterfactual')
+def engine_counterfactual(req: CounterfactualRequest):
+    """Replay a custom Mod from a step under do() operators (native CRN)."""
+    try:
+        from engine.bridge import engine_counterfactual as run_cf
+        s, manifest, folder = _engine_ctx(req)
+        sandbox_limits(turns=s.rounds, episodes=req.paths if "paths" in req.model_fields_set else 1)
+        if not engine_adapter.has_custom_engine(manifest) and not req.interventions:
+            raise HTTPException(422, 'world declares no engine semantics')
+        hooks = engine_adapter.load_hooks(folder, sandbox=sandbox_mode)
+        ops = (engine_adapter._parse_interventions(req.interventions, hooks,
+                                                  sandbox=sandbox_mode).ops
+               if req.interventions else ())
+        return run_cf(s, manifest, folder, seed=req.seed,
+                      from_step=req.from_step, interventions=ops, actor=req.actor,
+                      sandbox=sandbox_mode)
+    except HTTPException:
+        raise
+    except engine_sandbox.SandboxLimitError as exc:
+        raise HTTPException(exc.status, exc.detail) from exc
+    except (ValueError, ImportError, TypeError, AttributeError, OSError) as exc:
+        raise HTTPException(422, f'engine counterfactual: {exc}') from exc
 
 
 class Start(Request, AIConfig):
@@ -96,6 +213,8 @@ class Branch(SessionRef):
 class LintRequest(Request):
     paths: int = Field(default=256, ge=32, le=1024)
     contract_check: bool = False
+    format: Literal['json', 'llm_fix'] = 'json'
+    ui_protocol: dict | None = None
 
 
 class ExportRequest(Request):
@@ -127,6 +246,9 @@ def configured(req, role):
 @app.post('/api/play/start')
 def start(req: Start):
     s, u = configured(req, req.human_role)
+    sandbox_limits(turns=s.rounds, episodes=1)
+    if engine_sandbox.effective(sandbox_mode) and req.ai_roles:
+        raise HTTPException(403,'local AI only')
     if set(req.ai_roles) - s.actors.keys() or req.human_role in req.ai_roles:
         raise HTTPException(422, '只能指定其他角色为 NPC')
     seed = req.seed if 'seed' in req.model_fields_set else secrets.randbits(32)
@@ -169,36 +291,72 @@ def branch(req: Branch):
 @app.post('/api/solve/best_response')
 def solve(req: Solve):
     s, _ = configured(req, req.target_role)
+    sandbox_limits(turns=s.rounds, episodes=req.paths)
     return BestResponsePolicy.solve(s, req.target_role, req.seed, req.paths)
 
 
 @app.post('/api/solve/equilibrium')
 def solve_equilibrium(req: EquilibriumRequest):
     s, _ = effective(req)
+    sandbox_limits(turns=s.rounds, episodes=req.paths, solver_iters=req.iterations)
     return EquilibriumReference.solve(s, req.seed, min(req.paths, 1024), req.iterations)
 
 
 @app.post('/api/lint')
 def world_lint(req: LintRequest):
-    s, u = effective(req)
+    try:
+        s, u = effective(req)
+    except HTTPException as exc:
+        if req.format != "llm_fix":
+            raise
+        detail=str(exc.detail)
+        is_ui='ui.yaml' in detail or 'UITemplate' in detail or 'ui.' in detail
+        return format_diagnostics(dict(violations=[dict(code="invalid_yaml_or_schema",
+            file="ui.yaml" if is_ui else "scenario.yaml", field_path=detail.splitlines()[1] if len(detail.splitlines())>1 else "root",
+            message=detail, violated_invariant="valid YAML and matching scenario/UI fields",
+            expected_example={"roles":{"a":"A"}} if is_ui else {"rounds":4})]),"llm_fix")
+    sandbox_limits(turns=s.rounds, episodes=req.paths)
     result = lint(s, u, req.seed, req.paths)
-    if req.contract_check:
-        # Engine-level contract audit: validate every injectable protocol slot,
-        # including any custom implementation declared by a Mod manifest.
+    if req.contract_check or req.format == 'llm_fix':
+        # Engine-level contract audit: probe every injectable slot AND execute
+        # a short guarded run so custom hook outputs / do() operators are
+        # checked, with locatable (module/function/t) diagnostics.
         try:
-            from engine.adapter import build_bindings
-            from engine.guards import audit_bindings
-            entry = worlds.read(req.template) if not (req.scenario and req.ui) else None
-            manifest = (entry or {}).get('manifest', {})
-            audit = audit_bindings(build_bindings(s, manifest))
+            from engine.bridge import engine_contract
+            s2, manifest, folder = _engine_ctx(req)
+            audit = engine_contract(s2, manifest, folder, seed=req.seed,
+                                    sandbox=sandbox_mode)
             result['contract'] = audit
             if audit['status'] == 'error':
                 result['status'] = 'error'
-        except (ValueError, ImportError, TypeError, AttributeError) as exc:
+        except engine_sandbox.SandboxLimitError as exc:
+            result['contract'] = dict(status='error', checks=[], violations=[exc.detail])
+            result['status'] = 'error'
+        except (ValueError, ImportError, TypeError, AttributeError, OSError) as exc:
             result['contract'] = dict(status='error', checks=[],
                                       violations=[dict(code='resolution_error', message=str(exc))])
             result['status'] = 'error'
+    if req.ui_protocol is not None:
+        proto, violations = validate_ui_protocol(req.ui_protocol, strict=True)
+        result['ui_protocol'] = proto.to_dict()
+        result['ui_protocol_violations'] = violations
+        if violations:
+            result['status'] = 'error'
+    if req.format == 'llm_fix':
+        combined = dict(result)
+        combined['violations'] = (list(result.get('violations') or [])
+                                  + list(result.get('ui_protocol_violations') or []))
+        return format_diagnostics(combined, 'llm_fix')
     return result
+
+
+@app.get('/api/ui/schema')
+def ui_schema():
+    """The closed declarative UI vocabulary handed to LLM Mod generators."""
+    return dict(layout_presets=list(LAYOUT_PRESETS), theme_keys=list(THEME_KEYS),
+                action_tags=list(ACTION_TAGS), required_fields=list(REQUIRED_FIELDS),
+                default=DEFAULT_PROTOCOL, examples=EXAMPLES,
+                protocol_file='ui/protocol.yaml')
 
 
 @app.get('/api/endings')
@@ -220,6 +378,8 @@ def presets():
 
 @app.post('/api/ai-presets')
 def update_preset(req: PresetUpdate):
+    if req.api_key:
+        raise HTTPException(400, '密钥仅限单次请求')
     row = storage.put_ai_preset(req.id, label=req.label, base_url=req.base_url,
                                 model=req.model, api_key=req.api_key)
     if row is None:
@@ -238,13 +398,24 @@ def worlds_info():
     return dict(path=str(worlds.init().resolve()))
 
 
+@app.get('/api/worlds/ui')
+def worlds_ui(template: Key = 'saekano_shuraba'):
+    """Declarative theme/labels plus the optional custom UI script for a world.
+
+    The script is returned as text for the browser to evaluate in isolation;
+    the server never executes it. Errors are surfaced as diagnostics so the
+    Play view can fall back to the default interface.
+    """
+    return worlds.ui_config(template)
+
+
 @app.post('/api/worlds/reload')
 def worlds_reload():
     result = worlds.scan()
     # Re-resolve and re-audit any custom engine declarations after a hot reload.
     try:
         from engine.adapter import scan_contracts
-        result['engine'] = scan_contracts(worlds)
+        result['engine'] = scan_contracts(worlds, sandbox=sandbox_mode)
     except (ValueError, ImportError, TypeError, AttributeError) as exc:
         result['engine'] = dict(worlds=[], errors=[dict(error=str(exc))])
     return result
@@ -279,7 +450,7 @@ def worlds_open(request: HTTPRequest):
             return info
         info['opened'] = True
     except OSError:
-        pass
+        info['opened'] = False
     return info
 
 
@@ -341,6 +512,167 @@ async def import_world(request: HTTPRequest):
     except (ValueError, OSError, UnicodeDecodeError) as exc:
         raise HTTPException(422, str(exc)) from exc
     return dict(**entry, worlds=worlds.listing())
+
+
+# --- Deterministic replay bundles, god's-eye telemetry, one-click what-if ----
+class ReplayExportRequest(Request):
+    episode_id: int = Field(default=0, ge=0, le=2**32-1)
+    interventions: list[dict] = Field(default_factory=list)
+
+
+class ReplayImportRequest(Model):
+    bundle: dict
+
+
+class ReplayCounterfactualRequest(Request):
+    bundle: dict | None = None
+    at_step: int = Field(default=1, ge=0, le=24)
+    actions: list[dict] = Field(default_factory=list)
+    interventions: list[dict] = Field(default_factory=list)
+    episode_id: int = Field(default=0, ge=0, le=2**32-1)
+
+
+def _replay_context(req=None, world_id=None, data_only=False):
+    """Resolve (scenario, bindings, do-ops, config hash, action tags)."""
+    from engine.adapter import build_runtime
+    from engine.replay_bundle import hash_config
+    from engine.sandbox import call_with_timeout
+    docs = _world_docs(req) if req is not None else None
+    if docs is None:
+        entry = worlds.read(world_id)
+        if entry is None:
+            raise HTTPException(404, 'Unknown template')
+        docs = dict(scenario=entry['scenario'], ui=entry['ui'],
+                    manifest=entry.get('manifest', {}), folder=entry.get('path'))
+    try:
+        s, _ = parse(docs['scenario'], docs['ui'])
+    except (ValueError, TypeError, yaml.YAMLError, RecursionError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    sandbox_limits(turns=s.rounds, episodes=req.paths if req and "paths" in req.model_fields_set else 1)
+    b, seq = call_with_timeout(build_runtime, s, docs['manifest'], docs['folder'],
+                               sandbox=True if data_only else sandbox_mode, sandbox_mode=sandbox_mode)
+    cfg = worlds.ui_config(docs['manifest'].get('name', '') or
+                           (world_id or (req.template if req else 'unknown')))
+    return dict(s=s, bindings=b, ops=list(seq.ops),
+                config_hash=hash_config(docs['scenario'], docs['ui'],
+                                        docs['manifest']),
+                action_tags=cfg['protocol']['action_tags'],
+                manifest=docs['manifest'], folder=docs['folder'])
+
+
+@app.post('/api/replay/export')
+def replay_export(req: ReplayExportRequest):
+    """Export the minimal deterministic battle-report bundle from a real run."""
+    from engine.kernel import run as kernel_run
+    from engine.replay_bundle import (describe_history, export_bundle,
+                                      history_fingerprint)
+    from engine.sandbox import call_with_timeout
+    from engine.telemetry import telemetry_report
+    ctx = _replay_context(req)
+    from engine.replay_bundle import validate_descriptor
+    for item in req.interventions:
+        validate_descriptor(item)
+    ops = list(ctx['ops'])
+    if req.interventions:
+        hooks = engine_adapter.load_hooks(ctx['folder'], sandbox=sandbox_mode)
+        ops += list(engine_adapter._parse_interventions(
+            req.interventions, hooks, sandbox=sandbox_mode).ops)
+    H = call_with_timeout(kernel_run, ctx['bindings'], seed=req.seed,
+                          episode_id=req.episode_id, interventions=ops,
+                          sandbox_mode=sandbox_mode)
+    bundle = export_bundle(H, world_id=req.template,
+                           config_hash=ctx['config_hash'], master_seed=req.seed,
+                           interventions=req.interventions,
+                           episode_id=req.episode_id)
+    return dict(bundle=bundle.to_dict(), fingerprint=history_fingerprint(H),
+                review=describe_history(H),
+                telemetry=telemetry_report(H, bindings=ctx['bindings'],
+                                           action_tags=ctx['action_tags'],
+                                           seed=req.seed,
+                                           episode_id=req.episode_id))
+
+
+@app.post('/api/replay/import')
+def replay_import(req: ReplayImportRequest):
+    """Import a bundle and reproduce the whole history via coordinate CRN."""
+    from engine.replay_bundle import (describe_history, history_fingerprint,
+                                      import_bundle, replay_bundle)
+    from engine.sandbox import call_with_timeout
+    from engine.telemetry import telemetry_report
+    try:
+        bundle = import_bundle(req.bundle)
+    except (ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    ctx = _replay_context(world_id=bundle.world_id, data_only=True)
+    H = call_with_timeout(replay_bundle, bundle, ctx['bindings'],
+                          config_hash=ctx['config_hash'],
+                          interventions=ctx['ops'], sandbox=sandbox_mode,
+                          sandbox_mode=sandbox_mode)
+    return dict(bundle=bundle.to_dict(), fingerprint=history_fingerprint(H),
+                review=describe_history(H),
+                telemetry=telemetry_report(H, bindings=ctx['bindings'],
+                                           action_tags=ctx['action_tags'],
+                                           seed=bundle.master_seed,
+                                           episode_id=bundle.episode_id),
+                config_hash=ctx['config_hash'])
+
+
+@app.post('/api/replay/counterfactual')
+def replay_counterfactual(req: ReplayCounterfactualRequest):
+    """Fork at ``at_step`` under locked CRN and return a structured TimelineDiff."""
+    from engine.counterfactual import CounterfactualRunner
+    from engine.kernel import run as kernel_run
+    from engine.replay_bundle import history_fingerprint
+    from engine.sandbox import call_with_timeout
+    from engine.telemetry import telemetry_report
+    if req.bundle is None:
+        ctx = _replay_context(req)
+        H = call_with_timeout(kernel_run, ctx['bindings'], seed=req.seed,
+                              episode_id=req.episode_id, interventions=ctx['ops'],
+                              sandbox_mode=sandbox_mode)
+    else:
+        from engine.replay_bundle import import_bundle, replay_bundle, scripted_bindings
+        from engine.adapter import _parse_interventions
+        bundle = import_bundle(req.bundle)
+        sandbox_limits(episodes=req.paths if 'paths' in req.model_fields_set else 1)
+        ctx = _replay_context(world_id=bundle.world_id, data_only=True)
+        H = replay_bundle(bundle, ctx['bindings'], config_hash=ctx['config_hash'],
+                          interventions=ctx['ops'], sandbox=True)
+        ctx['ops'].extend(_parse_interventions(bundle.interventions, None, sandbox=True).ops)
+        ctx['bindings'] = scripted_bindings(ctx['bindings'], bundle.action_map())
+        req = req.model_copy(update=dict(seed=bundle.master_seed, episode_id=bundle.episode_id))
+    runner = CounterfactualRunner(
+        H, req.at_step,
+        dict(actions=req.actions, interventions=req.interventions),
+        bindings=ctx['bindings'], seed=req.seed, episode_id=req.episode_id,
+        sandbox=True if req.bundle is not None else sandbox_mode, base_ops=ctx['ops'])
+    branch = runner.branch()
+    diff = runner.run()
+    return dict(**diff.to_dict(),
+                branch_fingerprint=history_fingerprint(branch.history),
+                telemetry=telemetry_report(branch.history,
+                                           bindings=ctx['bindings'],
+                                           action_tags=ctx['action_tags'],
+                                           seed=req.seed,
+                                           episode_id=req.episode_id))
+
+
+from .seats import install
+install(app, _replay_context, sandbox_limits, lambda: engine_sandbox.effective(sandbox_mode))
+
+
+@app.exception_handler(ValueError)
+async def invalid_value(request, exc):
+    return JSONResponse({'detail':'invalid configuration or replay'},400)
+
+
+from fastapi.exceptions import RequestValidationError
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_payload(request, exc):
+    return JSONResponse({'detail':[{k:v for k,v in item.items() if k in ('loc','msg','type')}
+                                    for item in exc.errors()]},422)
 
 
 # Static mapping for images shipped inside user Mods: /mods/<id>/assets/<file>.

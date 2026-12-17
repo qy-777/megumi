@@ -32,6 +32,10 @@ class Bindings:
     objective: ObjectiveUtilityFunction
     preference: DecisionPreferenceFunction
     policy: Policy
+    active_actors: Any = None
+    feasible: Any = None
+    resolver: Any = None
+    visibility: Any = None
     actions: Tuple[Any, ...] = ()
     actors: Tuple[int, ...] = ()
     pairs: Tuple[Tuple[int, int], ...] = ()
@@ -47,12 +51,20 @@ class Bindings:
             raise ValueError(f"unknown binding slots: {sorted(unknown)}")
         return _dc_replace(self, **changes)
 
+    def replace_meta(self, **entries) -> "Bindings":
+        """Copy-on-write update of the metadata mapping (used by do() trails)."""
+        merged = dict(self.meta)
+        merged.update(entries)
+        return _dc_replace(self, meta=merged)
+
     @classmethod
     def standard(cls, *, actions, actors, pairs, values, cost_table,
                  discovery_p, resource_dim=2, rounds=1, disclosure=1.0,
                  accuracy=0.9, cost=None, gain=None, value=None, info=None,
                  shock=None, policy=None, objective=None, preference=None,
-                 channel=None, discovery=None, meta=None) -> "Bindings":
+                 channel=None, discovery=None, meta=None,
+                 active_actors=None, feasible=None, resolver=None,
+                 visibility=None) -> "Bindings":
         """Construct the open-box standard binding (all defaults replaceable)."""
         value_sig = value or D.TableValueSignal(table=values)
         symbol_set = {v for v in values.values() if v not in ("∅", "⊥")}
@@ -69,6 +81,10 @@ class Bindings:
             objective=objective or D.CountObjective(),
             preference=preference or D.FirstComponentPreference(),
             policy=policy or D.UniformPolicy(),
+            active_actors=active_actors or D.AllActors(),
+            feasible=feasible or D.BudgetFeasible(),
+            resolver=resolver or D.StandardResolver(),
+            visibility=visibility or D.ScopeVisibility(),
             actions=tuple(actions), actors=tuple(actors), pairs=tuple(pairs),
             resource_dim=resource_dim, rounds=rounds, meta=meta or {},
         )

@@ -293,6 +293,7 @@ class SimulationBundle(Model):
     layers: list[list[list[list[float]]]]
     kl: float
     tvd: Prob
+    engine: dict | None = None   # additive immutable-engine section for custom Mods
 
     @model_validator(mode='after')
     def check(self):

@@ -59,6 +59,22 @@ assert.ok($('nav').textContent.includes('体验'))
 assert.ok($('nav').textContent.includes('调参'))
 assert.doesNotMatch($('header').textContent,/Pro|硬核|专业模式/);assert.ok($('.modbox button'))
 assert.match($('.lobby').textContent,/已解锁结局图鉴/)
+$('.seatbox').open=true
+assert.equal(document.querySelectorAll('.seatbox fieldset select').length,Object.keys(scenario.actors).length)
+click('自动围观')
+await until(()=>$('.seatbox').textContent.includes('下载战报'))
+assert.ok($('.seatbox li'))
+click('下载战报')
+await until(()=>download)
+const replay=JSON.parse(strFromU8(download))
+download=undefined
+const response=await fetch('/api/replay/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bundle:replay})})
+assert.equal(response.status,200)
+const fork=await fetch('/api/replay/counterfactual',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bundle:replay,at_step:0})})
+assert.equal(fork.status,200)
+assert.equal((await fork.json()).first_divergence_step,null)
+console.log('Seat streaming, export, replay and zero-change fork PASS')
+$('.seatbox').open=false
 const b=await (await fetch('/api/simulate',{method:'POST',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({template:templates[0].name,paths:100})})).json()
 assert.equal($$('.roster button').length,Object.keys(ui.roles).length)
@@ -151,4 +167,106 @@ click('热重载 Mod 列表')
 await until(()=>$('.mods [role=status]')?.textContent.includes('已刷新'))
 assert.equal($('.mods select').value,key)
 console.log('Mod clone and reload PASS')
+
+// --- Optional custom game UI ------------------------------------------------
+const customName='ui_test'+Date.now()
+const uiManifest={custom:true,entry:'index.js',theme:{accent:'#334455'},
+  labels:{},hidden:[],hud:['score']}
+const uiScript=`(function(){
+  window.MegumiUI={mount:function(ctx){
+    var root=ctx.root;
+    var start=document.createElement('button');
+    start.textContent='自定义开始对局';
+    start.onclick=function(){ctx.start()};
+    root.appendChild(start);
+    var badge=document.createElement('p');
+    badge.className='ui-round';
+    function paint(){badge.textContent='自定义回合 '+ctx.round+'/'+ctx.rounds;}
+    paint();
+    ctx.onUpdate(paint);
+    root.appendChild(badge);
+    // Render a submit button per available action so action callbacks are testable.
+    var moves=document.createElement('div');
+    moves.className='ui-moves';
+    function paintMoves(){
+      moves.textContent='';
+      (ctx.actions||[]).forEach(function(a){
+        var b=document.createElement('button');
+        b.textContent=a.label;
+        b.setAttribute('data-ui-action',a.id);
+        b.disabled=!a.legal;
+        b.onclick=function(){ctx.submit(a.id)};
+        moves.appendChild(b);
+      });
+    }
+    paintMoves();
+    ctx.onUpdate(paintMoves);
+    root.appendChild(moves);
+  },unmount:function(){}};
+})()`
+const uiPkg=zipSync({
+  'manifest.json':strToU8(JSON.stringify({...manifest,name:customName})),
+  'scenario.yaml':archive['scenario.yaml'],'ui.yaml':archive['ui.yaml'],
+  'ui/manifest.json':strToU8(JSON.stringify(uiManifest)),
+  'ui/index.js':strToU8(uiScript),
+})
+download=null
+const uiInput=$('[aria-label="导入 .megumi"]')
+const uiFile=new window.File([uiPkg],'ui_test.megumi',{type:'application/octet-stream'})
+Object.defineProperty(uiInput,'files',{value:[uiFile],configurable:true})
+uiInput.dispatchEvent(new Event('change',{bubbles:true}))
+await until(()=>$('.mods select').value===customName)
+// UI config served with declarative theme + custom script.
+const uiCfg=await (await fetch('/api/worlds/ui?template='+customName)).json()
+assert.equal(uiCfg.custom,true)
+assert.equal(uiCfg.theme.accent,'#334455')
+assert.ok(uiCfg.script.includes('MegumiUI'))
+// Enter the custom Play interface (auto-enabled when custom=true).
+await until(()=>$('.customplay .customroot'))
+await until(()=>$('.ui-round')?.textContent.includes('自定义回合'))
+assert.ok($('.uiswitch').textContent.includes('切回默认体验界面'))
+console.log('Custom UI: config, theme and script mount PASS')
+// Submit through the standard context: start() opens the match, then submit()
+// on a per-action button advances a round -- both stay inside the custom UI.
+click('自定义开始对局')
+await until(()=>$('.ui-round')?.textContent.includes('自定义回合 1/'))
+await until(()=>$$('.ui-moves [data-ui-action]:not(:disabled)').length>0)
+const customAction=$$('.ui-moves [data-ui-action]:not(:disabled)')[0]
+customAction.click()
+await until(()=>$('.ui-round')?.textContent.includes('自定义回合 2/'))
+console.log('Custom UI: start, action submission and live context updates PASS')
+// One-click switch back to the default interface works.
+click('切回默认体验界面')
+await until(()=>$('.moves button')&&!$('.customroot'))
+console.log('Custom UI: one-click fallback to default PASS')
+
+// Broken custom UI script: syntax error is isolated, default view restored.
+const brokenName='ui_broken'+Date.now()
+const brokenPkg=zipSync({
+  'manifest.json':strToU8(JSON.stringify({...manifest,name:brokenName})),
+  'scenario.yaml':archive['scenario.yaml'],'ui.yaml':archive['ui.yaml'],
+  'ui/manifest.json':strToU8(JSON.stringify({custom:true,entry:'index.js'})),
+  'ui/index.js':strToU8('this is not valid javascript (((('),
+})
+download=null
+// Leave the active match so the Mod panel becomes available.
+click('调参 (Tune)')
+await until(()=>$('.tune'))
+if(!$('.mods [aria-label="导入 .megumi"]'))click('Mod 库')
+await until(()=>$('.mods [aria-label="导入 .megumi"]'))
+// Import the broken-UI Mod through the normal file-input flow (auto-selects it).
+const brokenFile=new window.File([brokenPkg],'broken.megumi',{type:'application/octet-stream'})
+const brokenInput=$('.mods [aria-label="导入 .megumi"]')
+Object.defineProperty(brokenInput,'files',{value:[brokenFile],configurable:true})
+brokenInput.dispatchEvent(new Event('change',{bubbles:true}))
+await until(()=>$('.mods select')?.value===brokenName)
+const brokenCfg=await (await fetch('/api/worlds/ui?template='+brokenName)).json()
+assert.equal(brokenCfg.custom,true)
+assert.ok(brokenCfg.script.includes('not valid'))
+// Return to Play: the broken script must be isolated and default lobby usable.
+click('体验 (Play)')
+await until(()=>$('.lobby')&&$('.lobby h1'))
+click('开始这一局')
+await until(()=>$('.turn strong')?.textContent.includes('第 1 /'))
+console.log('Custom UI: broken script isolated, default Play still works PASS')
 window.close()
