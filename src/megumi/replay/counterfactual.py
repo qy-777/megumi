@@ -17,7 +17,7 @@ from megumi.kernel.bindings import Bindings
 from megumi.kernel.kernel import terminal_objective, terminal_preference
 from megumi.kernel.protocols import History, WorldState
 from megumi.replay.bundle import scripted_bindings
-from megumi.kernel.rng import CoordinateRNG
+from megumi.kernel.rng import for_world
 from megumi.replay.timeline import Timeline
 
 
@@ -107,7 +107,7 @@ class CounterfactualRunner:
         last = self.base_history[-1] if self.base_history else None
         return Timeline(bindings=self.bindings, history=self.base_history,
                         budgets=dict(last.budgets) if last else {},
-                        rng=CoordinateRNG(self.seed, self.episode_id,self.bindings.meta.get("stable_ids",())),
+                        rng=for_world(self.bindings,self.seed,self.episode_id),
                         world_state=(last.world_state if last else None) or WorldState())
 
     def branch(self) -> Timeline:

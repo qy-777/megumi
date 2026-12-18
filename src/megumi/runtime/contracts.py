@@ -9,9 +9,12 @@ def assign_goals(bindings,rng):
     if not scenario:
         return {}
     goals={}
-    for i,actor in enumerate(scenario.actors.values()):
+    assigned = bindings.meta.get('sampled_goals', {})
+    for i,(name,actor) in enumerate(scenario.actors.items()):
         pool=actor.hidden_objectives
-        if pool:
+        if name in assigned:
+            goals[i] = next(g for g in pool if g.id == assigned[name])
+        elif pool:
             goals[i]=pool[int(rng.uniform(0,STAGE_OBJECTIVE,i)*len(pool))]
     return goals
 

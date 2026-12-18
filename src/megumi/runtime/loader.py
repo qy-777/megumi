@@ -63,6 +63,8 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
     if scenario.runtime and not scenario.runtime.social:
         physical['runtime'].pop('social', None)
     if scenario.runtime:
+        if not scenario.runtime.initial_distribution:
+            physical['runtime'].pop('initial_distribution')
         if scenario.runtime.systems is None:
             physical['runtime'].pop('systems')
         for gate in physical['runtime']['availability'].values():

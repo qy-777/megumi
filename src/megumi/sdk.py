@@ -41,8 +41,8 @@ class World:
             raise ValueError("unknown actor")
         return {i: seats.get(name, ScriptSeat()) for i, name in enumerate(self.rules.actors)}
 
-    def session(self, seed, *, seats=None):
-        return Session(self.bindings, self._seats(seats), seed, self.interventions)
+    def session(self, seed, *, seats=None, streams=None, episode=0):
+        return Session(self.bindings, self._seats(seats), seed, self.interventions, streams=streams, episode=episode)
 
     def _check(self, session):
         if session.line.bindings.meta.get("config_hash") != self.config_hash:

@@ -123,6 +123,7 @@ class WorldCompiler:
     spaces: dict
     scenario: ScenarioTemplate
     modifiers: dict
+    initial: dict | None = None
 
     @classmethod
     def compile(cls,s,controls=None):
@@ -146,7 +147,8 @@ class WorldCompiler:
         row = self.matrices[pair][('out','base','in').index(layer)][symbol]
         rules = self.modifiers.get((*pair, layer))
         if rules:
-            state = history[-1].world_state.state if history else self.scenario.runtime.initial_state
+            state = (history[-1].world_state.state if history else
+                     self.initial if self.initial is not None else self.scenario.runtime.initial_state)
             for rule in rules:
                 if visible is not None and not rule.when.keys() <= visible:
                     continue
@@ -201,6 +203,10 @@ class WorldCompiler:
                     not math.isfinite(v) or v<0 for v in vector):
                 raise ValueError('invalid initial resource vector')
         if options:
+            if options.initial_distribution:
+                if decl or hooks:
+                    raise ValueError('initial distribution requires standard compiled bindings')
+                meta['requires_initialization'] = True
             if options.channel_modifiers and 'channel' in decl:
                 raise ValueError('channel_modifiers conflict with a custom channel')
             meta["initial_state"]=dict(options.initial_state)

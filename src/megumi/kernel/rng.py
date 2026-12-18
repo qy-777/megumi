@@ -45,7 +45,10 @@ def stable_id(name):
 
 
 def for_world(b,seed,episode=0):
-    return CoordinateRNG(seed,episode,b.meta.get("stable_ids",()))
+    if (b.meta.get('requires_initialization') or 'sample_coordinate' in b.meta) and (
+            b.meta.get('sample_coordinate') != (seed, episode)):
+        raise ValueError('use a session initialized for this seed and episode')
+    return CoordinateRNG(seed,episode,b.meta.get("stable_ids",()),b.meta.get("streams",()))
 
 
 def _derive_seed(master_seed: int, episode_id: int, t: int, stage: int,
@@ -77,6 +80,7 @@ class CoordinateRNG:
     master_seed: int = 20261215
     episode_id: int = 0
     actor_ids: tuple = ()
+    streams: tuple = ()  # initial, policy, channel
 
     def __post_init__(self) -> None:
         if not (0 <= self.master_seed < 2**64):
@@ -91,7 +95,15 @@ class CoordinateRNG:
                 actor_i=self.actor_ids[actor_i]
             if target_j>=0:
                 target_j=self.actor_ids[target_j]
-        return _derive_seed(self.master_seed, self.episode_id, t, stage,
+        seed = self.master_seed
+        if self.streams:
+            if stage == STAGE_OBJECTIVE:
+                seed = self.streams[0]
+            elif stage in (STAGE_ACTION, STAGE_BUNDLE, STAGE_VERIFY):
+                seed = self.streams[1]
+            elif stage in (STAGE_OUT, STAGE_BASE, STAGE_IN):
+                seed = self.streams[2]
+        return _derive_seed(seed, self.episode_id, t, stage,
                             actor_i, target_j, event_idx)
 
     def stream(self, t: int, stage: int, actor_i: int = -1,
@@ -141,7 +153,7 @@ class CoordinateRNG:
         return self if event_idx < 0 else EventRNG(self, event_idx)
 
     def replace_episode(self, episode_id: int) -> "CoordinateRNG":
-        return CoordinateRNG(self.master_seed, episode_id,self.actor_ids)
+        return CoordinateRNG(self.master_seed, episode_id,self.actor_ids,self.streams)
 
 
 @dataclass(frozen=True)

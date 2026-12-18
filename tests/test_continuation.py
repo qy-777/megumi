@@ -76,6 +76,35 @@ def test_roundtrip_idempotent_and_portable(tmp_path):
         import_bundle(bundle)
 
 
+def test_sampling_and_chain_boundaries(tmp_path):
+    from megumi import World
+    a,b=pair(tmp_path)
+    for folder, field, value in [(a,'secret',17), (b,'change',-1)]:
+        path=folder/'world.yaml'
+        doc=yaml.safe_load(path.read_text('utf8'))
+        doc['runtime']['initial_distribution']={
+            'law':{'rows':{'*':{'only':{'weight':1,'state':{field:value}}}}}}
+        path.write_text(yaml.safe_dump(doc),'utf8')
+    parent,child=World.load(a),World.load(b)
+    game=parent.session(8,streams={'policy':11})
+    list(game.events())
+    chain=Chain.start(game,parent.id,parent.config_hash,'talk',seats(),target=b)
+    assert chain.child.line.world_state.state=={'inbox':4,'change':-1}
+    list(chain.child.events(auto=True))
+    entered=child.export(chain.child).to_dict()
+    assert entered['version']==4 and len(entered['transfers'])==1
+    assert child.resume(entered,0).line.world_state.state['inbox']==4
+    chain.finish()
+    clone=parent.restore(game.checkpoint(parent.id,parent.config_hash))
+    assert clone.line.world_state.state=={'coins':3,'secret':17}
+    list(clone.events(auto=True))
+    data=parent.export(clone).to_dict()
+    assert data['sampling']==game.sampling
+    resumed=parent.resume(data,1)
+    list(resumed.events(auto=True))
+    assert parent.export(resumed).to_dict()==data
+
+
 def test_one_way_and_empty_patch_crn(tmp_path):
     a,b=pair(tmp_path,empty=True)
     game,bindings,ops,cfg=open_parent(a)

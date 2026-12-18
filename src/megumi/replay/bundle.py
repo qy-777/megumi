@@ -112,14 +112,22 @@ class ReplayBundle:
         if missing:
             raise ValueError(f"ReplayBundle missing field(s): {missing}")
         extension=None
-        if raw.get('version') in (2,3):
+        if raw.get('version') in (2,3,4):
             fields=('version','initial','settings','overrides','fingerprint')
             extension={k:raw.get(k) for k in fields}
             if 'rng_version' in raw:
                 if raw['rng_version']!=2:
                     raise ValueError('unsupported coordinates')
                 extension['rng_version']=2
-            if raw.get('version')==3:
+            if raw['version'] == 4:
+                from megumi.schemas.wire import Sampling
+                from megumi.schemas.continuation import digest
+                if (extension.get('rng_version') != 2 or type(raw.get('episode_id')) is not int
+                        or raw.get('integrity') != digest({k:v for k,v in raw.items() if k!='integrity'})):
+                    raise ValueError('invalid sampling integrity')
+                sampling = Sampling.model_validate(raw.get('sampling')).model_dump()
+                extension.update(sampling=sampling, integrity=raw['integrity'])
+            if raw['version']==3 or (raw['version']==4 and 'transfers' in raw):
                 from megumi.schemas.continuation import Transfer, chain_hash
                 rows=raw.get('transfers')
                 if not isinstance(rows,list) or not 1<=len(rows)<=128 or extension.get('rng_version')!=2:
@@ -292,6 +300,8 @@ def replay_line(bundle,bindings,*,config_hash,interventions=(),guard=None,prefix
            for t, i, ids in bundle.actions):
         raise ValueError("out-of-domain action")
     from megumi.kernel.protocols import WorldState
+    from .initial import verify_initial
+    bindings = verify_initial(bindings, bundle)
     initial=(bundle.extension or {}).get('initial',bindings.meta.get('initial_state',{}))
     opts=bindings.meta.get('options')
     allowed=set(opts.initial_state)|set(opts.continuation.values()) if opts else set()

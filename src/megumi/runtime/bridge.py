@@ -180,6 +180,8 @@ def engine_counterfactual(s, manifest, folder=None, *, seed: int = 20261215,
     factual = scripted_history(b, seed=seed, interventions=seq.ops)
     if not 0 <= from_step <= len(factual):
         raise ValueError('invalid fork step')
+    from megumi.replay.initial import initialize
+    b, _ = initialize(b, seed, 0, None)
     fixed=scripted_bindings(b,{(r.t,i): tuple(e.action_id for e in row)
                          for r in factual for i,row in r.events.items()})
     ops = [*seq.ops, *ops]

@@ -56,6 +56,8 @@ def wiring(s, manifest=None):
         record(f'runtime.channel_modifiers.{index}', 'conditional '+rule.layer,
                rule.fidelity_scale<1, 'channel' in decl)
     if s.runtime:
+        if s.runtime.initial_distribution:
+            record('runtime.initial_distribution','session initialization',True)
         record('runtime.compact_plans','action menu',s.runtime.compact_plans)
         if s.runtime.systems:
             for k,v in s.runtime.systems.model_dump().items():

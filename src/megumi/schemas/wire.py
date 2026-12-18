@@ -75,4 +75,31 @@ class ReplayV3(ReplayV2):
     chain_hash: str = Field(pattern="^[a-f0-9]{64}$")
 
 
-replay_wire = TypeAdapter(ReplayV1 | ReplayV2 | ReplayV3)
+Seed = Annotated[int, Field(strict=True, ge=0, lt=2**64)]
+
+
+class Streams(Contract):
+    initial: Seed
+    policy: Seed
+    channel: Seed
+
+
+class Sampling(Contract):
+    algorithm: Literal['finite-v1']
+    streams: Streams
+    outcomes: dict[str, str]
+    goals: dict[str, str]
+    definition: str = Field(pattern='^[a-f0-9]{64}$')
+
+
+class ReplayV4(ReplayV2):
+    version: Literal[4]
+    rng_version: Literal[2] = Field(...)
+    sampling: Sampling
+    integrity: str = Field(pattern='^[a-f0-9]{64}$')
+    transfers: list[Transfer] | None = Field(default=None, min_length=1, max_length=128)
+    final_state_hash: str | None = Field(default=None, pattern='^[a-f0-9]{64}$')
+    chain_hash: str | None = Field(default=None, pattern='^[a-f0-9]{64}$')
+
+
+replay_wire = TypeAdapter(ReplayV1 | ReplayV2 | ReplayV3 | ReplayV4)

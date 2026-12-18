@@ -41,6 +41,28 @@ await bounded()
   assert.deepEqual([...menu.planMenu([], ['call'], space).next], ['call']);
   assert.equal(menu.planMenu([], ['call','call'], space).next.size, 0);
   assert.equal(menu.planMenu([], ['call','call','call'], space).exact, null);
+  py.FS.writeFile("rc2_examples.py", read("docs/rc2_examples.py"));
+  const initial = JSON.parse(read("tests/fixtures/initial.json"));
+  py.globals.set("sample_wire", JSON.stringify(initial.wire));
+  const wire = await py.runPythonAsync(`
+import json, runpy
+cases = runpy.run_path('rc2_examples.py')
+from megumi import World, history_fingerprint
+bundle = json.loads(sample_wire)
+assert history_fingerprint(World.from_yaml(cases['WIRE']).replay(bundle)) == bundle['fingerprint']
+json.dumps(await cases['wire']())
+`);
+  assert.deepEqual(JSON.parse(wire), initial.wire);
+  console.log("PASS Pyodide cross-runtime replay");
+  for (const name of ["lab", "benchmark", "encounters"]) {
+    const actual = await py.runPythonAsync(`
+import json, runpy
+cases = runpy.run_path('rc2_examples.py')
+json.dumps(await cases['${name}']())
+`);
+    assert.deepEqual(JSON.parse(actual), initial[name]);
+    console.log("PASS Pyodide sampler", name);
+  }
   const vectors = JSON.parse(read("tests/fixtures/physical.json"));
   for (const [name, expected] of Object.entries(vectors)) {
     py.globals.set("source", read("examples/" + name).toString());

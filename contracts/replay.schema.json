@@ -421,6 +421,291 @@
       "title": "ReplayV3",
       "type": "object"
     },
+    "ReplayV4": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "type": "array"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "analysis": {
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Analysis",
+          "type": "array"
+        },
+        "chain_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chain Hash"
+        },
+        "config_hash": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Config Hash",
+          "type": "string"
+        },
+        "delegated": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Delegated",
+          "type": "array"
+        },
+        "episode_id": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Episode Id",
+          "type": "integer"
+        },
+        "final_state_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Final State Hash"
+        },
+        "fingerprint": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "initial": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Initial",
+          "type": "object"
+        },
+        "integrity": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Integrity",
+          "type": "string"
+        },
+        "interventions": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "maxItems": 64,
+          "title": "Interventions",
+          "type": "array"
+        },
+        "master_seed": {
+          "exclusiveMaximum": 18446744073709551616,
+          "minimum": 0,
+          "title": "Master Seed",
+          "type": "integer"
+        },
+        "overrides": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Overrides",
+          "type": "object"
+        },
+        "rng_version": {
+          "const": 2,
+          "title": "Rng Version",
+          "type": "integer"
+        },
+        "sampling": {
+          "$ref": "#/$defs/Sampling"
+        },
+        "settings": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Settings",
+          "type": "object"
+        },
+        "transfers": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Transfer"
+              },
+              "maxItems": 128,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Transfers"
+        },
+        "version": {
+          "const": 4,
+          "title": "Version",
+          "type": "integer"
+        },
+        "world_id": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "World Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "world_id",
+        "config_hash",
+        "master_seed",
+        "actions",
+        "interventions",
+        "version",
+        "initial",
+        "overrides",
+        "settings",
+        "fingerprint",
+        "rng_version",
+        "sampling",
+        "integrity"
+      ],
+      "title": "ReplayV4",
+      "type": "object"
+    },
+    "Sampling": {
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {
+          "const": "finite-v1",
+          "title": "Algorithm",
+          "type": "string"
+        },
+        "definition": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Definition",
+          "type": "string"
+        },
+        "goals": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Goals",
+          "type": "object"
+        },
+        "outcomes": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Outcomes",
+          "type": "object"
+        },
+        "streams": {
+          "$ref": "#/$defs/Streams"
+        }
+      },
+      "required": [
+        "algorithm",
+        "streams",
+        "outcomes",
+        "goals",
+        "definition"
+      ],
+      "title": "Sampling",
+      "type": "object"
+    },
+    "Streams": {
+      "additionalProperties": false,
+      "properties": {
+        "channel": {
+          "exclusiveMaximum": 18446744073709551616,
+          "minimum": 0,
+          "title": "Channel",
+          "type": "integer"
+        },
+        "initial": {
+          "exclusiveMaximum": 18446744073709551616,
+          "minimum": 0,
+          "title": "Initial",
+          "type": "integer"
+        },
+        "policy": {
+          "exclusiveMaximum": 18446744073709551616,
+          "minimum": 0,
+          "title": "Policy",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "initial",
+        "policy",
+        "channel"
+      ],
+      "title": "Streams",
+      "type": "object"
+    },
     "Transfer": {
       "additionalProperties": false,
       "properties": {
@@ -502,6 +787,9 @@
     },
     {
       "$ref": "#/$defs/ReplayV3"
+    },
+    {
+      "$ref": "#/$defs/ReplayV4"
     }
   ]
 }

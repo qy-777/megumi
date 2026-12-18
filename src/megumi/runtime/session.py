@@ -20,7 +20,7 @@ from megumi.kernel.telemetry import telemetry_report
 
 class Session:
     def __init__(self, bindings, seats, seed, ops=(), tags=None, *, active_actors=None,
-                 execution=None, episode=0):
+                 execution=None, episode=0, streams=None):
         if set(seats)!=set(bindings.actors):
             raise ValueError('seat roster mismatch')
         if active_actors is not None or execution is not None:
@@ -29,6 +29,10 @@ class Session:
                 raise SandboxLimitError('external_hook','sandbox forbids runtime hooks',status=403)
         if active_actors is not None:
             bindings=bindings.replace(active_actors=active_actors)
+        from megumi.replay.initial import initialize
+        bindings, self.sampling = initialize(bindings, seed, episode, streams)
+        if self.sampling and (active_actors is not None or execution is not None):
+            raise ValueError('sampled sessions cannot replay external hooks')
         self.execution=execution
         self.line=Timeline.start(bindings,rng=for_world(bindings,seed,episode))
         self.seat_limits={}
@@ -83,7 +87,8 @@ class Session:
             raise ValueError("supply trusted bindings explicitly, never resolve a replay id as a path")
         if config_hash is None:
             raise ValueError('resume requires the source configuration hash')
-        account=cls(bindings,seats,bundle.master_seed,ops,episode=bundle.episode_id,**kwargs)
+        account=cls(bindings,seats,bundle.master_seed,ops,episode=bundle.episode_id,
+                    streams=ext.get('sampling', {}).get('streams'), **kwargs)
         history=replay_bundle(bundle,account.line.bindings,config_hash=config_hash,interventions=ops)
         if not 0<=at_step<len(history):
             raise ValueError('resume before an existing decision')
@@ -94,7 +99,7 @@ class Session:
         account.line=replace(account.line,history=prefix,
             world_state=prefix[-1].world_state if prefix else account.line.world_state.patch(account.initial),
             budgets=prefix[-1].budgets if prefix else account.line.budgets)
-        if ext.get('version')==3:
+        if ext.get('transfers'):
             from megumi.schemas.continuation import replay_boundary, Transfer
             account.transfers=[Transfer.model_validate(row) for row in ext['transfers']
                                if row['next_step']<=at_step]
@@ -320,7 +325,7 @@ class Session:
         bundle=export_bundle(h,world_id=world_id,config_hash=config_hash,master_seed=self.seed,episode_id=self.line.rng.episode_id,interventions=deepcopy(self.recorded_ops)).to_dict()
         b=self.line.bindings
         if b.meta.get('compiler'):
-            bundle.update(version=2,initial=self.initial,settings=b.meta.get('settings',{}),
+            bundle.update(version=2,initial=dict(self.initial),settings=b.meta.get('settings',{}),
                           overrides=b.meta.get('overrides',{}),fingerprint=history_fingerprint(h))
             if self.line.rng.actor_ids:
                 bundle['rng_version']=2
@@ -334,6 +339,9 @@ class Session:
             bundle.update(version=3,transfers=[e.model_dump() for e in self.transfers],
                           final_state_hash=state_hash(self.line))
             bundle['chain_hash']=chain_hash(bundle)
+        if self.sampling:
+            bundle.update(version=4, sampling=deepcopy(self.sampling))
+            bundle['integrity'] = digest(bundle)
         decisions=[dict(intent=m['intent'],actual=m['actual'],trembled=m['trembled'],
                         logical_round=m['logical_round'],phase=m['phase'],turn=r.t,actor=i,rationale=m['rationale'],retry_count=m['retry_count'],
                         fallback=m['fallback'],actions=[e.action_id for e in r.events[i]],
@@ -433,7 +441,8 @@ class SessionCheckpoint(Contract):
             raise ValueError("supply trusted bindings explicitly, never resolve a replay id as a path")
         if not config_hash or not bundle.verify(config_hash):
             raise ValueError('checkpoint world mismatch')
-        game=Session(bindings,seats,bundle.master_seed,ops,episode=bundle.episode_id,**kwargs)
+        game=Session(bindings,seats,bundle.master_seed,ops,episode=bundle.episode_id,
+                    streams=ext.get('sampling', {}).get('streams'), **kwargs)
         line=replay_line(bundle,game.line.bindings,config_hash=config_hash,interventions=ops,
                          prefix_steps=self.next_step)
         if line.t!=self.next_step or state_hash(line)!=self.state_hash:

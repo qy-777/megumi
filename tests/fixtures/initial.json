@@ -1,0 +1,108 @@
+{
+  "lab": [
+    "b4a87b6d8bbd67464cdabb8c00d987a3f30aa0708abd488139eb1a85e8dca11d",
+    "d90d8cc767d2a59e30b66f224ed3236cca6859c9120cb664401efca2f8f7f37e",
+    "e7d3da9e10bc782fcf7ba12fdc648b0575b5e6e53e51697f657d77ecc390d7ff",
+    "8e91ddc5043ef97c99df4def2247e8af5d098bd0fbd7778e6cc8a5dc1ddaf13f",
+    "c2ab39884f30b4eca143995bd1862a6f7a144ce94c206d0e729a146a13fad227",
+    "89bbcac83e1e0086ab6cf4dca67cf784f8fb438cd35f79fe277d13debf6a7d4d",
+    "c1027a9c726f908805498b592207638d08d0c4a46a93ce7bfc2c20f0de2cbf29",
+    "d8f1756572d9febfa9526fb02121b3d244201520ab75a3fdd728a1ddbf811810",
+    "c8581bdeb1bcb77191c8e88d4bd2495d897c37517a3e28e362ee858d06499881",
+    "f38fa3b1a93ca685fc9c071a4a03c51cdcb1e6d387925e0f58cf8e8a743af5fd",
+    "6a462636473aab9df7c9d59661669e8f10f8e20bc982a6843bfffce3c231d6cc",
+    "fe28e81f4c4c73c7bc55511c5c308db0add0d08ad825aa631a673997b966e1b5"
+  ],
+  "benchmark": [
+    "d6ba2334767835ac96d068d030c7ee143a585578afba4e632a1752bb823a83bc",
+    "e9fdb6d6f5db04fcd146442caeb7fe5d109d31466384879326855a91cb781b77",
+    "fbbc06eae794e168bbf1be4ef8b591374dc859b86384bed38624d3150ce5171c",
+    "9363c12b16808a3c92a036d1cf200be996ded98676de62b66c0e58d11048ad0f",
+    "048d17313a9532bb25025fbc47c2bc363389c144803704711b36a2039d66e19a",
+    "4b0124f040463dc71dbdcff2a54d920188d9c5b7c635719d29c65a06da7e07a7",
+    "56866f74a76e632391e4a743b76182b5e48b147298ea4a0a4301fb80c5acc149",
+    "b15bf5a28e16ee07dcb25479329fc3ce9e13f70ef7809faa37d04151b5228519",
+    "3a9d617df487230546dddb4c5964ed4901e2689fa23989554c260d43ac0fccef",
+    "870f778e1b9e0c6c990072e8cb7f62793050f85a263f62ff5feae06d9cfb0e1d",
+    "3187892e6c2fd7e58d29784aac631594be375579198783ea700b9d24f13b3bc8",
+    "ebb13bcb8c0ef68e6b226cbcddb69c7c5219db42ea501242154458422e21b2d0"
+  ],
+  "encounters": [
+    0.0,
+    0.0,
+    1.0
+  ],
+  "wire": {
+    "world_id": "world",
+    "config_hash": "2719618e5cbf64f438da4021d0eb2cb9",
+    "master_seed": 17,
+    "interventions": [],
+    "actions": [
+      [
+        0,
+        0,
+        [
+          "idle"
+        ]
+      ],
+      [
+        0,
+        1,
+        [
+          "idle"
+        ]
+      ],
+      [
+        1,
+        0,
+        [
+          "idle"
+        ]
+      ],
+      [
+        1,
+        1,
+        [
+          "idle"
+        ]
+      ],
+      [
+        2,
+        0,
+        [
+          "send"
+        ]
+      ],
+      [
+        2,
+        1,
+        [
+          "idle"
+        ]
+      ]
+    ],
+    "episode_id": 1,
+    "version": 4,
+    "initial": {
+      "x": 1.0
+    },
+    "settings": {},
+    "overrides": {},
+    "fingerprint": "887e36d15ef98cec0690e08a3a2505be",
+    "rng_version": 2,
+    "sampling": {
+      "algorithm": "finite-v1",
+      "streams": {
+        "initial": 4,
+        "policy": 6,
+        "channel": 5
+      },
+      "outcomes": {
+        "wide": "first"
+      },
+      "goals": {},
+      "definition": "67ddff35a29d9eb824d92aafd9f0241e0793a21e9b0f1c49adc8509c3d890b12"
+    },
+    "integrity": "6f9823e8071c60b05790f1f20e9fab029b57310062773891d9b070787b49fa86"
+  }
+}

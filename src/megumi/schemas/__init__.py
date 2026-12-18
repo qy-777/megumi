@@ -199,7 +199,11 @@ class SocialRules(Model):
 from megumi.schemas.structures import Systems, expand
 
 
+from .initial import Factor, validate_factors
+
+
 class RuntimeOptions(Model):
+    initial_distribution: dict[Key, Factor] = Field(default_factory=dict)
     systems: Systems | None = None
     compact_plans: bool = False
     social: SocialRules | None = None
@@ -359,6 +363,8 @@ class ScenarioTemplate(Model):
         if rt:
             if rt.systems:
                 rt.systems.check(self)
+            if rt.initial_distribution:
+                validate_factors(self)
             if rt.observed_routes.keys()-rt.groups.keys():
                 raise ValueError('unknown observation group')
             if rt.visible_fields.keys()-self.actors.keys() or any(

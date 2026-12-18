@@ -36,6 +36,8 @@ class Timeline:
     @classmethod
     def start(cls, b: Bindings, amount: float | None = None,
               rng: CoordinateRNG | None = None, step_fn=None) -> "Timeline":
+        if b.meta.get('requires_initialization') and 'sample_coordinate' not in b.meta:
+            raise ValueError('initialize sampled worlds through World.session')
         return cls(bindings=b, history=(), budgets=initial_budgets(b, amount),
                    rng=rng or for_world(b, 20261215), step_fn=step_fn,
                    world_state=WorldState().patch(b.meta.get("initial_state", {})))
@@ -56,6 +58,8 @@ class Timeline:
         """Append one step; returns a NEW timeline. Original is untouched."""
         t = self.t
         b = self.bindings
+        if 'sample_coordinate' in b.meta and episode_id not in (None, self.rng.episode_id):
+            raise ValueError('start a new sampled session for changed coordinates')
         if self.world_state.terminated:
             return self            # Terminate effect: no further steps on this branch
         rng = self.rng.replace_episode(episode_id) if episode_id is not None else self.rng
@@ -105,6 +109,11 @@ class Timeline:
             raise ValueError(f"at_step {at_step} outside [0, {len(self.history)}]")
         prefix = self.history[:at_step]
         base_b = bindings or self.bindings
+        if 'sample_coordinate' in self.bindings.meta and (
+                base_b.meta.get('sample_coordinate') != self.bindings.meta['sample_coordinate']
+                or base_b.meta.get('streams') != self.bindings.meta['streams']
+                or episode_id not in (None, self.rng.episode_id)):
+            raise ValueError('start a new sampled session for changed coordinates')
         budget_state = self._budgets_at(prefix)
         state_at = prefix[-1].world_state if prefix else WorldState(state=base_b.meta.get('initial_state',{}))
         state_at = state_at or WorldState()
