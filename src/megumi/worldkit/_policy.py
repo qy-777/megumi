@@ -60,9 +60,9 @@ class Local(SeatPolicy):
             source = "r" + str(r["source"])
             if when == "always":
                 return True
-            if when == "sentYes":
+            if when in ("sentYes", "attempted"):
                 return any(
-                    row["kind"] == "yes"
+                    row["kind"] == ("yes" if when == "sentYes" else "task")
                     and (r["event"] == -1 or self.ids[row["index"]] == r["event"])
                     and (r["source"] == -1 or row["peer"] == source)
                     for key in info.get("previous", []) or []
@@ -118,6 +118,8 @@ class Local(SeatPolicy):
                 return v["meter" + str(ref) + n] >= num
             if k == "score":
                 return v["score" + n] >= num
+            if k == "ack":
+                return v[f"ack{n}_{self.ids.index(ref)}"] >= num
             if k == "done":
                 return bool(v[f"done{n}_{ref}"])
             if k == "inbox":
@@ -168,6 +170,14 @@ class Local(SeatPolicy):
                 if audit is not None:
                     row["failed"] = failure
                 continue
+
+            if "history" in r:
+                from ._history import matches as evidence_matches
+
+                if not evidence_matches(self, info, r["history"], row if audit is not None else None):
+                    if audit is not None:
+                        row["failed"] = "history"
+                    continue
 
             def checks(r=r, row=row if audit is not None else None):
                 for idx, c in enumerate(r.get("checks", ())):
@@ -380,6 +390,9 @@ def policies_for(d, names, menu, signals, *, diagnostics=False):
     check(type(diagnostics) is bool, "diagnostics", "expected explicit boolean")
     expected = ["r" + str(person["id"]) for person in d["people"]]
     check(names == expected and set(menu) == set(expected), "people", "seat mapping mismatch")
+    from ._history import rule_work
+
+    rule_work(d, menu)
     places = [a["place"] for a in d["actions"]]
     ids = [a.get("id", i) for i, a in enumerate(d["actions"])]
     result = {}

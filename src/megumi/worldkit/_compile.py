@@ -1,7 +1,5 @@
 """Lower the v2 authoring vocabulary into a standard SDK World."""
 
-import json
-
 from megumi import World
 
 from ._validation import BASE, PLEDGE, Problem, _validate, check, leaves, resolve
@@ -53,6 +51,17 @@ def compile_world(d):
     accounts, exchanges, pledges = {}, {}, {}
     slots = d.get("slots", 1)
     processes = []
+    for x in d.get("environment", []):
+        key = f"env{x['id']}"
+        initial[key] = 0
+        draws[key] = {
+            "rows": {
+                "*": {
+                    "on": {"weight": x["chance"], "state": {key: 1}},
+                    "off": {"weight": 100 - x["chance"], "state": {key: 0}},
+                }
+            }
+        }
     if any(
         c["kind"] == "since"
         for a in d["actions"]
@@ -506,8 +515,9 @@ def compile_world(d):
                         process["at_least"] = limits
                     processes.append(process)
                     continue
-                if a.get("hiddenBy", -1) != -1:
-                    success["at_least"] = {"readyr" + str(a["hiddenBy"]): 1}
+                if "hiddenEnv" in a or a.get("hiddenBy", -1) != -1:
+                    field = f"env{a['hiddenEnv']}" if "hiddenEnv" in a else "readyr" + str(a["hiddenBy"])
+                    success["at_least"] = {field: 1}
                     receipt = f"ack{n}_{i}"
                     initial[receipt] = 0
                     visible[n].append(receipt)
@@ -750,6 +760,13 @@ def compile_world(d):
         check(len(edges) <= 64, "actions", f"{len(edges)} possible delivery edges exceed 64")
         for who, choices in menu.items():
             check(len(choices) < 64, "actions", f"{who} actions plus idle exceed 64")
+    if len(acts) > 64 and not pairs and "routes" not in d:
+        families = runtime.setdefault("systems", {}).setdefault("families", {})
+        bound = {key for ids in families.values() for key in ids}
+        for choices in menu.values():
+            for aid, row in choices.items():
+                if aid.startswith("a") and aid[1:].isdigit() and aid not in bound:
+                    families.setdefault(f"bound_{row['kind']}_{row['index']}", []).append(aid)
     if pairs:
         raw["blueprint"] = {"pairs": pairs}
     for n, p in zip(names, roles):
@@ -770,8 +787,11 @@ def compile_world(d):
     from ._routes import compact_locations
 
     compact_locations(raw, menu, locations)
+    from ._history import rule_work
+
+    rule_work(d, menu)
     try:
-        w = World.from_yaml(json.dumps(raw, allow_nan=False))
+        w = World._from_generated(raw)
     except ValueError as exc:
         raise Problem("actions", str(exc)) from exc
     return w, names, menu, signals

@@ -35,6 +35,17 @@ class World:
         docs = single_document(text, world_id)
         return cls(world_id, *compile_docs(docs, settings=settings, overrides=overrides))
 
+    @classmethod
+    def _from_generated(cls, data):
+        """WorldKit emits plain data. Never interpret generated strings as YAML or code."""
+        import json
+        if type(data) is not dict or {"engine","hooks"} & data.keys():
+            raise ValueError("expected generated world data")
+        payload = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",",":")).encode()
+        if len(payload) > 256 * 1024:
+            raise ValueError("generated world exceeds 256 KiB")
+        return cls("world", *compile_docs({"scenario":json.loads(payload)}, generated=True))
+
     def _seats(self, seats):
         seats = {} if seats is None else seats
         if set(seats).difference(self.rules.actors):

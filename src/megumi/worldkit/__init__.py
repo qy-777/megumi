@@ -13,6 +13,7 @@ from ._project import (
     validate_project,
 )
 from ._relations import relation_events_for, relations_for
+from ._review import audit_events, branch_once, views_for
 from ._utility import estimates_for, utility_for
 from ._validation import Problem, check, resolve, validate
 
@@ -22,7 +23,9 @@ __all__ = [
     "ProjectProblem",
     "arbitration_for",
     "assemble_project",
+    "audit_events",
     "authoring_spec",
+    "branch_once",
     "check",
     "compile_world",
     "estimates_for",
@@ -39,4 +42,5 @@ __all__ = [
     "utility_for",
     "validate",
     "validate_project",
+    "views_for",
 ]

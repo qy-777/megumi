@@ -8,12 +8,12 @@ from ._channels import LAYERS, MAX_CELLS, MAX_ROWS, MAX_SHIFTS
 from ._routes import MAX_ROUTES
 from ._validation import BASE, BOUNDS, KINDS, OBJECTLESS, check
 
-sections = ("people", "places", "actions", "meters", "stock", "relations", "routes")
+sections = ("people", "places", "actions", "meters", "stock", "relations", "routes", "environment")
 # Required and optional keys. Display annotations are opaque to the simulation.
 _FIELDS = {
     "world": (
         "people places actions rounds travel",
-        "format title intro seat curtain resource unit slots detection completionLayout moveSpend cycle meters stock relations routes channels",
+        "format title intro seat curtain resource unit slots detection completionLayout moveSpend cycle meters stock relations routes channels environment reveal",
     ),
     "channels": ("source target", "detection disclosure shifts"),
     "shifts": ("from to", "out base in"),
@@ -25,8 +25,12 @@ _FIELDS = {
     ),
     "actions": (
         "id kind owners targets cost gain place public near follow",
-        "name ownersTeam targetsTeam directed once price reward yes no say finish fees deadline every requires needs sellerNeeds sizes changes process hiddenBy trace hold holdSteps spend checks condition anyCheck offer pledge",
+        "name ownersTeam targetsTeam directed once price reward yes no say finish fees deadline every requires needs sellerNeeds sizes changes process hiddenBy hiddenEnv trace hold holdSteps spend checks condition anyCheck offer pledge",
     ),
+    "reveal": ("", "activity messages"),
+    "messages": ("from to action", ""),
+    "environment": ("id chance", "name"),
+    "history": ("kind action source within", "min max minAge scope"),
     "meters": ("id start", "name"),
     "stock": ("id type start target", "name"),
     "relations": ("id events", "name start"),
@@ -36,7 +40,7 @@ _FIELDS = {
     "events": ("action kind delta", "scope"),
     "rules": (
         "kind when action peer event source place priority weight value",
-        "motive phase checks anyCheck stock rank",
+        "motive phase checks anyCheck stock rank history",
     ),
     "checks": ("kind ref value", "sender"),
     "rank": ("relation order", "at_least below"),
@@ -51,20 +55,24 @@ _FIELDS = {
 }
 _ARRAYS = {
     "world": {k: k for k in (*sections, "channels")},
+    "reveal": {"messages": "messages"},
     "channels": {"shifts": "shifts"},
     "cycle": {"phases": "phases"},
     "people": {"motives": "motives", "rules": "rules", "utility": "utility", "forecasts": "forecasts"},
     "actions": {"checks": "checks", "needs": "needs", "sellerNeeds": "needs", "changes": "changes"},
-    "rules": {"checks": "checks"},
+    "rules": {"checks": "checks", "history": "history"},
     "relations": {"events": "events"},
     "forecasts": {"changes": "prediction"},
 }
 _OBJECTS = {
-    "world": {"cycle": "cycle"},
+    "world": {"cycle": "cycle", "reveal": "reveal"},
     "rules": {"rank": "rank"},
     "actions": {"process": "process", "offer": "offer", "pledge": "pledge"},
 }
 _REFS = {
+    "reveal": {"activity": "people"},
+    "messages": {"from": "people", "to": "people", "action": "actions"},
+    "history": {"action": "actions", "source": "people"},
     "channels": {"source": "people", "target": "people"},
     "shifts": {"from": "actions", "to": "actions"},
     "routes": {"source": "places", "target": "places", "travelers": "people"},
@@ -76,6 +84,7 @@ _REFS = {
         "place": "places",
         "requires": "actions",
         "hiddenBy": "people",
+        "hiddenEnv": "environment",
     },
     "needs": {"person": "people", "action": "actions"},
     "phases": {"active": "people"},
@@ -112,6 +121,7 @@ _WILD = {
     "rules.action",
     "rules.peer",
     "rules.source",
+    "history.source",
     "rules.event",
     "rules.stock",
     "offer.preferred",
@@ -129,6 +139,7 @@ _COUNTS = {
     **{k: list(v) for k, v in BOUNDS.items()},
     "stock": [0, 6],
     "meters": [0, 16],
+    "environment": [0, 16],
     "relations": [0, 16],
     "routes": [1, MAX_ROUTES],
 }
@@ -139,6 +150,7 @@ _DYNAMIC = {
     "done": "actions",
     "goods": "stock",
     "inbox": "actions",
+    "ack": "actions",
     "supply": "stock",
     "relation": "relations",
 }
@@ -162,6 +174,12 @@ def spec():
         {
             "capabilities": {
                 "channels": True,
+                "reveal": True,
+                "environment": True,
+                "ruleHistory": True,
+                "branch_once": True,
+                "audit_events": True,
+                "views_for": True,
                 "routeWindows": True,
                 "plan_route": True,
                 "exchangeLottery": True,
@@ -174,6 +192,24 @@ def spec():
                 "diagnostics": True,
                 "relations": True,
                 "utility": True,
+            },
+            "ruleHistory": {
+                "clock": "age in engine steps, minAge (default 1) through within inclusive",
+                "count": "AND, min default 1 (0 for max=0); max inclusive; content only",
+                "scope": "direct by default; seen includes public bystanders",
+                "attempted": "when=attempted, event=task id, previous step only",
+                "ack": "checks only: ref=immediate task id; value=minimum cumulative own successes",
+                "maxPerRule": 12,
+                "work": {"conditions": 131072, "candidateScans": 524288, "observationScans": 8388608},
+            },
+            "environment": {
+                "chance": [0, 100],
+                "binding": "hiddenEnv on immediate task only; result, never menu",
+            },
+            "reveal": {
+                "activity": "actor IDs",
+                "messages": "directed exact (from,to,action)",
+                "authority": "display metadata; host authorization required",
             },
             "routeWindows": {
                 "clock": "one-based inclusive engine departure steps",
@@ -327,7 +363,7 @@ def validate_structure(d):
             if key not in row:
                 continue
             value = row[key]
-            if key in ("owners", "targets", "active", "travelers"):
+            if key in ("owners", "targets", "active", "travelers", "activity"):
                 check(type(value) is list, loc(key), "expected array")
                 seen = set()
                 for i, item in enumerate(value):

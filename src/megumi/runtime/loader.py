@@ -46,7 +46,7 @@ def _apply_overrides(scenario, manifest, values):
     return normalized
 
 
-def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only=False):
+def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only=False, generated=False):
     from megumi.kernel.sandbox import effective, SandboxLimitError
     if settings is not None and (not isinstance(settings, dict) or settings):
         raise ValueError('settings are host-owned; materialize world rules or use overrides')
@@ -59,7 +59,15 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
     manifest = dict(manifest)
     if not isinstance(manifest.get('engine', {}), dict):
         raise ValueError('engine must be a mapping')
-    scenario = parse_world(docs['scenario'], docs.get('origins'))
+    if generated:
+        from megumi.schemas import ScenarioTemplate
+        if set(docs) != {'scenario'}:
+            raise ValueError("generated worlds must be data only")
+        scenario = ScenarioTemplate.model_validate(docs['scenario'])
+        if scenario.runtime and scenario.runtime.parser in ('hook','model'):
+            raise ValueError("generated worlds cannot load external parsers")
+    else:
+        scenario = parse_world(docs['scenario'], docs.get('origins'))
     if scenario.runtime and scenario.runtime.parser == 'model' and effective(sandbox):
         raise SandboxLimitError('network_disabled','sandbox forbids model parser',status=403)
     overrides = _apply_overrides(scenario, manifest, overrides)

@@ -99,6 +99,18 @@ def predicates(d, clauses, at, policy=False, any_mode=False):
             ok = any(p["id"] == ref and (policy or p["type"] == "goods") for p in d.get("stock", []))
         elif kind == "done":
             ok = any(a.get("id", i) == ref and a["kind"] != "pledge" for i, a in enumerate(d["actions"]))
+        elif kind == "ack":
+            ok = (
+                policy
+                and value >= 1
+                and any(
+                    a.get("id", i) == ref
+                    and a["kind"] == "task"
+                    and not a.get("process")
+                    and ("hiddenEnv" in a or a.get("hiddenBy", -1) != -1)
+                    for i, a in enumerate(d["actions"])
+                )
+            )
         elif kind == "inbox":
             ok = (
                 any(
@@ -162,13 +174,17 @@ def validate_rules(d, by_id):
     for i, p in enumerate(d["people"]):
         path = f"people.{i}.rules"
         rules = p.get("rules", [])
-        check(type(rules) is list and len(rules) <= 20, path, "每个角色最多 20 条条件行为")
+        check(type(rules) is list, path, "expected rules array")
         for j, r in enumerate(rules):
 
             def valid(ok, why, path=path, j=j):
                 check(ok, path, f"第 {j + 1} 条行为 · " + why)
 
             valid(type(r) is dict, "格式损坏")
+            if "history" in r:
+                from ._history import validate_history
+
+                validate_history(r["history"], by_id, people, p["id"], f"{path}.{j}.history")
             if "motive" in r:
                 valid(
                     type(r["motive"]) is int and r["motive"] in [x["id"] for x in p.get("motives", [])],
@@ -185,6 +201,7 @@ def validate_rules(d, by_id):
                 r.get("when")
                 in (
                     "sentYes",
+                    "attempted",
                     "stock",
                     "above",
                     "below",
@@ -258,6 +275,11 @@ def validate_rules(d, by_id):
                 _rank(r, by_id, known, valid, p["id"])
             if kind == "cancel" and r["action"] != -1:
                 valid(by_id[r["action"]].get("process", {}).get("cancel"), "该行动不允许取消")
+            if r["when"] == "attempted":
+                valid(
+                    r["event"] in by_id and by_id[r["event"]]["kind"] == "task",
+                    "attempted requires task event",
+                )
             if r["when"] == "done" or r["event"] != -1:
                 valid(r["event"] in by_id, "请选择要检查的行动")
             if kind == "hold" and r["action"] != -1:
@@ -289,6 +311,10 @@ def _validate(d):
             number(x[key], path, 1 if key == "weight" else -9999, 9999)
 
     catalog(d.get("meters", []), "people", "start")
+    catalog(d.get("environment", []), "environment", "chance")
+    for i, x in enumerate(d.get("environment", [])):
+        check(x.keys() <= {"id", "chance", "name"}, f"environment.{i}", "unknown environment field")
+        number(x["chance"], f"environment.{i}.chance", 0, 100)
     number(d["travel"], "travel")
     number(d.get("slots", 1), "slots", 1, 8)
     number(d.get("detection", 100), "detection", 0, 100)
@@ -380,6 +406,9 @@ def _validate(d):
                 "只见往来限私下请求或私下定向行动，待确认限请求",
             )
             number(a.get("holdSteps", 1), "actions", 1, 6)
+    from ._history import reveal
+
+    reveal(d, by_id, people)
     validate_rules(d, by_id)
     from ._utility import validate_preferences
 
@@ -420,10 +449,10 @@ def _validate(d):
 
     for i, p in enumerate(d["people"]):
         for rule in p.get("rules", []):
-            if rule["when"] == "done":
+            if rule["when"] in ("done", "attempted"):
                 require_owner(rule["event"], [p["id"]], f"people.{i}.rules")
             for c in rule.get("checks", []):
-                if c["kind"] == "done":
+                if c["kind"] in ("done", "ack"):
                     require_owner(c["ref"], [p["id"]], f"people.{i}.rules")
     visited = set()
     for i, a in enumerate(d["actions"]):
@@ -488,6 +517,16 @@ def _validate(d):
         if a.get("checks"):
             check(a["kind"] in ("task", "ask"), at + "name", "此类行动不支持额外门禁")
             predicates(d, a["checks"], at + "name", any_mode=a.get("anyCheck"))
+        if "hiddenEnv" in a:
+            check(
+                type(a["hiddenEnv"]) is int
+                and a["hiddenEnv"] in {x["id"] for x in d.get("environment", [])}
+                and a["kind"] == "task"
+                and not a.get("process")
+                and a.get("hiddenBy", -1) == -1,
+                at + "hiddenEnv",
+                "expected known environment and immediate task without hiddenBy",
+            )
         if a.get("hiddenBy", -1) != -1:
             check(
                 a["kind"] == "task" and a["hiddenBy"] in people, at + "name", "请重新选择决定结果的实体"
@@ -640,7 +679,29 @@ def _validate(d):
     from ._arbitration import tickets
 
     tickets(d)
+    from ._history import rule_work
+
+    rule_work(d)
     return d
+
+
+def signal_scope(a, kind, scope, at):
+    possible = {
+        "ask": {"ask", "yes", "no"},
+        "task": {"task"},
+        "deal": {"offer", "take", "pass"},
+        "pledge": {"loan"},
+    }.get(a["kind"], set())
+    if a["kind"] == "ask":
+        if a.get("follow"):
+            possible.add("finish")
+        if a.get("hold"):
+            possible.add("hold")
+    check(kind in possible and scope in ("direct", "seen"), at, "须引用可送达的信号及有效范围")
+    if kind == "task" and not a.get("directed"):
+        check(a.get("public") and scope == "seen", at, "非定向行动须公开且按已见事件记录")
+    if kind == "offer":
+        check(scope == "seen", at, "群体报价须按已见事件记录")
 
 
 def _relations(d, by_id):
@@ -673,22 +734,7 @@ def _relations(d, by_id):
             )
             check(type(ref) is int and ref in by_id and type(kind) is str, at, "来源行动无效")
             a = by_id[ref]
-            possible = {
-                "ask": {"ask", "yes", "no"},
-                "task": {"task"},
-                "deal": {"offer", "take", "pass"},
-                "pledge": {"loan"},
-            }.get(a["kind"], set())
-            if a["kind"] == "ask":
-                if a.get("follow"):
-                    possible.add("finish")
-                if a.get("hold"):
-                    possible.add("hold")
-            check(kind in possible and scope in ("direct", "seen"), at, "须引用可送达的信号及有效范围")
-            if kind == "task" and not a.get("directed"):
-                check(a.get("public") and scope == "seen", at, "非定向行动须公开且按已见事件记录")
-            if kind == "offer":
-                check(scope == "seen", at, "群体报价须按已见事件记录")
+            signal_scope(a, kind, scope, at)
             check(type(delta) is int and -9999 <= delta <= 9999, at, "关系增量无效")
             check((ref, kind) not in seen, at, "同一关系不可重复计算同一事件")
             seen.add((ref, kind))

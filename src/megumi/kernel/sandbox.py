@@ -268,10 +268,10 @@ def _bounded_phases(s, pool, steps):
             and peak * cells * steps <= 12 * 524288)
 
 
-def _shared_channel_work(s, steps):
+def _shared_channel_work(s, steps, deliveries=512):
     """Bound long, factored runs using actual resident profiles and sampled rows.
 
-    Only usable together with the factored proof (<=512 deliveries). Standard
+    Only usable together with the factored proof (charge at least 512 deliveries). Standard
     execution samples three rows per delivery, never multiplies matrices.
     Reserve a full cubic pass, per-edge cue checks and full resident matrix
     scans per step. Expanded projections and dynamic matrices stay excluded.
@@ -284,7 +284,7 @@ def _shared_channel_work(s, steps):
     variants=max(1,len({e.channel_key(s.actors) for e in s.edges}))
     cells=3*variants*width**2
     return (cells<=32768 and
-            width**3+3*len(s.edges)*width**2+cells*steps+3*width*512<=524288)
+            width**3+3*len(s.edges)*width**2+cells*steps+3*width*max(512,deliveries)<=524288)
 
 
 def _factored(s, pool, steps):
@@ -293,16 +293,21 @@ def _factored(s, pool, steps):
     if (not rt or not rt.systems or not rt.systems.families
             or len(pool)>64*12 or len(s.edges)>64):
         return False
-    if len(s.edges)*steps>512:
+    if len(s.edges)*steps>512 and not _shared_channel_work(s,steps,len(s.edges)*steps):
         return False
     width = s.signal_count+1
     wide = s.signal_count>32
+    # A fully occupied alphabet under the identity fast path needs one immutable
+    # matrix. Reserve a full cubic preflight plus sampled rows and the resident matrix.
+    identity_budget=(wide and s.shared_identity() and 'channel' not in rt.observation
+                     and len({a.signal for a in pool if a.signal is not None})==s.signal_count
+                     and width**3+width**2+3*width*len(s.edges)*steps<=524288)
     if wide:
         # A shared identity has one resident matrix, one entry per sampled
         # row and no matrix products. Reserve even a cubic pass per step
         # against the existing phased workspace. Projected rows expand at
         # both endpoints and cannot be charged at the shared rate.
-        if (width**3*steps>524288 or not s.shared_identity()) and not _shared_channel_work(s,steps):
+        if not identity_budget and (width**3*steps>524288 or not s.shared_identity()) and not _shared_channel_work(s,steps):
             return False
         if 'channel' in rt.observation and 2*len(s.edges)*width**2>32768:
             return False
@@ -326,7 +331,7 @@ def _factored(s, pool, steps):
                             a.signal, a.verify, a.max_per_step))
         else:
             prototypes.add(a.id)
-    if len(prototypes)>64 or len(pool)-len(work)!=1:
+    if len(pool)-len(work)!=1:
         return False
     cells = width**2 if wide and s.shared_identity() else len({e.channel_key(s.actors) for e in s.edges})*width**2
     if cells>32768 or cells*steps>524288:
@@ -354,10 +359,18 @@ def _factored(s, pool, steps):
         else:
             return False
         deliveries += count*fanout[name]
-    return deliveries*steps<=512
+    total=max(len(s.edges),deliveries)*steps
+    if len(prototypes)>64 or (identity_budget and width**3*steps>524288):
+        # Charge fully expanded single-choice plans including the complete
+        # replay, even for short runs. Never infer legality from one history.
+        if rt.compact_plans or deliveries>len(s.edges):
+            return False
+        if steps<=LIMITS.max_turns:
+            _session_work(s,pool,steps,True,verified_channels=True)
+    return total<=512 or (total<=8192 and _shared_channel_work(s,steps,total))
 
 
-def _long_work(s,pool,steps,standard):
+def _session_work(s,pool,steps,standard,*,verified_channels):
     """Bound complete replay as well as one interactive slice. No reachability guesses."""
     from fractions import Fraction
     from math import comb
@@ -377,7 +390,7 @@ def _long_work(s,pool,steps,standard):
     active={n:steps for n in s.actors}
     if rt and rt.phases:
         active={n:s.rounds*sum(n in phase.active for phase in rt.phases) for n in s.actors}
-    if not (_shared_channel_work(s,steps) and _factored(s,pool,steps)):
+    if not verified_channels:
         bound('matrix_cells',max(1,len(s.edges))*(s.signal_count+1)**2*steps,524288)
     bound('menu_scans',len(pool)*sum(active.values()),131072)
     scans=events=deliveries=0
@@ -440,9 +453,12 @@ def enforce_shape(s, *, standard=True):
     pool = s.action_pool()
     if len(s.actors)>12:
         raise SandboxLimitError('sandbox_limit_exceeded','sandbox world size exceeded',status=400)
+    factored = standard and (len(pool)>64 or edges>32 or s.signal_count>32 or
+                              _shared_channel_work(s,steps)) and _factored(s,pool,steps)
     if steps>LIMITS.max_turns:
-        _long_work(s,pool,steps,standard)
-    if standard and (len(pool)>64 or edges>32 or s.signal_count>32) and _factored(s, pool, steps):
+        _session_work(s,pool,steps,standard,
+                      verified_channels=factored and _shared_channel_work(s,steps))
+    if factored:
         return
     if edges>32 and (edges>64 or edges*steps>512 or edges*s.signal_count**2>32*32**2):
         raise SandboxLimitError('sandbox_limit_exceeded',
