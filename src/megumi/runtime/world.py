@@ -124,6 +124,7 @@ class WorldCompiler:
     scenario: ScenarioTemplate
     modifiers: dict
     initial: dict | None = None
+    identity: bool = False
 
     @classmethod
     def compile(cls,s,controls=None):
@@ -136,28 +137,38 @@ class WorldCompiler:
             for i,j in pairs:
                 if rule.matches(names[i],names[j]):
                     modifiers.setdefault((i,j,rule.layer),[]).append(rule)
-        shared = {}
-        matrices = {}
-        for pair, edge in zip(pairs, s.edges):
-            key = edge.channel_key(s.actors)
-            if key not in shared:
-                shared[key] = channel(s, edge, controls or s.controls)
-            matrices[pair] = shared[key]
-        # A family reference promises unambiguous delivery. Discovery and
-        # erasure are safe, substitution could enable the wrong reverse ID.
-        # Never inspect the actual hidden submission to disambiguate a cue.
-        for sender,receiver in s._pair_receivers:
-            i,j = names.index(sender),names.index(receiver)
-            if (s.actors[sender].distortion or
-                    any(rule.fidelity_scale<1 for layer in ('out','base','in')
-                        for rule in modifiers.get((i,j,layer),())) or
-                    any(p for matrix in matrices[i,j] for k,row in enumerate(matrix)
-                        for col,p in enumerate(row[:-1]) if k!=col)):
-                raise ValueError('pair receipts require substitution-free channels')
+        identity = s.signal_count>32 and s.shared_identity(controls)
+        if identity:
+            # Keep the dense inspection contract but share every immutable
+            # layer, including absorbing contact. The proof also covers all
+            # reverse-pair receipt checks below, without rescanning per edge.
+            from megumi.schemas.channels import Kernels
+            symbols = range(s.signal_count+1)
+            unit = tuple(tuple(float(i==j) for j in symbols) for i in symbols)
+            matrices = dict.fromkeys(pairs,Kernels(unit,unit,unit))
+        else:
+            shared = {}
+            matrices = {}
+            for pair, edge in zip(pairs, s.edges):
+                key = edge.channel_key(s.actors)
+                if key not in shared:
+                    shared[key] = channel(s, edge, controls or s.controls)
+                matrices[pair] = shared[key]
+            # A family reference promises unambiguous delivery. Discovery and
+            # erasure are safe, substitution could enable the wrong reverse ID.
+            # Never inspect the actual hidden submission to disambiguate a cue.
+            for sender,receiver in s._pair_receivers:
+                i,j = names.index(sender),names.index(receiver)
+                if (s.actors[sender].distortion or
+                        any(rule.fidelity_scale<1 for layer in ('out','base','in')
+                            for rule in modifiers.get((i,j,layer),())) or
+                        any(p for matrix in matrices[i,j] for k,row in enumerate(matrix)
+                            for col,p in enumerate(row[:-1]) if k!=col)):
+                    raise ValueError('pair receipts require substitution-free channels')
         return cls(names,matrices,
             {k:e.detection*s.actors[e.source].presence for k,e in zip(pairs,s.edges)},
             resource_layout(s)[1],
-            {i:tuple(s.actor_actions(n)) for i,n in enumerate(names)},s,modifiers)
+            {i:tuple(s.actor_actions(n)) for i,n in enumerate(names)},s,modifiers,identity=identity)
 
     def channel_row(self, pair, layer, symbol, history, *, visible=None):
         """Predicates read the last committed snapshot. No session-local mutation."""
@@ -183,6 +194,10 @@ class WorldCompiler:
         opts=self.scenario.runtime
         if layer=='in' and opts and self.names[j] in opts.contact_traces.get(actions[i],()):
             return {CONTACT:1.}
+        if self.identity:
+            if not 0<=int(u)<self.scenario.signal_count:
+                raise ValueError('signal outside identity channel')
+            return {int(u):1.}
         if layer=='out' and self.audit(actions[i],i,len(H),rng)[0]:
             u=0
         row=self.channel_row((i,j),layer,int(u),H)
@@ -255,7 +270,7 @@ class WorldCompiler:
                         raise ValueError('shared expression requires standard channel and value')
                     speakers=tuple(self.names.index(x) for x in sys.shared_expression)
                     for i in speakers:
-                        if (len({m.out for (sender,_),m in self.matrices.items() if sender==i})!=1 or
+                        if (not self.identity and len({m.out for (sender,_),m in self.matrices.items() if sender==i})!=1 or
                                 any(r.target==self.names[i] and r.peer and r.layer=='out'
                                     for r in options.channel_modifiers)):
                             raise ValueError('shared expression requires the same outgoing kernel')
@@ -373,6 +388,9 @@ def local_value(b,i,bundle):
             if pair[0]!=i:
                 continue
             v=a.signal
+            if compiler.identity:
+                scores.append(compiler.detection[pair]*s.controls.reach*points(v,v,s.false_cost,s.signal_count))
+                continue
             p=[float(k==v) for k in range(len(layers[0]))]
             if not a.verify:
                 q=s.actors[compiler.names[i]].distortion*(1-.65*s.controls.audit)

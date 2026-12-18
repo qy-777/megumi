@@ -395,7 +395,11 @@ def audit_bindings(b: Bindings, *, tol: float = TOL) -> Dict[str, Any]:
             from .protocols import StepContext, WorldState
             from .kernel import initial_budgets
             probe_budget = initial_budgets(b)[0]
-            bundles = legal_bundles(b, probe_budget, 0, 0, model)
+            # Probe only the first seat's compiled repertoire. Combining other
+            # actors' costs with its budget can create unreachable multisets.
+            menu = b.meta.get('menu_ids',{}).get(0)
+            probe_mask = dict.fromkeys(menu, True) if menu is not None else None
+            bundles = legal_bundles(b, probe_budget, 0, 0, model, probe_mask)
             # The probe uses the very same StepContext the phase barrier hands
             # to the hook, so a W_t-aware bundle policy cannot be fooled by a
             # shape-only audit.

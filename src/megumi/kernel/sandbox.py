@@ -256,10 +256,21 @@ def _factored(s, pool, steps):
     """Bound the actual per-seat scans, shared matrices and possible event work."""
     rt = s.runtime
     if (not rt or not rt.systems or not rt.systems.families or steps>LIMITS.max_turns
-            or len(pool)>64*12 or s.signal_count>32 or len(s.edges)>64):
+            or len(pool)>64*12 or len(s.edges)>64):
         return False
     if len(s.edges)*steps>512:
         return False
+    width = s.signal_count+1
+    wide = s.signal_count>32
+    if wide:
+        # A shared identity has one resident matrix, one entry per sampled
+        # row and no matrix products. Reserve even a cubic pass per step
+        # against the existing phased workspace. Projected rows expand at
+        # both endpoints and cannot be charged at the shared rate.
+        if width**3*steps>524288 or not s.shared_identity():
+            return False
+        if 'channel' in rt.observation and 2*len(s.edges)*width**2>32768:
+            return False
     if 'channel' in rt.observation and (rt.channel_modifiers or len(s.edges)*s.signal_count**2>32768):
         return False
     # Count declared variants separately unless they share a family's
@@ -282,7 +293,7 @@ def _factored(s, pool, steps):
             prototypes.add(a.id)
     if len(prototypes)>64 or len(pool)-len(work)!=1:
         return False
-    cells = len({e.channel_key(s.actors) for e in s.edges})*(s.signal_count+1)**2
+    cells = width**2 if wide else len({e.channel_key(s.actors) for e in s.edges})*width**2
     if cells>32768 or cells*steps>524288:
         return False
     # Never infer reachability from initial conditions or one sampled history.
@@ -319,7 +330,7 @@ def enforce_shape(s, *, standard=True):
     pool = s.action_pool()
     if len(s.actors)>12:
         raise SandboxLimitError('sandbox_limit_exceeded','sandbox world size exceeded',status=400)
-    if standard and (len(pool)>64 or edges>32) and _factored(s, pool, steps):
+    if standard and (len(pool)>64 or edges>32 or s.signal_count>32) and _factored(s, pool, steps):
         return
     if edges>32 and (edges>64 or edges*steps>512 or edges*s.signal_count**2>32*32**2):
         raise SandboxLimitError('sandbox_limit_exceeded',

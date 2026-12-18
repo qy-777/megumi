@@ -96,6 +96,24 @@ for n, public, fingerprint in [
     assert (await pair['verify'](n,public))['fingerprint']==fingerprint
 `);
   console.log("PASS Pyodide directed families and compact menus");
+  py.FS.writeFile("wide_probe.py", read("tests/wide_probe.py"));
+  await py.runPythonAsync(`
+wide = runpy.run_path("wide_probe.py")
+assert await wide["verify"]() == "4269d0dff8171193bc44b213551bf5ca"
+assert await wide["verify"](False) == "e0978f0edd7b706b488eebdcadeaef90"
+from megumi.kernel.guards import audit_bindings
+from megumi.kernel.sandbox import SandboxLimitError
+d = wide["document"]()
+assert audit_bindings(World.from_yaml(json.dumps(d)).bindings)["status"]=="ok"
+d["runtime"]["observation"]=["channel"]
+try:
+    World.from_yaml(json.dumps(d))
+except SandboxLimitError:
+    pass
+else:
+    raise AssertionError("unbounded matrix projection")
+`);
+  console.log("PASS Pyodide wide identity, audit and projection bound");
   for (const name of ["lab", "benchmark", "encounters"]) {
     const actual = await py.runPythonAsync(`
 import json, runpy

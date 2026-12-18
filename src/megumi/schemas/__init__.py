@@ -257,6 +257,18 @@ class ScenarioTemplate(Model):
     runtime: RuntimeOptions | None = None
     actions: list[Action] = Field(default_factory=list)
 
+    def shared_identity(self, controls=None):
+        """Sufficient proof before matrix allocation. Discovery stays independent."""
+        c = controls or self.controls
+        return bool(self.edges and c.visibility==1 and self.noise==(1,1,1)
+                    and not self.theory.matrices and not self.theory.noise_prior
+                    and not (self.runtime and self.runtime.channel_modifiers)
+                    and all(e.disclosure==1 and not e.noise and not e.matrices for e in self.edges)
+                    and all(a.expression in (None,1) and a.decoding in (None,1)
+                            and not a.contact_only and not a.distortion
+                            and not (a.variable_noise and c.friction)
+                            for a in self.actors.values()))
+
     def repertoire(self):
         return self.actions or [
             Action(id='send', cost=(self.send_cost,1),signal=1),
