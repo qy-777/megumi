@@ -137,6 +137,8 @@ class WorldCompiler:
         rules = s.runtime.channel_modifiers if s.runtime else ()
         modifiers = {}
         for rule in rules:
+            if rule.layer=='out' and s.actors[rule.target].emission=='identity':
+                continue
             for i,j in pairs:
                 if rule.matches(names[i],names[j]) and not s.actors[names[j]].bypasses(rule.layer):
                     modifiers.setdefault((i,j,rule.layer),[]).append(rule)
@@ -220,6 +222,10 @@ class WorldCompiler:
     def bind(self,b,s,decl,hooks):
         require_supported(s)
         changes={}
+        if 'channel' in decl and any(a.emission!='standard' for a in s.actors.values()):
+            raise ValueError('explicit emission requires standard channel')
+        if s.runtime and s.runtime.speech_actions and decl:
+            raise ValueError('speech_actions require standard compiled bindings')
         if 'channel' in decl and any(a.reception!='standard' for a in s.actors.values()):
             raise ValueError('explicit reception requires standard channel')
         if 'channel' not in decl:

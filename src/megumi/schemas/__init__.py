@@ -91,6 +91,7 @@ class Actor(Model):
     attention: Amount | None = None
     verify_scale: Prob = 1
     expression: Prob | None = None
+    emission: Literal['standard','identity'] = 'standard'
     decoding: Prob | None = None
     reception: Literal['standard','identity','faithful'] = 'standard'
 
@@ -124,7 +125,7 @@ class Edge(Model):
     def channel_key(self, actors):
         """Within one world and controls snapshot, these determine all three layers."""
         source, target = actors[self.source], actors[self.target]
-        return (source.expression, source.variable_noise, target.decoding, target.reception, target.contact_only,
+        return (source.expression, source.emission, source.variable_noise, target.decoding, target.reception, target.contact_only,
                 self.disclosure, self.noise, self.matrices)
 
 
@@ -237,6 +238,7 @@ class RuntimeOptions(Model):
     phases: list[Phase] = Field(default_factory=list,max_length=12)
     belief_probe: dict[Key,Probe] = Field(default_factory=dict,max_length=16)
     dialogue: bool = False
+    speech_actions: list[Key] | None = Field(default=None, min_length=1)
     parser: Literal['passthrough','rules','hook','model'] = 'passthrough'
     rules: dict[str,Key] = Field(default_factory=dict,max_length=64)
     groups: dict[Key,list[Key]] = Field(default_factory=dict)
@@ -387,6 +389,19 @@ class ScenarioTemplate(Model):
             owned = {name:set(self.actor_actions(name)) for name in self.actors}
             if rt.systems:
                 rt.systems.check(self)
+            if rt.speech_actions:
+                if not rt.dialogue or rt.parser!='passthrough' or rt.rules:
+                    raise ValueError('speech_actions require passthrough dialogue without parser rules')
+                speech = set(rt.speech_actions)
+                if len(speech)!=len(rt.speech_actions) or speech-{a.id for a in pool if a.signal is not None}:
+                    raise ValueError('speech_actions require distinct actions with a signal')
+                if rt.systems:
+                    authorizations = {r.action for r in rt.systems.transfers}
+                    for exchange in rt.systems.exchanges.values():
+                        authorizations.update(exchange.consent.values())
+                        authorizations.update(exchange.previous.values())
+                    if speech & authorizations:
+                        raise ValueError('speech_actions must be separate from transfer and exchange authorizations')
             if rt.initial_distribution:
                 validate_factors(self)
             if rt.observed_routes.keys()-rt.groups.keys():
@@ -453,6 +468,8 @@ class ScenarioTemplate(Model):
                 raise ValueError(f"actors.{who}: no required action")
             if not any(a.id in own and a.silent for a in pool):
                 raise ValueError(f'actors.{who}.actions needs a free silent action')
+            if actor.emission=='identity' and (actor.expression is not None or actor.variable_noise):
+                raise ValueError(f'{who}: emission conflicts with expression or variable_noise')
             if actor.reception!='standard' and actor.decoding is not None:
                 raise ValueError(f'{who}: decoding conflicts with explicit reception mode')
             for reaction in actor.reactions:

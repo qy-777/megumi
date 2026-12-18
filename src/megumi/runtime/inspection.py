@@ -19,11 +19,11 @@ def projection(game, actor):
         active=()
     else:
         ctx,active,_=prepare_step(b,line.history,line.budgets,line.t,line.rng,world_state=line.world_state)
-    info=game._seat_info(ctx,actor)
+    mask,menu=action_menu(ctx,actor) if actor in active else (None,None)
+    info=game._seat_info(ctx,actor,mask)
     result=dict(view='seat',step=line.t,active=actor in active,legal=[],
                 info=player_view(b,line.history,info,game.rows))
     if actor in active:
-        mask,menu=action_menu(ctx,actor)
         result['legal']=[a for a in b.meta.get('menu_ids',{}).get(actor,b.actions) if mask.get(a)]
         if hasattr(menu,'describe'):
             result['space']=menu.describe()

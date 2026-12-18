@@ -132,6 +132,10 @@ else:
     raise AssertionError('external model in sandbox')
 `);
   console.log("PASS Pyodide atomic exchanges, receiver modes and network denial");
+  py.FS.writeFile("speech_probe.py", read("tests/speech_probe.py"));
+  const speech = await py.runPythonAsync("await runpy.run_path('speech_probe.py')['verify']()");
+  assert.equal(speech, "18b869be4b643d28f998512b11263cf4");
+  console.log("PASS Pyodide event-bound speech, private restore and physical replay", speech);
   for (const name of ["lab", "benchmark", "encounters"]) {
     const actual = await py.runPythonAsync(`
 import json, runpy

@@ -1,6 +1,6 @@
 from typing import Protocol
 import asyncio
-from megumi.policies.llm_bridge import decide, decide_async, valuation_schema, checked_valuations
+from megumi.policies.llm_bridge import decide, decide_async, valuation_schema, checked_valuations, checked_utterances
 
 
 class SeatPolicy(Protocol):
@@ -28,13 +28,17 @@ class ExternalSeat(HumanSeat):
         self.valuation_keys = valuation_schema(valuation_keys)
 
     def choose(self, info, legal, *, action, **kwargs):
-        if type(action) is not dict or action.keys()-{'actions','valuations'}:
-            raise ValueError('expected external actions and optional valuations')
+        if type(action) is not dict or action.keys()-{'actions','valuations','utterances'}:
+            raise ValueError('unexpected external decision fields')
         picks = action.get('actions')
         if type(picks) is not list or any(type(a) is not str for a in picks) or tuple(picks) not in legal:
             raise ValueError('illegal external action')
         notes = checked_valuations(action,self.valuation_keys)
-        return tuple(picks), ({'valuations':notes} if self.valuation_keys else {})
+        words = checked_utterances(action,info)
+        meta = {'valuations':notes} if self.valuation_keys else {}
+        if words:
+            meta['utterances'] = words
+        return tuple(picks),meta
 
 
 class LLMSeat:

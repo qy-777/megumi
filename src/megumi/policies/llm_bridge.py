@@ -94,6 +94,34 @@ def checked_valuations(data, schema):
     return dict(notes)
 
 
+def checked_utterances(data, info, secrets=()):
+    """Return a detached list bound to the submitted canonical plan."""
+    if 'utterances' not in data:
+        return []
+    allowed = info.get('speech_actions')
+    entries, plan = data['utterances'], data['actions']
+    if allowed is None or type(entries) is not list or type(plan) is not list:
+        raise ValueError('utterances require enabled action-bound dialogue')
+    seen = set()
+    result = []
+    remaining = 500
+    for entry in entries:
+        if type(entry) is not dict or entry.keys()!={'index','text'}:
+            raise ValueError('utterance requires only index and text')
+        index, text = entry['index'], entry['text']
+        if (type(index) is not int or index in seen or not 0<=index<len(plan)
+                or plan[index] not in allowed):
+            raise ValueError('invalid utterance index or speech action')
+        if (type(text) is not str or not text.strip() or len(text)>remaining
+                or any(secret and secret in text for secret in secrets)):
+            raise ValueError('invalid utterance text')
+        text.encode('utf-8')
+        remaining -= len(text)
+        seen.add(index)
+        result.append(dict(index=index,text=text))
+    return result
+
+
 def _unique(items):
     result = dict(items)
     if len(result)!=len(items):
@@ -129,7 +157,15 @@ async def decide_async(info, legal, config, transport=None, budget=None, *, valu
     if info.get('probes'):
         prompt['output']['belief']={k:([1/n]*n if isinstance(n,int) else 0.5)
                                     for k,n in info['probes'].items()}
-    if config.get('dialogue'):
+    indexed = config.get('dialogue') and 'speech_actions' in info
+    if indexed:
+        prompt['output'].pop('rationale',None)
+        prompt['output']['utterances']=[]
+        prompt['speech_rule']=('Optional utterances are objects with index (zero-based in actions) and text. '
+            'Only private.speech_actions may speak. One per index, 500 characters total. '
+            'Choose audience through the action only. Omit to withhold wording. '
+            'Text cannot authorize a transfer. Return no reasoning.')
+    elif config.get('dialogue'):
         prompt['output']['utterance']='可选公开台词'
     output_limit=config.get('max_tokens',96)
     deadline=config.get('timeout_s',4)
@@ -169,13 +205,16 @@ async def decide_async(info, legal, config, transport=None, budget=None, *, valu
                 if not isinstance(data,dict) or data.keys()-allowed or {'rationale','thought'}<=data.keys():
                     raise ValueError('unexpected or disabled decision field')
                 notes = checked_valuations(data, valuations)
-                acts,reason=data['actions'],data.get('rationale',data.get('thought','ok' if valuations else None))
+                words = checked_utterances(data,info,(key,))
+                acts,reason=data['actions'],data.get('rationale',data.get('thought','ok' if valuations or indexed else None))
                 text=data.get('utterance') if config.get('dialogue') else None
                 if text is not None and (not isinstance(text,str) or len(text)>500 or (key and key in text)):
                     raise ValueError('invalid text')
                 if (isinstance(acts,list) and tuple(acts) in legal and isinstance(reason,str)
                         and reason.strip() and not (key and key in reason)):
-                    selected,meta=result(acts,'' if valuations else reason[:240],False,text)
+                    selected,meta=result(acts,'' if valuations or indexed else reason[:240],False,text)
+                    if words:
+                        meta['utterances']=words
                     if valuations:
                         meta['valuations']=notes
                     if info.get('probes'):

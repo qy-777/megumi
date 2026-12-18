@@ -21,6 +21,7 @@ class PrivateInfo(Contract):
     visible: dict | None = None
     receipts: list | None = None
     messages: list[dict] | None = None
+    speech_actions: list[str] | None = None
     routes: list[dict] | None = None
     requests: list[dict] | None = None
     exchange_receipts: list[dict] | None = None

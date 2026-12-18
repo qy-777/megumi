@@ -84,6 +84,8 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
         physical['runtime'].update(save_slots=1, allow_saves=False, allow_takeover=False)
     actions = list(physical['actions'])
     for actor in physical['actors'].values():
+        if actor['emission']=='standard':
+            actor.pop('emission')
         if actor['reception']=='standard':
             actor.pop('reception')
         if not actor['require_action']:
@@ -106,6 +108,8 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
     if scenario.runtime:
         if not scenario.runtime.initial_distribution:
             physical['runtime'].pop('initial_distribution')
+        if not scenario.runtime.speech_actions:
+            physical['runtime'].pop('speech_actions')
         for key in ('accounts','exchanges'):
             if scenario.runtime.systems and not getattr(scenario.runtime.systems,key):
                 physical['runtime']['systems'].pop(key)

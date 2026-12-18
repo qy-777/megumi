@@ -37,7 +37,7 @@ def wiring(s, manifest=None):
         record(f'edges.{n}.detection','discovery',bool(a.presence),'discovery' in decl)
         record(f'edges.{n}.disclosure','contact kernel',not b.contact_only,'channel' in decl)
         for k in range(3):
-            bypass = b.bypasses(('out','base','in')[k])
+            bypass = b.bypasses(('out','base','in')[k]) or (k==0 and a.emission=='identity')
             fixed=bool(e.matrices and e.matrices[k] is not None)
             if fixed:
                 record(f'edges.{n}.matrices.{k}','channel',True,bypass or 'channel' in decl)
@@ -53,6 +53,8 @@ def wiring(s, manifest=None):
         record('noise_'+name,'compiled channel',bool(s.edges),not layers[k] or 'channel' in decl)
     record('controls.friction','variable expression',friction,'channel' in decl)
     for name,a in actors.items():
+        if a.emission!='standard':
+            record('actors.'+name+'.emission','sender expression layer',any(e.source==name for e in s.edges))
         if a.reception!='standard':
             record('actors.'+name+'.reception','receiver content layers',any(e.target==name for e in s.edges))
         record('actors.'+name+'.budget','feasibility','initial_budget' not in decl,'initial_budget' in decl)
@@ -63,7 +65,8 @@ def wiring(s, manifest=None):
     for index,rule in enumerate(s.runtime.channel_modifiers if s.runtime else ()):
         record(f'runtime.channel_modifiers.{index}', 'conditional '+rule.layer,
                rule.fidelity_scale<1, 'channel' in decl or not any(
-                   rule.matches(e.source,e.target) and not actors[e.target].bypasses(rule.layer) for e in s.edges))
+                   rule.matches(e.source,e.target) and not actors[e.target].bypasses(rule.layer)
+                   and not (rule.layer=='out' and actors[e.source].emission=='identity') for e in s.edges))
     if s.runtime:
         if s.runtime.initial_distribution:
             record('runtime.initial_distribution','session initialization',True)

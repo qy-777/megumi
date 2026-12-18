@@ -267,6 +267,21 @@
           "default": null,
           "title": "Routes"
         },
+        "speech_actions": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speech Actions"
+        },
         "summary": {
           "anyOf": [
             {

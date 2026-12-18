@@ -6,18 +6,36 @@ from megumi.policies.llm_bridge import decide_async
 from megumi.kernel.sandbox import effective, SandboxLimitError
 
 
-def deliver(rec,texts):
+def deliver(rec, texts, speech=None):
+    """Join only committed events. Recipient occurrence numbers skip hidden events."""
     rows=[]
     seen=Counter()
+    events = {}
+    allowed = set(speech or ())
+    for i,group in rec.events.items():
+        plan = tuple(event.action_id for event in group)
+        words = texts.get(i)
+        if speech:
+            # Never reassign words to a substitute, even at the same position.
+            words = words[1] if words and words[0]==plan else {}
+        else:
+            words = {0:words}
+        for index,event in enumerate(group):
+            if (i,event.event_idx) in events:
+                raise ValueError('ambiguous event coordinate')
+            can_speak = event.action_id in allowed if speech else index==0
+            events[i,event.event_idx] = event,can_speak,words.get(index)
     for (i,j,e),symbol in rec.event_observations.items():
         if symbol==ABSENT:
             continue
-        event=next(x for x in rec.events[i] if x.event_idx==e)
+        event,can_speak,text=events[i,e]
         trace=rec.channel_trace.get((i,j,e))
-        status='missing' if symbol==CONTACT else ('accurate' if trace and trace[0]==symbol else 'distorted')
+        accurate = trace and trace[0]==symbol and (not speech or all(x==symbol for x in trace))
+        status='missing' if symbol==CONTACT else ('accurate' if accurate else 'distorted')
+        eligible = can_speak and status=='accurate'
         seen[i,j]+=1
         rows.append(dict(turn=rec.t,sender=i,recipient=j,occurrence=seen[i,j]-1,scope=event.scope,symbol=symbol,
-            status=status,text=texts.get(i) if status=='accurate' and e==rec.events[i][0].event_idx else None))
+            status=status,eligible=eligible,text=text if eligible else None))
     return rows
 
 

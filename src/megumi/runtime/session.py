@@ -1,7 +1,7 @@
 """Turn transactions. Only fully settled steps become visible to the next turn."""
 import asyncio
 from megumi.runtime.dialogue import project, resolve, deliver
-from megumi.policies.llm_bridge import CallBudget
+from megumi.policies.llm_bridge import CallBudget, checked_utterances
 from megumi.replay.bundle import history_fingerprint
 from dataclasses import replace
 from statistics import mean
@@ -67,8 +67,11 @@ class Session:
         seat, log = self._valuation_logs.get(i,(None,[]))
         return deepcopy(log) if seat is self.seats[i] else []
 
-    def _seat_info(self, ctx, actor):
+    def _seat_info(self, ctx, actor, mask=None):
         info = project(ctx.bindings, ctx, actor, self.rows)
+        speech = getattr(ctx.bindings.meta.get('options'),'speech_actions',None)
+        if speech:
+            info['speech_actions'] = [aid for aid in speech if mask and mask.get(aid)]
         info.update(budget=ctx.budgets[actor].values,
                     resource_names=ctx.bindings.meta.get('resource_names', ()))
         if actor in self.goals:
@@ -120,7 +123,7 @@ class Session:
             account.line=replay_boundary(account.line,account.transfers)
         if bindings.meta.get('options') and bindings.meta['options'].dialogue:
             for rec in prefix:
-                account.rows.extend(deliver(rec,{}))
+                account.rows.extend(deliver(rec,{},bindings.meta['options'].speech_actions))
         account.state='PAUSED'
         return account
 
@@ -152,9 +155,10 @@ class Session:
             work=self.work
             if work and not work.done():
                 work.get_loop().call_soon_threadsafe(work.cancel)
-            if command=='abort':
+            if command=='abort' or getattr(self.line.bindings.meta.get('options'),'speech_actions',None):
                 self.pending.clear()
                 self.text.clear()
+                self.estimates.clear()
 
     def events(self, actions=None, credentials=None, auto=False, texts=None, beliefs=None):
         stream=self.stream(actions,credentials,auto,texts,beliefs)
@@ -166,9 +170,11 @@ class Session:
                     return
 
     async def stream(self, actions=None, credentials=None, auto=False, texts=None, beliefs=None, *, delegated=None):
+        if texts and getattr(self.line.bindings.meta.get('options'),'speech_actions',None):
+            raise ValueError('use indexed utterances on an external seat')
         external = {i for i,seat in self.seats.items() if isinstance(seat,ExternalSeat)}
         if any(external.intersection(row or {}) for row in (credentials,texts,beliefs,delegated)):
-            raise ValueError('external decisions accept only actions and private valuations')
+            raise ValueError('external decisions require a single structured payload')
         keys=[x.get('api_key') for x in (credentials or {}).values() if x.get('api_key')]
         if any(k in text for text in (texts or {}).values() for k in keys):
             raise ValueError('secret in dialogue')
@@ -199,7 +205,7 @@ class Session:
                         legal=choices if isinstance(choices,PlanSpace) else [a for a in choices if a]
                     if not legal:
                         raise ValueError('no legal action')
-                    menus[i]=(self._seat_info(ctx,i),legal)
+                    menus[i]=(self._seat_info(ctx,i,mask),legal)
                 staged = {}
                 for i,raw in (actions or {}).items():
                     if external and (type(i) is not int or i not in menus or
@@ -302,11 +308,23 @@ class Session:
                     if track:
                         updates = meta.pop('valuations',{})
                         notes[i] = (seat, log, dict(step=t,before=prior,updates=updates,after=prior|updates))
-                    text=self.text.get(i) or meta.pop('utterance',None)
-                    if any(k in (text or '') or k in meta.get('rationale','') for k in keys):
-                        text=None
+                    legacy = meta.pop('utterance',None)
+                    if opts and opts.speech_actions:
+                        if legacy is not None:
+                            raise ValueError('indexed dialogue forbids legacy text')
+                        payload = dict(actions=list(act),utterances=meta.pop('utterances',[]))
+                        words = checked_utterances(payload,info,keys)
+                        text = (tuple(act),{r['index']:r['text'] for r in words}) if words else None
+                        parsed = {}
                         meta['rationale']=''
-                    act,parsed=await resolve(b,info,legal,act,text,config,allowance,getattr(seat,'transport',None))
+                    else:
+                        if 'utterances' in meta:
+                            raise ValueError('indexed dialogue is disabled')
+                        text=self.text.get(i) or legacy
+                        if any(k in (text or '') or k in meta.get('rationale','') for k in keys):
+                            text=None
+                            meta['rationale']=''
+                        act,parsed=await resolve(b,info,legal,act,text,config,allowance,getattr(seat,'transport',None))
                     record=dict(rationale='',retry_count=0,fallback=False,latency_ms=0,action_probs={})
                     if (t,i) in self.delegated:
                         record['delegated']=True
@@ -318,6 +336,8 @@ class Session:
                                 opts.execution_noise if opts else 0,self.execution)
                     if act!=intent:
                         text=None
+                    if opts and opts.dialogue and not meta.get('fallback'):
+                        meta['rationale']=''
                     record.update(meta,**parsed,intent=intent,actual=act,trembled=act!=intent,
                                   belief=belief,logical_round=info.get('logical_round',t),
                                   phase=info.get('phase'))
@@ -361,6 +381,8 @@ class Session:
                     metadata[i]=frozen(dict(record,action_probs=frozen(record['action_probs'])))
                 new=replace(line,bindings=scripted_bindings(line.bindings,selected)).advance(interventions=self.ops,guard=getattr(self,'guard',None))
                 rec=replace(new.history[-1],decision_meta=frozen(metadata))
+                opts=b.meta.get('options')
+                delivered = deliver(rec,{i:text for i,_,_,text in decisions},opts.speech_actions) if opts and opts.dialogue else ()
                 self.line=replace(new,bindings=line.bindings,history=line.history+(rec,))
                 for i in menus:
                     if i in notes:
@@ -370,8 +392,7 @@ class Session:
                         self._valuation_logs[i] = (seat,log)
                     else:
                         self._valuation_logs.pop(i,None)
-                if b.meta.get('options') and b.meta['options'].dialogue:
-                    self.rows.extend(deliver(rec,{i:text for i,_,_,text in decisions}))
+                self.rows.extend(delivered)
                 self.text.clear()
                 self.estimates.clear()
                 actions=delegated=None
@@ -387,6 +408,9 @@ class Session:
         finally:
             if self.state=='RUNNING':
                 self.state='PAUSED'
+                if getattr(self.line.bindings.meta.get('options'),'speech_actions',None):
+                    self.pending.clear()
+                    self.estimates.clear()
             self.lock.release()
 
     def report(self, world_id, config_hash):
@@ -425,7 +449,7 @@ class Session:
                       fallback_rate=sum(m['fallback'] for m in model_rows)/max(1,len(model_rows)),
                       tokens=sum(usage) if usage and None not in usage else None)
         return dict(bundle=bundle,decisions=decisions,model_usage=attempts,telemetry=telemetry_report(h,action_tags=self.tags),
-                    messages=self.rows,state_values=dict(self.line.world_state.state),
+                    messages=[],state_values=dict(self.line.world_state.state),
                     remaining=[list(self.line.budgets[i].values) for i in self.seats],
                     scores=[self.score(i,h) for i in self.seats])
 
@@ -529,7 +553,7 @@ class SessionCheckpoint(Contract):
         opts=bindings.meta.get('options')
         if opts and opts.dialogue:
             for rec in line.history:
-                game.rows.extend(deliver(rec,{}))
+                game.rows.extend(deliver(rec,{},opts.speech_actions))
         if set(self.counters)!={'calls','tokens','requests','usage','reported'} or min(self.counters.values())<0:
             raise ValueError('invalid call ledger')
         for key,value in self.counters.items():
@@ -538,7 +562,8 @@ class SessionCheckpoint(Contract):
             setattr(game.budget,key,value)
         for key, text in self.delivered.items():
             index=int(key)
-            if not 0<=index<len(game.rows) or game.rows[index]['status']!='accurate':
+            if (not 0<=index<len(game.rows) or not game.rows[index]['eligible']
+                    or len(text)>500):
                 raise ValueError('invalid private delivery')
             game.rows[index]['text']=text
         for actor, quota in self.quotas.items():
