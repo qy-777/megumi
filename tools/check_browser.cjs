@@ -19,6 +19,28 @@ async function check() {
   py.runPython(read("tests/vector_check.py").toString());
   py.runPython("from megumi.kernel.sandbox import effective\nassert effective(False)");
   py.runPython("from megumi import parse_interventions\nassert parse_interventions([dict(op='clamp_budget',actor=0,amount=1)]).ops[0].active(0)")
+  const menu = await import('data:text/javascript;base64,' + read('dist/action_menu.js').toString('base64'));
+  const space = JSON.parse(await py.runPythonAsync(`
+import json
+from megumi import World, HumanSeat
+async def bounded():
+    w = World.from_yaml('''rounds: 1
+actors: {a: {budget: 0, require_action: true}}
+actions: [{id: call, signal: 0, cost: [0,0], max_per_step: 2}]
+runtime: {compact_plans: true}
+''')
+    s = w.session(7, seats={'a': HumanSeat()})
+    view = w.observe(s, 'a')
+    assert view.legal == ['call'] and w.capabilities()['projection'] == 'standard'
+    async for event in s.stream(actions={0:['call','call']}):
+        pass
+    assert len(w.replay(w.export(s))[0].events[0]) == 2
+    return json.dumps(view.space)
+await bounded()
+`));
+  assert.deepEqual([...menu.planMenu([], ['call'], space).next], ['call']);
+  assert.equal(menu.planMenu([], ['call','call'], space).next.size, 0);
+  assert.equal(menu.planMenu([], ['call','call','call'], space).exact, null);
   const vectors = JSON.parse(read("tests/fixtures/physical.json"));
   for (const [name, expected] of Object.entries(vectors)) {
     py.globals.set("source", read("examples/" + name).toString());

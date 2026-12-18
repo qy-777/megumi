@@ -53,9 +53,27 @@ class World:
         self._check(session)
         actor = tuple(self.rules.actors).index(role)
         row = projection(session, actor)
-        if actor in session.goals:
-            row["info"]["private_goal"] = session.goals[actor].prompt
         return PlayerView.model_validate(row)
+
+    def capabilities(self):
+        """Host-only structural checks. Never advances the world or calls policies."""
+        from .runtime.capabilities import wiring
+        from .runtime.world import private_filter
+        meta = self.bindings.meta
+        slots = tuple(sorted(meta['declared_slots']))
+        return dict(projection='standard' if self.bindings.info is private_filter else 'unreviewed',
+                    overrides=slots, resources=tuple(meta['resource_names']),
+                    physics_hash=meta['physics_hash'],
+                    wiring=wiring(self.rules, {'engine':dict.fromkeys(slots)}))
+
+    def restore(self, checkpoint, *, seats=None):
+        """Restore a trusted private checkpoint, including delivered dialogue."""
+        from .runtime.session import SessionCheckpoint
+        data = SessionCheckpoint.model_validate(checkpoint)
+        if data.bundle.get('world_id') != self.id:
+            raise ValueError('checkpoint world mismatch')
+        return data.restore(self._seats(seats), bindings=self.bindings,
+                            config_hash=self.config_hash, ops=self.interventions)
 
     def export(self, session):
         self._check(session)

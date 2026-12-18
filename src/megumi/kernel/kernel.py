@@ -189,6 +189,11 @@ def action_menu(ctx, i):
     mask=b.feasible(ctx,i)
     allowed=b.meta.get("actor_spaces",{}).get(i,b.actions)
     mask={a:ok and a in allowed for a,ok in mask.items()}
+    if i in b.meta.get('required_actors', ()):
+        for a in b.meta['idle_ids']:
+            mask[a] = False
+        if not any(mask.values()):
+            raise ValueError(f'no feasible required action for actor {i} at step {ctx.t}')
     model=b.meta.get("action_model")
     if isinstance(model,ActionModel) and model.simultaneous:
         return mask,legal_bundles(b,ctx.budgets[i],i,ctx.t,model,mask,ctx.history)
@@ -225,6 +230,8 @@ def step(b: Bindings, H_t: History, budgets: Mapping[int, ResourceVec],
             chosen = rng.choice(list(dist), list(dist.values()), t,
                                 STAGE_BUNDLE, actor_i=i)
             chosen = tuple(chosen) if isinstance(chosen, (tuple, list)) else (chosen,)
+            if not chosen and i in b.meta.get('required_actors', ()):
+                raise ValueError('required action missing')
             if not chosen:
                 chosen = (next((a for a in b.actions
                                 if all(v == 0 for v in b.cost(a, H_t, i, t).values)), None),)

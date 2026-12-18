@@ -74,7 +74,7 @@ async def decide_async(info, legal, config, transport=None, budget=None):
     prompt=dict(private=info,legal_actions=legal,output={'actions':legal[0],'rationale':'一句简短的决策说明'})
     if hasattr(legal,'describe'):
         prompt.update(legal_actions=legal.singles,plan_space=legal.describe(),
-                      rule='Pick idle alone or combine paid actions in order, repeats allowed within vector budget and mutex.')
+                      rule='Pick idle alone or combine paid actions in order, respect limits per action, vector budget and mutex.')
     if info.get('probes'):
         prompt['output']['belief']={k:([1/n]*n if isinstance(n,int) else 0.5)
                                     for k,n in info['probes'].items()}

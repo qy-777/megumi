@@ -37,12 +37,13 @@ Resources = Annotated[dict[Key, Annotated[float, Field(ge=0,allow_inf_nan=False)
 class Action(Model):
     id: Key
     cost: tuple[Amount,Amount] | Resources
+    max_per_step: int | None = Field(default=None, ge=1, strict=True)
     idle: bool = False
 
     @property
     def silent(self):
         values=self.cost.values() if isinstance(self.cost,dict) else self.cost
-        return not any(values) and self.signal is None and not self.verify
+        return self.max_per_step is None and not any(values) and self.signal is None and not self.verify
     signal: int | None = Field(default=None,ge=0,strict=True)
     verify: bool = False
 
@@ -75,6 +76,7 @@ class Reaction(Model):
 
 
 class Actor(Model):
+    require_action: bool = False
     reactions: list[Reaction] = Field(default_factory=list,max_length=32)
     stable_actor_id: Key | None = None
     scoring_role: Literal['player','observer','environment']='player'
@@ -252,11 +254,17 @@ class ScenarioTemplate(Model):
     def action_pool(self):
         """Canonical actions plus any role-specific Action definitions."""
         pool=list(self.repertoire())
-        known={a.id for a in pool}
-        for actor in self.actors.values():
-            for entry in actor.actions or []:
-                if isinstance(entry,Action) and entry.id not in known:
-                    pool.append(entry); known.add(entry.id)
+        known={a.id:a for a in pool}
+        for name,actor in self.actors.items():
+            for index,entry in enumerate(actor.actions or []):
+                if not isinstance(entry,Action):
+                    continue
+                if entry.id in known:
+                    if entry != known[entry.id]:
+                        raise ValueError(f'actors.{name}.actions[{index}]: conflicting definition of {entry.id}')
+                else:
+                    pool.append(entry)
+                    known[entry.id]=entry
         return pool
 
     def actor_actions(self,who):
@@ -328,7 +336,7 @@ class ScenarioTemplate(Model):
             values=a.cost.values() if isinstance(a.cost,dict) else a.cost
             if a.idle and not a.silent:
                 raise ValueError(f'{a.id}: idle must be silent and free')
-            if not any(values) and not (a.silent and (a.id=='idle' or a.idle or not named)):
+            if a.max_per_step is None and not any(values) and not (a.silent and (a.id=='idle' or a.idle or not named)):
                 raise ValueError(f'{a.id}: positive resource cost required except explicit idle')
         free=next((a.id for a in pool if a.silent),None)
         if free is None:
@@ -411,6 +419,8 @@ class ScenarioTemplate(Model):
             own=set(self.actor_actions(who))
             if own-ids:
                 raise ValueError(f'actors.{who}.actions: unknown action id')
+            if actor.require_action and not any(a.id in own and not a.silent for a in pool):
+                raise ValueError(f"actors.{who}: no required action")
             if not any(a.id in own and a.silent for a in pool):
                 raise ValueError(f'actors.{who}.actions needs a free silent action')
             for reaction in actor.reactions:

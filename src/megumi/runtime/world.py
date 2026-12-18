@@ -298,7 +298,7 @@ class WorldCompiler:
         model=meta.get('action_model',b.meta.get('action_model'))
         named=any(isinstance(a.budget,dict) for a in s.actors.values()) or any(
             isinstance(a.cost,dict) for a in s.action_pool())
-        if model or named or (options and (options.mutex or options.compact_plans)):
+        if model or named or any(a.max_per_step for a in s.action_pool()) or (options and (options.mutex or options.compact_plans)):
             if options and options.compact_plans and model and not model.simultaneous:
                 raise ValueError('compact plans require simultaneous action model')
             model=model or ActionModel()
@@ -306,6 +306,8 @@ class WorldCompiler:
             if any(set(g)-set(b.actions) for g in mutex):
                 raise ValueError('unknown mutex action')
             meta['action_model']=replace(model,mutex=tuple(model.mutex)+mutex)
+        meta['action_limits']={a.id:a.max_per_step for a in s.action_pool() if a.max_per_step}
+        meta['required_actors']=tuple(i for i,a in enumerate(s.actors.values()) if a.require_action)
         meta.update(resource_names=resource_layout(s)[0],
                     idle_ids=tuple(a.id for a in s.action_pool() if a.silent),
                     phase_width=(len(options.phases) or 1) if options else 1)

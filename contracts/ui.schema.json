@@ -45,6 +45,19 @@
           "title": "Idle",
           "type": "boolean"
         },
+        "max_per_step": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Per Step"
+        },
         "signal": {
           "anyOf": [
             {
@@ -236,6 +249,11 @@
           "minimum": 0,
           "title": "Recheck",
           "type": "number"
+        },
+        "require_action": {
+          "default": false,
+          "title": "Require Action",
+          "type": "boolean"
         },
         "scoring_role": {
           "default": "player",

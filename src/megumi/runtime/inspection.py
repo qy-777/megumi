@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from megumi.kernel.kernel import prepare_step, apply_interventions, action_menu
 from megumi.replay.bundle import history_fingerprint
 from megumi.kernel.telemetry import extract_misreading_chains
-from megumi.runtime.dialogue import player_view, project
+from megumi.runtime.dialogue import player_view
 
 
 def projection(game, actor):
@@ -19,8 +19,7 @@ def projection(game, actor):
         active=()
     else:
         ctx,active,_=prepare_step(b,line.history,line.budgets,line.t,line.rng,world_state=line.world_state)
-    info=project(b,ctx,actor,game.rows)
-    info.update(budget=ctx.budgets[actor].values,resource_names=b.meta['resource_names'])
+    info=game._seat_info(ctx,actor)
     result=dict(view='seat',step=line.t,active=actor in active,legal=[],
                 info=player_view(b,line.history,info,game.rows))
     if actor in active:

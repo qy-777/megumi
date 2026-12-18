@@ -68,6 +68,7 @@ def wiring(s, manifest=None):
 def static_batch(s, manifest=None):
     """Exact lowering only for the stateless binary, scalar-budget subset."""
     return bool(s.edges and not s.runtime and not (manifest or {}).get('engine')
-                and not (manifest or {}).get('events') and not any(a.hidden_objectives for a in s.actors.values())
+                and not (manifest or {}).get('events') and not any(a.hidden_objectives or a.require_action for a in s.actors.values())
+                and not any(a.max_per_step for a in s.action_pool())
                 and all(a.signal in (None,0,1) for a in s.action_pool())
                 and getattr(s,'signal_count',2)==2)

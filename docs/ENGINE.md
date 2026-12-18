@@ -39,3 +39,54 @@ The wheel contains `megumi` and `megumi_run_tools`. The latter allocates unique 
 The browser host loads the packages named in the manifest and unpacks `megumi_browser_runtime.zip` into the Pyodide working directory. The host owns rendering, storage, role authorization and policy selection. `action_menu.js` is a pure helper for projecting legal combinations.
 
 [World](../contracts/world.schema.json) and [UI](../contracts/ui.schema.json) describe normalized inputs. Compile author documents to resolve includes and apply cross-field checks. [PlayerView](../contracts/player_view.schema.json) and [replay](../contracts/replay.schema.json) describe wire data. JSON Schema validation alone cannot establish the legality of a trajectory.
+
+## 2.0 candidate migration
+
+Use the matching wheel, manifest and browser archive as a unit. Recompile author
+documents and review conflicting inline action definitions. The same action ID
+must have one definition across all seats. Use distinct IDs for different costs,
+signals or verification rules. Unchanged 1.1 worlds retain their physical hashes.
+
+Set an action's positive integer `max_per_step` to bound its multiplicity per
+actor per physical step. A bounded zero-cost action is ordinary work, even
+without a signal. Unbounded free work is rejected. An explicit idle stays free,
+silent and exclusive. Declaring a limit enables bundle planning by default.
+Set `require_action: true` on an actor to remove all idle options on active
+steps. Provide an always-available bounded choice if resources may run out.
+An empty required menu raises before decision or settlement. Feasibility is
+checked at the actual step, with no global reachability guarantee. The compact
+menu's optional `limits` map must be respected by clients.
+
+```yaml
+rounds: 1
+actors:
+  sender: {budget: 0, actions: [call, decline], require_action: true}
+actions:
+  - {id: call, cost: [0, 0], signal: 1, max_per_step: 1}
+  - {id: decline, cost: [0, 0], max_per_step: 1}
+runtime:
+  mutex: [[call, decline]]
+```
+
+Use `world.capabilities()` for host-only structural wiring, projection source,
+declared overrides, resources and physics hash. A standard filter does not
+certify custom hooks. Use `world.observe` for authorized player data. Seat
+policies consume timestamped observations and the actual legal plans. The
+wire view also presents events derived from those observations.
+
+Model seats and credentialed model parsers split remaining calls and token
+envelopes equally at first execution. Keep the roster and parser credentials
+stable. Integer remainders stay unused. Retries debit the same seat.
+Explicit host partitions must fit the parent envelope. Supply credentials
+and transports separately on restore.
+
+Treat checkpoints as sensitive. Store them privately with access control and
+integrity protection. They now contain delivered dialogue and per-seat ledgers.
+Use `world.restore(checkpoint, seats=...)` to continue a settled game. Old
+checkpoints lack these fields and must be finished under their original SDK.
+Custom policy memory remains host-owned. Physical export excludes dialogue
+text and provider credentials. Bundles still contain privileged actions and
+state. Never serve them to live players. `world.resume` starts a new policy
+run with fresh model allowances and no earlier text. It inherits recorded
+budget interventions, including future windows. A host paying across forks
+must enforce a separate overall spending cap.

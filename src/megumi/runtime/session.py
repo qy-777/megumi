@@ -32,6 +32,7 @@ class Session:
         self.execution=execution
         self.line=Timeline.start(bindings,rng=for_world(bindings,seed,episode))
         self.seat_limits={}
+        self.recorded_ops=()
         self.goals=assign_goals(bindings,self.line.rng)
         self.estimates={}
         self.seats,self.seed,self.ops,self.tags=seats,seed,ops,tags or bindings.meta.get("action_tags")
@@ -48,6 +49,31 @@ class Session:
         self.initial=dict(bindings.meta.get('initial_state',{}))
         self.line=replace(self.line,world_state=self.line.world_state.patch(self.initial))
 
+    def _seat_info(self, ctx, actor):
+        info = project(ctx.bindings, ctx, actor, self.rows)
+        info.update(budget=ctx.budgets[actor].values,
+                    resource_names=ctx.bindings.meta.get('resource_names', ()))
+        if actor in self.goals:
+            info['private_goal'] = self.goals[actor].prompt
+        return info
+
+    def _inherit(self, bundle):
+        from megumi.interventions import parse_interventions
+        from copy import deepcopy
+        self.recorded_ops = deepcopy(bundle.interventions)
+        self.ops = tuple(self.ops) + tuple(parse_interventions(self.recorded_ops, sandbox=True).ops)
+
+    def _allocate(self, credentials):
+        # Partition before requests or retries, independently of private inputs.
+        opts = self.line.bindings.meta.get('options')
+        actors = [i for i, seat in self.seats.items()
+                  if isinstance(seat, LLMSeat) or (opts and opts.parser == 'model' and credentials.get(i))]
+        if len(actors) > 1 and not self.seat_limits:
+            pool = self.budget
+            for i in actors:
+                self.seat_limits[i] = CallBudget(pool.calls // len(actors), pool.tokens // len(actors),
+                                                parent=pool, meter=pool, limiter=pool.limiter)
+
     @classmethod
     def resume(cls,replay,at_step,seats,*,bindings=None,ops=(),config_hash=None,**kwargs):
         from megumi.replay.bundle import import_bundle,replay_bundle,ReplayBundle
@@ -61,6 +87,7 @@ class Session:
         history=replay_bundle(bundle,account.line.bindings,config_hash=config_hash,interventions=ops)
         if not 0<=at_step<len(history):
             raise ValueError('resume before an existing decision')
+        account._inherit(bundle)
         account.initial=dict(ext.get('initial',{}))
         account.delegated={tuple(x) for x in ext.get('delegated',[]) if x[0]<at_step}
         prefix=history[:at_step]
@@ -128,6 +155,7 @@ class Session:
         try:
             if self.state in ('FINISHED','ABORTED','SUSPENDED'):
                 raise ValueError('session closed')
+            self._allocate(credentials or {})
             self.state='RUNNING'
             while self.state=='RUNNING':
                 from megumi.kernel.sandbox import check_deadline
@@ -146,11 +174,7 @@ class Session:
                         legal=choices if isinstance(choices,PlanSpace) else [a for a in choices if a]
                     if not legal:
                         raise ValueError('no legal action')
-                    info=project(b,ctx,i,self.rows)
-                    info.update(budget=ctx.budgets[i].values,resource_names=b.meta.get('resource_names',()))
-                    if i in self.goals:
-                        info['private_goal']=self.goals[i].prompt
-                    menus[i]=(info,legal)
+                    menus[i]=(self._seat_info(ctx,i),legal)
                 for actor,step in (delegated or {}).items():
                     option=b.meta.get('stage_advisor')
                     if (not option or not option.public_rules or step!=t or actor not in menus
@@ -191,7 +215,9 @@ class Session:
                         from megumi.runtime.world import local_value
                         return local_value(b,i,a)
                     seat=self.seats[i]
-                    allowance=self.seat_limits.get(i,self.budget)
+                    allowance=self.seat_limits.get(i)
+                    if allowance is None:
+                        allowance=CallBudget(0,0) if self.seat_limits else self.budget
                     config=(credentials or {}).get(i,{})
                     opts=b.meta.get('options')
                     from megumi.runtime.world import scripted_choice
@@ -290,7 +316,8 @@ class Session:
 
     def report(self, world_id, config_hash):
         h=self.line.history
-        bundle=export_bundle(h,world_id=world_id,config_hash=config_hash,master_seed=self.seed,episode_id=self.line.rng.episode_id).to_dict()
+        from copy import deepcopy
+        bundle=export_bundle(h,world_id=world_id,config_hash=config_hash,master_seed=self.seed,episode_id=self.line.rng.episode_id,interventions=deepcopy(self.recorded_ops)).to_dict()
         b=self.line.bindings
         if b.meta.get('compiler'):
             bundle.update(version=2,initial=self.initial,settings=b.meta.get('settings',{}),
@@ -371,6 +398,9 @@ class SessionCheckpoint(Contract):
     next_step: int = Field(ge=0,strict=True)
     state_hash: Digest
     counters: dict[str,int]
+    # Checkpoints are private host data. Only delivered text is necessary.
+    delivered: dict[str, str]
+    quotas: dict[str, dict[str, int]]
     checksum: Digest
 
     @classmethod
@@ -380,7 +410,12 @@ class SessionCheckpoint(Contract):
         try:
             if session.state not in ('IDLE','PAUSED','SUSPENDED','FINISHED') or session.pending or session.work:
                 raise ValueError('checkpoint requires a settled step')
-            data=dict(bundle=session.report(world_id,config_hash)['bundle'],next_step=session.line.t,
+            counters = ('calls','tokens','requests','usage','reported')
+            quotas = {str(i): {k:getattr(q,k) for k in counters}
+                      for i,q in session.seat_limits.items()}
+            delivered = {str(j):row['text'] for j,row in enumerate(session.rows)
+                         if row['text'] is not None}
+            data=dict(delivered=delivered, quotas=quotas, bundle=session.report(world_id,config_hash)['bundle'],next_step=session.line.t,
                       state_hash=state_hash(session.line),counters={
                           k:getattr(session.budget,k) for k in ('calls','tokens','requests','usage','reported')})
             return cls(**data,checksum=digest(data))
@@ -403,6 +438,7 @@ class SessionCheckpoint(Contract):
                          prefix_steps=self.next_step)
         if line.t!=self.next_step or state_hash(line)!=self.state_hash:
             raise ValueError('checkpoint state mismatch')
+        game._inherit(bundle)
         game.line=replace(line,bindings=game.line.bindings)
         game.initial=dict(ext.get('initial',{}))
         game.delegated={tuple(x) for x in ext.get('delegated',[]) if x[0]<line.t}
@@ -417,5 +453,14 @@ class SessionCheckpoint(Contract):
             if key in ('calls','tokens') and value>getattr(game.budget,key):
                 raise ValueError('checkpoint exceeds model budget')
             setattr(game.budget,key,value)
+        for key, text in self.delivered.items():
+            index=int(key)
+            if not 0<=index<len(game.rows) or game.rows[index]['status']!='accurate':
+                raise ValueError('invalid private delivery')
+            game.rows[index]['text']=text
+        for actor, quota in self.quotas.items():
+            if int(actor) not in seats or quota.keys()!=self.counters.keys() or min(quota.values())<0:
+                raise ValueError('invalid seat quota')
+            game.seat_limits[int(actor)]=CallBudget(**quota,parent=game.budget,meter=game.budget)
         game.state='FINISHED' if line.world_state.terminated or line.t==bindings.rounds else 'PAUSED'
         return game

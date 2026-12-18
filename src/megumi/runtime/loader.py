@@ -45,10 +45,17 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
         spec['hook_sha256']=manifest['hook_sha256']
     # Ordered actor names matter for action logs despite stable random coordinates.
     physical = scenario.model_dump(mode='json')
+    actions = list(physical['actions'])
     for actor in physical['actors'].values():
+        if not actor['require_action']:
+            actor.pop('require_action')
+        actions.extend(a for a in actor['actions'] or () if isinstance(a, dict))
         for reaction in actor['reactions']:
             if not reaction['estimate_min']:
                 reaction.pop('estimate_min')
+    for action in actions:
+        if action['max_per_step'] is None:
+            action.pop('max_per_step')
     if scenario.theory.noise_prior is None:
         physical['theory'].pop('noise_prior', None)
     if scenario.runtime and not scenario.runtime.channel_modifiers:

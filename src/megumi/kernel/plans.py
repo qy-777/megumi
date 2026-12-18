@@ -8,7 +8,8 @@ from .sandbox import check_deadline
 class PlanSpace:
     """Membership and next-step queries need no enumeration. Count only on demand."""
 
-    def __init__(self, budget, costs, idle, mutex):
+    def __init__(self, budget, costs, idle, mutex, limits=None):
+        self.limits = dict(limits or {})
         self.budget = tuple(map(Decimal, budget))
         self.costs = {a:tuple(map(Decimal, v)) for a,v in costs.items()}
         self.idle = tuple(idle)
@@ -20,12 +21,13 @@ class PlanSpace:
 
     def describe(self):
         return dict(budget=list(map(str,self.budget)),idle=self.idle,mutex=self.mutex,
-                    costs={a:list(map(str,c)) for a,c in self.costs.items()},order=self.order)
+                    costs={a:list(map(str,c)) for a,c in self.costs.items()},order=self.order,
+                    **({"limits":self.limits} if self.limits else {}))
 
     @classmethod
     def restore(cls, data):
         return cls(data['budget'],{a:data['costs'][a] for a in data['order']},
-                   data['idle'],data['mutex'])
+                   data['idle'],data['mutex'],data.get('limits'))
 
     @property
     def singles(self):
@@ -45,6 +47,8 @@ class PlanSpace:
         if any(sum(self.costs[a][k] for a in picks)>limit for k,limit in enumerate(self.budget)):
             return None
         counts=Counter(picks)
+        if any(counts[a]>n for a,n in self.limits.items()):
+            return None
         return tuple(a for a in self.order for _ in range(counts[a]))
 
     def __contains__(self, plan):
@@ -54,15 +58,18 @@ class PlanSpace:
         return tuple(a for a in self.idle+self.order if self.canonical((*picks,a)))
 
     def _branches(self, node):
-        start,left,blocked=node
+        start,left,blocked,used=node
         for j in range(start,len(self.order)):
             a=self.order[j]
             if a not in blocked:
+                count = (used+1 if j==start else 1) if a in self.limits else 0
+                if count and count>self.limits[a]:
+                    continue
                 rest=tuple(x-y for x,y in zip(left,self.costs[a]))
                 if min(rest)>=0:
-                    if rest==left:
+                    if rest==left and not count:
                         raise ValueError('resource precision exhausted')
-                    yield a,(j,rest,blocked|self.block[a])
+                    yield a,(j,rest,blocked|self.block[a],count)
 
     def _count(self, root):
         # Count canonical prefixes including the empty suffix, never permute picks.
@@ -92,7 +99,7 @@ class PlanSpace:
         return cache[root]
 
     def count(self):
-        return len(self.idle)+self._count((0,self.budget,frozenset()))-1
+        return len(self.idle)+self._count((0,self.budget,frozenset(),0))-1
 
     def __len__(self):
         n=self.count()
@@ -106,7 +113,7 @@ class PlanSpace:
         if rank<len(self.idle):
             return (self.idle[rank],)
         rank-=len(self.idle)
-        node=(0,self.budget,frozenset())
+        node=(0,self.budget,frozenset(),0)
         picks=[]
         while True:
             # Match the exhaustive menu: siblings first, then a LIFO stack.
@@ -130,7 +137,7 @@ class PlanSpace:
         if plan[0] in self.idle:
             return self.idle.index(plan[0])
         k=len(self.idle)
-        node=(0,self.budget,frozenset())
+        node=(0,self.budget,frozenset(),0)
         for a in plan[:-1]:
             children=list(self._branches(node))
             k+=len(children)

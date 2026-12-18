@@ -13,6 +13,11 @@ function compact(space,picks){
   const invalid={next,exact:null}
   if(picks.some(x=>!order.includes(x)))return invalid
   const forbidden=new Set()
+  for(const [a,limit] of Object.entries(space.limits||{})){
+    const count=picks.filter(x=>x===a).length
+    if(count>limit)return invalid
+    if(count===limit)forbidden.add(a)
+  }
   for(const g of mutex){
     const hits=g.filter(x=>picks.includes(x))
     if(hits.length>1)return invalid

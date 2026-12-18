@@ -87,11 +87,17 @@ def check_bundle(b, events: Sequence[ActionEvent], budget: ResourceVec,
     loc = locate(getattr(model, "bundle_policy", None) or b.policy,
                  f"bundle_policy[{actor}]", t)
     idle_ids=b.meta.get('idle_ids',('idle',))
+    from collections import Counter
+    counts = Counter(e.action_id for e in events)
+    limits = b.meta.get('action_limits', {})
+    for a, limit in limits.items():
+        if counts[a] > limit:
+            raise ContractViolation('action_limit',where,actor=actor,t=t)
     for e in events:
         values=e.cost.values
         if len(values)!=len(budget.values) or any(not (0<=v<float('inf')) for v in values):
             raise ContractViolation('invalid_cost',where,actor=actor,t=t)
-        if not any(values) and (len(events)!=1 or
+        if not any(values) and e.action_id not in limits and (len(events)!=1 or
                 (e.action_id not in idle_ids and ('idle_ids' in b.meta or b.meta.get('action_model')))):
             raise ContractViolation('invalid_cost',where,actor=actor,t=t)
     cost = ResourceVec(tuple(sum(Decimal(str(e.cost.values[k])) for e in events)
@@ -132,7 +138,7 @@ def legal_bundles(b, budget: ResourceVec, actor: int, t: int,
         mask = {a: (ok and bool(legal_mask.get(a, False))) for a, ok in mask.items()}
     legal = [a for a, ok in mask.items() if ok]
     from .sandbox import check_deadline
-    out: list = [()]
+    out: list = [] if actor in b.meta.get('required_actors', ()) else [()]
     idle_ids=b.meta.get('idle_ids',('idle',))
     # Each multiset has exactly one canonical order. Silence represents no work.
     axes = tuple(Decimal(str(x)) for x in budget.values)
@@ -143,15 +149,16 @@ def legal_bundles(b, budget: ResourceVec, actor: int, t: int,
             raise ContractViolation('invalid_cost',str(a),actor=actor,t=t)
         if a in idle_ids and not any(cost):
             out.append((a,))
-        elif not any(cost) or a in idle_ids:
+        elif (not any(cost) and a not in b.meta.get('action_limits', {})) or a in idle_ids:
             raise ContractViolation('invalid_cost',str(a),actor=actor,t=t)
         else:
             paid.append((a,cost))
+    limits = {a:n for a,n in b.meta.get('action_limits', {}).items() if a in legal}
     if getattr(b.meta.get('options'), 'compact_plans', False):
         from .plans import PlanSpace
         groups=[tuple(x for x in g if x in legal) for g in model.mutex]
         return PlanSpace(axes,dict(paid),[a for a in legal if a in idle_ids],
-                         [g for g in groups if len(g)>1])
+                         [g for g in groups if len(g)>1], limits)
     stack = [((),axes,0)]
     menu_bytes=0
     while stack:
@@ -163,7 +170,10 @@ def legal_bundles(b, budget: ResourceVec, actor: int, t: int,
             if min(remaining)<0 or any(a in g and any(x!=a and x in g for x in prefix)
                                        for g in model.mutex):
                 continue
-            if remaining==left:
+            if a in limits:
+                if prefix.count(a) >= limits[a]:
+                    continue
+            elif remaining==left:
                 raise ValueError('resource precision exhausted')
             combo=prefix+(a,)
             # Refuse an unmaterializable UI/policy menu, never silently prune actions.
