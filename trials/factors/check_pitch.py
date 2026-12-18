@@ -13,13 +13,14 @@ totals = {k: list(map(sum, zip(*(engine.actual(r['atoms'], k) for r in rows))))
           for k in [*pred, 'full']}
 for i in (3, 4, 0):
     value = rho([v[i] for v in pred.values()], [totals[k][i] for k in pred])
-    assert f'**{value:.3f}**' in doc
+    assert f'ρ = {value:.3f}' in doc
     print(i, value)
 for k in [cfg['choice'], 'full', 'summary/stop/stop', 'schema/stop/stop',
           'top3/pull/pull', 'summary/pull/pull']:
     ok, err, hold, tokens, calls = totals[k]
     saving = 100*(1-tokens/totals['full'][3])
-    line = f'| {ok} / {len(rows)} | {err} | {tokens:,} | {calls/len(rows):.2f} | {saving:.1f}% |'
+    change = '0.0%' if saving == 0 else f'{-saving:+.1f}%'
+    line = f'| {ok} / {len(rows)} | {err} | {tokens:,} | {calls/len(rows):.2f} | {change} |'
     assert line.replace('-', '−') in doc.replace('**', ''), k
     print(k, line)
 print('PASS')
