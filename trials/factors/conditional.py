@@ -1,5 +1,5 @@
 """Offline replacement for the immutable historical forecast. No test outcomes read."""
-import json, sys
+import hashlib, json, sys
 from functools import lru_cache
 from forecast import ROOT, read, sha, engine, mean, mix
 
@@ -71,7 +71,7 @@ def fit(rows, use_engine):
 def build(use_engine=False):
     files = [ROOT/'plan.json', ROOT/'cal.json', Path(__file__), ROOT/'forecast.py',
              OLD/'reproduce.py', OLD/'atoms.py', OLD/'cal.json', OLD/'probe.json', OLD/'test.json']
-    return dict(files={str(p.relative_to(ROOT.parent)):sha(p) for p in files},
+    return dict(files={p.relative_to(ROOT.parent).as_posix():hashlib.sha256(p.read_bytes().replace(b'\r\n',b'\n')).hexdigest() for p in files},
                 **fit(calibration(), use_engine))
 
 

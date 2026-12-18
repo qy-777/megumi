@@ -56,4 +56,3 @@ def run():
           np.quantile(draws[:,3,None]-draws[:,[2,1]], [.025,.975],axis=0))
 
 if __name__=='__main__':run()
-
