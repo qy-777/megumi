@@ -16,6 +16,14 @@ async function check() {
   const py = await loadPyodide({indexURL: dir + path.sep});
   await py.loadPackage(manifest.requires);
   py.unpackArchive(new Uint8Array(read("dist/megumi_browser_runtime.zip")), "zip");
+  assert(!('ui.schema.json' in manifest.sha256));
+  py.FS.writeFile("pure_world_probe.py", read("tests/pure_world_probe.py"));
+  const pure = await py.runPythonAsync(`
+import runpy, json
+json.dumps(await runpy.run_path("pure_world_probe.py")["pure_world"]())
+`);
+  assert.deepEqual(JSON.parse(pure), ["6c6c1ddfb93062214917ff76b58d0989", "d7974df75e803f8ec2aaf63e72577dd3"]);
+  console.log("PASS Pyodide pure world without presentation imports");
   py.runPython(read("tests/vector_check.py").toString());
   py.runPython("from megumi.kernel.sandbox import effective\nassert effective(False)");
   py.runPython("from megumi import parse_interventions\nassert parse_interventions([dict(op='clamp_budget',actor=0,amount=1)]).ops[0].active(0)")

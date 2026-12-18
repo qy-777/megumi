@@ -63,7 +63,7 @@ class ReplayV2(ReplayV1):
     version: Literal[2]
     initial: dict[str, float]
     overrides: dict[str, float]
-    settings: dict[str, float]
+    settings: dict[str, float] = Field(max_length=0)
     fingerprint: Digest
     rng_version: Literal[2] = 2
     delegated: list[tuple[Index, Index]] = Field(default_factory=list)

@@ -7,7 +7,7 @@ from .protocols import ABSENT, CONTACT, EventRef, History, InfoSet
 from .rng import (CoordinateRNG, STAGE_BASE, STAGE_IN, STAGE_OUT)
 
 LABELS = ("accurate", "distorted", "content_missing", "unobserved", "relayed")
-INTERNAL_TAGS = ("verify", "defense", "broadcast")
+INTERNAL_TAGS = ()  # Only the host can classify a cost as internal.
 STAGE_OF = {"out": STAGE_OUT, "base": STAGE_BASE, "in": STAGE_IN}
 
 
@@ -65,11 +65,10 @@ def extract_misreading_chains(history: History, *, bindings=None,
 
 def extract_effort_ledger(history: History, action_tags: Mapping[str, str] | None = None,
                           *, internal_tags: Sequence[str] = INTERNAL_TAGS) -> Dict[str, Any]:
-    """Resource consumption shares by semantic action tag, plus internal waste.
+    """Resource consumption shares by host-supplied action tag.
 
     ``shares`` and every ``by_actor[...].shares`` are normalised to sum to 1.
-    ``internal_fraction`` is the share spent on non-productive tags
-    (verify / defense / broadcast by default) -- the "内耗占比" indicator.
+    ``internal_fraction`` counts only tags explicitly designated by the host.
     """
     tags = {str(k): str(v) for k, v in (action_tags or {}).items()}
     by_actor: Dict[int, Dict[str, float]] = {}
@@ -102,16 +101,17 @@ def extract_effort_ledger(history: History, action_tags: Mapping[str, str] | Non
 
 def telemetry_report(history: History, *, bindings=None,
                      action_tags: Mapping[str, str] | None = None,
+                     internal_tags: Sequence[str] = INTERNAL_TAGS,
                      seed: int = 20261215,
                      episode_id: int = 0) -> Dict[str, Any]:
-    """God's-eye review bundle used by the replay API and the review cards."""
+    """Privileged audit data for a completed trajectory."""
     chains = extract_misreading_chains(history, bindings=bindings, seed=seed,
                                        episode_id=episode_id)
     counts = {label: sum(1 for c in chains if c["classification"] == label)
               for label in LABELS}
     return dict(steps=len(history), events=len(chains), label_counts=counts,
                 chains=chains,
-                effort=extract_effort_ledger(history, action_tags))
+                effort=extract_effort_ledger(history, action_tags, internal_tags=internal_tags))
 
 
 __all__ = ["LABELS", "INTERNAL_TAGS", "extract_misreading_chains",

@@ -1,6 +1,6 @@
-"""Shared file decoding for desktop and headless sessions."""
+"""Data-only world documents and trusted local extensions."""
 import json
-from .documents import (parse, default_ui, _SingleLoader, DOCUMENT_LIMIT, PART_LIMIT, decode, merge_protocol, normalize_ui)
+from .documents import DOCUMENT_LIMIT, PART_LIMIT, decode
 import yaml
 import hashlib
 import re
@@ -23,20 +23,14 @@ def single_document(raw,name,origin='mod',*,local=None):
     if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,31}',name):
         raise ValueError('YAML 文件名请用英文字母开头，最多 32 位字母、数字或下划线')
     world=decode(raw,name+'.yaml')
-    ui=world.pop('ui',{})
-    if not isinstance(ui,dict):
-        raise ValueError('ui must be a mapping')
+    inline = 'hooks' in world or 'engine' in world
     hook=world.pop('hooks',None)
     engine=world.pop('engine',{})
     if not isinstance(engine,dict):
         raise ValueError('engine must be a mapping')
     s=ScenarioTemplate.model_validate(world)
     manifest={}
-    labels=normalize_ui(s,name,ui,manifest)
-    scenario=yaml.safe_dump(world,allow_unicode=True,sort_keys=False)
-    ui_text=yaml.safe_dump(labels,allow_unicode=True,sort_keys=False)
-    parse(scenario,ui_text)
-
+    scenario = yaml.safe_dump(world, allow_unicode=True, sort_keys=False) if inline else raw
     public=sandbox.effective(None)
     opts=s.runtime
     sandbox.enforce_limits(sandbox_mode=public,turns=s.rounds*(len(opts.phases) or 1) if opts else s.rounds)
@@ -66,9 +60,9 @@ def single_document(raw,name,origin='mod',*,local=None):
             raise ValueError('invalid local Python hook')
         if not engine and not needs and not (opts and 'objective' in opts.observation):
             engine={'resolver':'hooks:resolve'}
-        manifest.update(engine=engine,hook_file=hook,hook_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+        manifest.update(engine=engine,hook_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
     return dict(name=name,origin=origin,path=str(path) if path else None,
-                manifest=manifest,scenario=scenario,ui=ui_text,single=True)
+                manifest=manifest,scenario=scenario,single=True)
 
 
 def source_of(sources,path,label):
@@ -183,19 +177,18 @@ def read_folder(folder, origin, name=None):
             raise ValueError('invalid single YAML file')
         return single_document(folder.read_text('utf-8-sig'),name or folder.stem,origin,local=folder)
     name = name or folder.name
-    from megumi.schemas import ScenarioTemplate
     source = folder / 'scenario.yaml'
     if not source.exists():
         source = folder / 'world.yaml'
-    if source.is_symlink() or (folder/'ui.yaml').is_symlink():
+    if source.is_symlink():
         raise ValueError("linked YAML")
     if source.name=='scenario.yaml' and (folder/'world.yaml').exists():
         raise ValueError('ambiguous world definitions')
     used=set()
-    origins=({}, {})
+    origins={}
     def part(name):
         return local_part(folder,name)
-    raw=assemble(source.read_text('utf-8-sig'),source.name,part,used,origins[0])
+    raw=assemble(source.read_text('utf-8-sig'),source.name,part,used,origins)
     world=decode(raw,source.name)
     file=folder/'manifest.json'
     if file.is_symlink():
@@ -203,58 +196,32 @@ def read_folder(folder, origin, name=None):
     manifest=json.loads(file.read_text('utf-8-sig')) if file.is_file() else {}
     if not isinstance(manifest,dict):
         raise ValueError('invalid manifest')
-    path=folder/'ui.yaml'
-    if 'ui' in world or 'hooks' in world or 'engine' in world:
-        if path.exists() or manifest:
-            raise ValueError('ambiguous inline and directory Mod')
+    # Never open sidecars that might encode product-only defaults.
+    for legacy in ('ui.yaml', 'ui'):
+        if (folder/legacy).exists() or (folder/legacy).is_symlink():
+            raise ValueError('separate presentation from the world before loading')
+    if 'hooks' in world or 'engine' in world:
+        if manifest:
+            raise ValueError('ambiguous inline and directory declarations')
         return single_document(raw,name,origin,local=source)
-    ui=decode(assemble(path.read_text('utf-8-sig'),path.name,part,used,origins[1]),path.name) if path.is_file() else {}
-    ui_dir=folder/'ui'
-    if ui_dir.is_symlink():
-        raise ValueError('linked UI protocol')
-    for filename in ('protocol.yaml','ui.yaml','manifest.json'):
-        proto=ui_dir/filename
-        if proto.is_file():
-            if proto.is_symlink():
-                raise ValueError('linked UI protocol')
-            if filename=='manifest.json':
-                try:
-                    config=json.loads(proto.read_text('utf-8-sig'))
-                except (ValueError,UnicodeError):
-                    config={}
-                if isinstance(config,dict) and 'ui_protocol' in config:
-                    merge_protocol(manifest,config['ui_protocol'])
-            else:
-                merge_protocol(manifest,decode(proto.read_text('utf-8-sig'),f'ui/{filename}'))
-    return directory_docs(raw,ui,manifest,name,origin,str(folder),origins)
+    return dict(name=name, origin=origin, path=str(folder), manifest=manifest,
+                scenario=raw, origins=origins)
 
 
-def directory_docs(raw,ui,manifest,name,origin,path=None,origins=None):
-    origins=origins or ({},{})
-    from megumi.schemas import ScenarioTemplate,UITemplate
+def parse_world(raw, origins=None):
+    from megumi.schemas import ScenarioTemplate
     from pydantic import ValidationError
-    def validate(cls,data,sources,label):
-        try:
-            return cls.model_validate(data)
-        except ValidationError as exc:
-            if not sources:
-                raise
-            error=exc.errors()[0]
-            key=tuple(map(str,error['loc']))
-            where=source_of(sources,key,label)
-            if not key:
-                where+=f" ({', '.join(sorted(set(sources.values())))})"
-            raise ValueError(f"{where}: {'.'.join(key)} {error['msg']}") from exc
-    s=validate(ScenarioTemplate,decode(raw),origins[0],'world.yaml')
-    labels=normalize_ui(s,name,ui,manifest)
-    if origins[1]:
-        display=validate(UITemplate,labels,origins[1],'ui.yaml')
-        try:
-            display.match(s)
-        except ValueError as exc:
-            raise ValueError(f"ui.yaml ({', '.join(sorted(set(origins[1].values())))}): {exc}") from exc
-    return dict(name=name,origin=origin,path=path,manifest=manifest,scenario=raw,
-                ui=yaml.safe_dump(labels,allow_unicode=True,sort_keys=False))
+    try:
+        return ScenarioTemplate.model_validate(decode(raw, 'world.yaml'))
+    except ValidationError as exc:
+        if not origins:
+            raise
+        error = exc.errors()[0]
+        key = tuple(map(str, error['loc']))
+        where = source_of(origins, key, 'world.yaml')
+        if not key:
+            where += f" ({', '.join(sorted(set(origins.values())))})"
+        raise ValueError(f"{where}: {'.'.join(key)} {error['msg']}") from exc
 
 
 def archive_members(z):
@@ -291,26 +258,18 @@ def archive_docs(z,name,origin):
     if len(names)==1 and '/' not in names[0] and names[0].lower().endswith(YAML_SUFFIXES):
         return single_document(text(names[0]),name,origin)
     src='scenario.yaml' if 'scenario.yaml' in names else 'world.yaml'
-    if not {src,'ui.yaml'}<=set(names):
-        raise ValueError('expected a YAML, or world and UI files')
-    used=set()
-    origins=({}, {})
-    scenario=assemble(text(src),src,text,used,origins[0])
-    ui=assemble(text('ui.yaml'),'ui.yaml',text,used,origins[1])
-    for k in names:
-        if k.casefold() in used:
-            continue
-        if k not in {src,'ui.yaml','manifest.json','ui/protocol.yaml'} and not (
-                k.startswith('assets/') and k.lower().endswith(('.png','.gif','.jpeg','.jpg','.webp'))):
-            raise ValueError('unexpected ZIP member')
+    if src not in names:
+        raise ValueError('expected world.yaml or scenario.yaml')
+    used, origins = set(), {}
+    scenario=assemble(text(src),src,text,used,origins)
+    if any(k not in {src,'manifest.json'} and k.casefold() not in used for k in names):
+        raise ValueError('unexpected ZIP member')
     manifest=json.loads(text('manifest.json')) if 'manifest.json' in names else {}
-    if not isinstance(manifest,dict) or set(manifest)&{'engine','events','hooks','hook_file','hook_sha256'}:
+    if not isinstance(manifest,dict) or set(manifest)-{'name'}:
         raise ValueError('expected a data-only manifest')
-    if 'ui/protocol.yaml' in names:
-        merge_protocol(manifest,decode(text('ui/protocol.yaml')))
     opts=decode(scenario).get('runtime') or {}
     if not isinstance(opts,dict):
         raise ValueError('runtime must be a mapping')
     if opts.get('parser')=='hook' or (effective(None) and opts.get('parser')=='model'):
         raise SandboxLimitError('sandbox_external_code_forbidden','unsafe archive parser',status=403)
-    return directory_docs(scenario,decode(ui),manifest,name,origin,origins=origins)
+    return dict(name=name, origin=origin, manifest=manifest, scenario=scenario, origins=origins)

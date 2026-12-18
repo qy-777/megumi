@@ -38,7 +38,7 @@ The wheel contains `megumi` and `megumi_run_tools`. The latter allocates unique 
 
 The browser host loads the packages named in the manifest and unpacks `megumi_browser_runtime.zip` into the Pyodide working directory. The host owns rendering, storage, role authorization and policy selection. `action_menu.js` is a pure helper for projecting legal combinations.
 
-[World](../contracts/world.schema.json) and [UI](../contracts/ui.schema.json) describe normalized inputs. Compile author documents to resolve includes and apply cross-field checks. [PlayerView](../contracts/player_view.schema.json) and [replay](../contracts/replay.schema.json) describe wire data. JSON Schema validation alone cannot establish the legality of a trajectory.
+[World](../contracts/world.schema.json) describes normalized rules. [Migration to rc5](RC5_MIGRATION.md) covers host-owned presentation and parameter handling. Compile author documents to resolve includes and apply cross-field checks. [PlayerView](../contracts/player_view.schema.json) and [replay](../contracts/replay.schema.json) describe wire data. JSON Schema validation alone cannot establish the legality of a trajectory.
 
 ## 2.0 candidate migration
 

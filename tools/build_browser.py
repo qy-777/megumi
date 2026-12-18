@@ -7,7 +7,7 @@ from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 import megumi
-from megumi.schemas import ScenarioTemplate, UITemplate
+from megumi.schemas import ScenarioTemplate
 from megumi.schemas.wire import PlayerView, replay_wire
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,12 +32,13 @@ def build(update=False):
     installed = Path(megumi.__file__).parent
     with ZipFile(wheel) as whl:
         entries = {p: whl.read(p) for p in whl.namelist() if p.startswith("megumi/")}
+    if 'megumi/schemas/ui_schema.py' in entries:
+        raise SystemExit('unexpected product schema in wheel; rebuild from clean sources')
     if entries != {p.relative_to(installed.parent).as_posix(): p.read_bytes()
                    for p in installed.rglob("*") if p.suffix in (".py", ".js")}:
         raise SystemExit("installed SDK and wheel differ, rebuild and reinstall")
     schemas = {
         "world": ScenarioTemplate.model_json_schema(),
-        "ui": UITemplate.model_json_schema(),
         "player_view": PlayerView.model_json_schema(),
         "replay": replay_wire.json_schema(),
     }

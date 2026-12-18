@@ -123,6 +123,8 @@ class ReplayBundle:
         if raw.get('version') in (2,3,4):
             fields=('version','initial','settings','overrides','fingerprint')
             extension={k:raw.get(k) for k in fields}
+            if extension['settings'] != {}:
+                raise ValueError('host settings cannot be applied during replay')
             if 'rng_version' in raw:
                 if raw['rng_version']!=2:
                     raise ValueError('unsupported coordinates')
@@ -303,6 +305,15 @@ def replay_line(bundle,bindings,*,config_hash,interventions=(),guard=None,prefix
         raise ValueError("out-of-domain action")
     from megumi.kernel.protocols import WorldState
     from .initial import verify_initial
+    overrides = (bundle.extension or {}).get('overrides', {})
+    if overrides:
+        scenario = bindings.meta.get('scenario')
+        if scenario is None:
+            raise ValueError('replay overrides require a compiled world')
+        actual = dict(scenario.controls.model_dump(),
+                      **dict(zip(('noise_out', 'noise_base', 'noise_in'), scenario.noise)))
+        if any(actual.get(k) != v for k,v in overrides.items()):
+            raise ValueError('replay overrides disagree with compiled rules')
     bindings = verify_initial(bindings, bundle)
     initial=(bundle.extension or {}).get('initial',bindings.meta.get('initial_state',{}))
     opts=bindings.meta.get('options')

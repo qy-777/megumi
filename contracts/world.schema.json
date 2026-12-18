@@ -1375,16 +1375,6 @@
     "RuntimeOptions": {
       "additionalProperties": false,
       "properties": {
-        "allow_saves": {
-          "default": false,
-          "title": "Allow Saves",
-          "type": "boolean"
-        },
-        "allow_takeover": {
-          "default": false,
-          "title": "Allow Takeover",
-          "type": "boolean"
-        },
         "availability": {
           "patternProperties": {
             "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
@@ -1630,12 +1620,6 @@
           "maxProperties": 64,
           "title": "Rules",
           "type": "object"
-        },
-        "save_slots": {
-          "default": 1,
-          "minimum": 1,
-          "title": "Save Slots",
-          "type": "integer"
         },
         "social": {
           "anyOf": [
@@ -2085,30 +2069,6 @@
       "minimum": 0,
       "title": "False Cost",
       "type": "number"
-    },
-    "focus": {
-      "anyOf": [
-        {
-          "maxItems": 2,
-          "minItems": 2,
-          "prefixItems": [
-            {
-              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
-              "type": "string"
-            },
-            {
-              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
-              "type": "string"
-            }
-          ],
-          "type": "array"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null,
-      "title": "Focus"
     },
     "noise": {
       "default": [

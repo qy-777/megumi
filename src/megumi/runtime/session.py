@@ -39,7 +39,11 @@ class Session:
         self.recorded_ops=()
         self.goals=assign_goals(bindings,self.line.rng)
         self.estimates={}
-        self.seats,self.seed,self.ops,self.tags=seats,seed,ops,tags or bindings.meta.get("action_tags")
+        self.seats,self.seed,self.ops=seats,seed,ops
+        if tags is not None and (not isinstance(tags, dict) or tags.keys() - set(bindings.actions)
+                                 or any(not isinstance(v, str) or not v.strip() for v in tags.values())):
+            raise ValueError('audit tags require known action IDs and nonempty strings')
+        self.tags = dict(tags or {})
         self.state='IDLE'
         self.lock=Lock()
         self.transfers=[]
@@ -181,8 +185,8 @@ class Session:
                         raise ValueError('no legal action')
                     menus[i]=(self._seat_info(ctx,i),legal)
                 for actor,step in (delegated or {}).items():
-                    option=b.meta.get('stage_advisor')
-                    if (not option or not option.public_rules or step!=t or actor not in menus
+                    # Host audit marker only. It never chooses an action or changes authority.
+                    if (type(actor) is not int or type(step) is not int or step!=t or actor not in menus
                             or actor not in (actions or {}) or actor in self.pending
                             or not isinstance(self.seats[actor],HumanSeat)):
                         raise ValueError('invalid delegation')
@@ -325,8 +329,8 @@ class Session:
         bundle=export_bundle(h,world_id=world_id,config_hash=config_hash,master_seed=self.seed,episode_id=self.line.rng.episode_id,interventions=deepcopy(self.recorded_ops)).to_dict()
         b=self.line.bindings
         if b.meta.get('compiler'):
-            bundle.update(version=2,initial=dict(self.initial),settings=b.meta.get('settings',{}),
-                          overrides=b.meta.get('overrides',{}),fingerprint=history_fingerprint(h))
+            bundle.update(version=2,initial=dict(self.initial),settings={},
+                          overrides=dict(b.meta.get('overrides',{})),fingerprint=history_fingerprint(h))
             if self.line.rng.actor_ids:
                 bundle['rng_version']=2
             analysis=[[r.t,i,dict(m['belief'])] for r in h for i,m in r.decision_meta.items() if m.get('belief')]
@@ -361,10 +365,11 @@ class Session:
 
 
 class BatchRunner:
-    def __init__(self, bindings, seats, ops=(), tags=None):
+    def __init__(self, bindings, seats, ops=(), tags=None, *, internal_tags=()):
         if any(isinstance(s,HumanSeat) for s in seats.values()):
             raise ValueError('batch requires automated seats')
         self.args=bindings,seats,ops,tags
+        self.internal_tags=tuple(internal_tags)
 
     def run(self,seeds,credentials=None):
         b,seats,ops,tags=self.args
@@ -381,7 +386,7 @@ class BatchRunner:
                 if event['event']=='seat_decided' and isinstance(seats[event['actor']],LLMSeat):
                     retries.append(event['retry_count']>0)
             list(baseline.events(auto=True))
-            effort.append(telemetry_report(game.line.history,action_tags=tags)['effort']['internal_fraction'])
+            effort.append(telemetry_report(game.line.history,action_tags=tags,internal_tags=self.internal_tags)['effort']['internal_fraction'])
             gaps.append([terminal_preference(b,game.line.history,i)-terminal_preference(b,baseline.line.history,i)
                          for i in seats])
         return dict(internal_fraction=mean(effort),retry_rate=mean(retries or [0]),

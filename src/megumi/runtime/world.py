@@ -326,8 +326,6 @@ def private_filter(history,i,t):
         if k[1]==i and v!=ABSENT))
 
 
-from megumi.schemas import tune, prune, apply_overrides
-
 def local_value(b,i,bundle):
     """One-step public-rules reference. No access to realized states, draws or opponent decisions."""
     compiler=b.meta.get('compiler')

@@ -9,7 +9,7 @@ from megumi import CounterfactualRunner, ReplayBundle, World, history_fingerprin
 from megumi.kernel.rng import CoordinateRNG
 from megumi.schemas.continuation import digest
 from megumi.schemas.wire import replay_wire
-from megumi.schemas import Tuning
+from megumi.schemas.wire import ReplayV1
 
 WIRE = runpy.run_path("docs/rc2_examples.py")["WIRE"]
 PLAIN = WIRE.split("runtime:")[0]
@@ -50,7 +50,7 @@ def test_coordinate_entrypoints():
         with pytest.raises(ValueError):
             CounterfactualRunner((), 0, bindings=w.bindings, seed=value)
         with pytest.raises(ValueError):
-            Tuning(master_seed=value, controls={})
+            ReplayV1(master_seed=value, world_id="w", config_hash="0"*32, actions=[], interventions=[])
         for name in ("initial", "policy", "channel"):
             with pytest.raises(ValueError):
                 w.session(1, streams={name:value})
@@ -95,7 +95,8 @@ def test_invalid_wire_and_restoration(source):
 @pytest.mark.parametrize("source", [PLAIN, WIRE])
 @pytest.mark.parametrize("seed,episode", [(0,0),(2**64-1,2**32-1)])
 def test_endpoints(source,seed,episode):
-    assert Tuning(master_seed=seed,controls={}).master_seed == seed
+    assert ReplayV1(master_seed=seed, world_id="w", config_hash="0"*32,
+                    actions=[], interventions=[]).master_seed == seed
     w = World.from_yaml(source)
     for streams in (None, dict(initial=seed,policy=seed,channel=seed)):
         s = w.session(seed,episode=episode,streams=streams)

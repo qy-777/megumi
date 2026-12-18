@@ -64,7 +64,7 @@ def test_zip_and_folder_match_explicit_world(tmp_path):
     directory = tmp_path / "minimal"
     directory.mkdir()
     (directory / "world.yaml").write_bytes((ROOT / "examples/minimal.yaml").read_bytes())
-    (directory / "ui.yaml").write_text("{}")
+    (directory / "manifest.json").write_text("{}")
     archive = tmp_path / "minimal.zip"
     with ZipFile(archive, "w") as output:
         for f in directory.iterdir():

@@ -211,6 +211,7 @@
           "additionalProperties": {
             "type": "number"
           },
+          "maxProperties": 0,
           "title": "Settings",
           "type": "object"
         },
@@ -382,6 +383,7 @@
           "additionalProperties": {
             "type": "number"
           },
+          "maxProperties": 0,
           "title": "Settings",
           "type": "object"
         },
@@ -590,6 +592,7 @@
           "additionalProperties": {
             "type": "number"
           },
+          "maxProperties": 0,
           "title": "Settings",
           "type": "object"
         },

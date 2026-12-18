@@ -20,9 +20,10 @@ def wiring(s, manifest=None):
     for key in ('send_cost','check_cost'):
         record(key,'default actions',masked=bool(s.actions))
     record('false_cost','default preference',masked='preference' in decl)
-    record('controls.verification','scripted verification',any(a.verify for a in s.action_pool()))
+    record('controls.verification','scripted verification',any(a.verify for a in s.action_pool()),
+           'policy' in decl)
     record('controls.suspicion','scripted missing signal',any(a.worry for a in actors.values())
-           and not s.theory.silence_as_neg)
+           and not s.theory.silence_as_neg, 'policy' in decl)
     record('controls.audit','expression and alert',any(a.distortion for a in actors.values()),'channel' in decl)
     record('controls.reach','discovery',bool(s.edges),'discovery' in decl)
     record('controls.visibility','contact kernel',any(e.disclosure and not actors[e.target].contact_only

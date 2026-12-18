@@ -1,12 +1,10 @@
 """Explicit world input boundary. No product, transport or benchmark dependencies."""
 from pathlib import Path
-from .documents import parse
-import yaml
 from megumi.runtime.adapter import build_runtime
 from megumi.replay.bundle import hash_config
-from megumi.runtime.files import read_folder, world_name, YAML_SUFFIXES, ARCHIVES, decode
-from megumi.runtime.world import tune, apply_overrides
-from megumi.schemas import ScenarioTemplate, UITemplate
+from megumi.runtime.files import read_folder, world_name, parse_world, YAML_SUFFIXES, ARCHIVES
+from megumi.runtime.capabilities import wiring
+from megumi.schemas import Controls
 
 SEMANTICS = "studio-3"  # physical hash domain, independent of package version
 
@@ -20,17 +18,51 @@ def folder_for(world_id):
     return path.resolve()
 
 
+def _apply_overrides(scenario, manifest, values):
+    if values is None:
+        return {}
+    if not isinstance(values, dict):
+        raise ValueError('overrides must be a mapping')
+    if not values:
+        return {}
+    report = wiring(scenario, manifest)
+    layers = ('noise_out', 'noise_base', 'noise_in')
+    normalized = {}
+    for key, value in values.items():
+        if key not in layers and key not in Controls.model_fields:
+            raise ValueError(f'unknown override: {key}')
+        if type(value) not in (int, float) or not 0 <= value <= 1:
+            raise ValueError(f'{key}: expected a number in [0,1]')
+        path = key if key in layers else 'controls.' + key
+        status = report[path]['status']
+        if status != 'ACTIVE':
+            raise ValueError(f'{key}: {status} override')
+        normalized[key] = float(value)
+    scenario.noise = tuple(normalized.get(k, x) for k, x in zip(layers, scenario.noise))
+    scenario.controls = Controls.model_validate({
+        **scenario.controls.model_dump(),
+        **{k:v for k,v in normalized.items() if k not in layers},
+    })
+    return normalized
+
+
 def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only=False):
-    from megumi.kernel.sandbox import effective
-    from megumi.schemas.ui_schema import split_protocol
-    manifest = dict(docs.get('manifest') or {})
-    _,protocol=split_protocol(decode(docs['ui'],'ui.yaml'),manifest.get('ui_protocol'))
-    if protocol:
-        manifest['ui_protocol']=protocol
-    scenario, ui = parse(docs['scenario'], docs['ui'])
-    settings, overrides = settings or {}, overrides or {}
-    scenario = tune(scenario, ui, settings)
-    apply_overrides(scenario, overrides)
+    from megumi.kernel.sandbox import effective, SandboxLimitError
+    if settings is not None and (not isinstance(settings, dict) or settings):
+        raise ValueError('settings are host-owned; materialize world rules or use overrides')
+    unknown = set(docs) - {'scenario','name','origin','path','folder','manifest','single','origins'}
+    if unknown:
+        raise ValueError(f'unexpected world document fields: {sorted(unknown)}')
+    manifest = docs.get('manifest', {})
+    if not isinstance(manifest, dict) or set(manifest) - {'name','engine','events','hook_sha256'}:
+        raise ValueError('unexpected world manifest fields')
+    manifest = dict(manifest)
+    if not isinstance(manifest.get('engine', {}), dict):
+        raise ValueError('engine must be a mapping')
+    scenario = parse_world(docs['scenario'], docs.get('origins'))
+    if scenario.runtime and scenario.runtime.parser == 'model' and effective(sandbox):
+        raise SandboxLimitError('network_disabled','sandbox forbids model parser',status=403)
+    overrides = _apply_overrides(scenario, manifest, overrides)
     folder = docs.get('folder', docs.get('path'))
     hook = Path(folder)/'hooks.py' if folder and Path(folder).is_dir() else None
     local_parser=scenario.runtime and (scenario.runtime.parser=='hook' or
@@ -45,6 +77,11 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
         spec['hook_sha256']=manifest['hook_sha256']
     # Ordered actor names matter for action logs despite stable random coordinates.
     physical = scenario.model_dump(mode='json')
+    # Frozen digest padding only. These bytes are constant for every world
+    # and cannot be set via input, metadata, or a host preference.
+    physical['focus'] = None
+    if scenario.runtime:
+        physical['runtime'].update(save_slots=1, allow_saves=False, allow_takeover=False)
     actions = list(physical['actions'])
     for actor in physical['actors'].values():
         if not actor['require_action']:
@@ -76,18 +113,14 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
     if scenario.runtime and not scenario.runtime.compact_plans:
         physical['runtime'].pop('compact_plans', None)
     physics = hash_config(SEMANTICS, list(scenario.actors), physical, spec)
-    # Slot integrity covers the installed protocol. Playback preferences are local.
-    digest = hash_config(physics, manifest.get('ui_protocol',{}))
+    digest = hash_config(physics, {})  # retain the frozen empty extension domain
     opts = scenario.runtime
     if data_only and opts and (opts.parser=='hook' or 'objective' in opts.observation) and not effective(sandbox):
         # Policy text is resolved already. The replay boundary never imports a parser.
         scenario.runtime = opts.model_copy(update={'parser':'passthrough'})
         folder = None
     b, seq = build_runtime(scenario, manifest, folder, sandbox=True if data_only else sandbox)
-    tags = manifest.get('ui_protocol',{}).get('action_tags',{})
-    b = b.replace_meta(settings=settings, overrides=overrides, action_tags=tags,
-                       stage_advisor=ui.stage.advisor if ui.stage else None,
-                       controls_map=ui.tuning.controls if ui.tuning else {},
+    b = b.replace_meta(overrides=overrides,
                        physics_hash=physics, config_hash=digest, semantics=SEMANTICS,
                        hook_sha256=manifest.get('hook_sha256'))
     return scenario, b, tuple(seq.ops), digest

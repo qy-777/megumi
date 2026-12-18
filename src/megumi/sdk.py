@@ -41,8 +41,8 @@ class World:
             raise ValueError("unknown actor")
         return {i: seats.get(name, ScriptSeat()) for i, name in enumerate(self.rules.actors)}
 
-    def session(self, seed, *, seats=None, streams=None, episode=0):
-        return Session(self.bindings, self._seats(seats), seed, self.interventions, streams=streams, episode=episode)
+    def session(self, seed, *, seats=None, streams=None, episode=0, tags=None):
+        return Session(self.bindings, self._seats(seats), seed, self.interventions, streams=streams, episode=episode, tags=tags)
 
     def _check(self, session):
         if session.line.bindings.meta.get("config_hash") != self.config_hash:
@@ -66,14 +66,14 @@ class World:
                     physics_hash=meta['physics_hash'],
                     wiring=wiring(self.rules, {'engine':dict.fromkeys(slots)}))
 
-    def restore(self, checkpoint, *, seats=None):
+    def restore(self, checkpoint, *, seats=None, tags=None):
         """Restore a trusted private checkpoint, including delivered dialogue."""
         from .runtime.session import SessionCheckpoint
         data = SessionCheckpoint.model_validate(checkpoint)
         if data.bundle.get('world_id') != self.id:
             raise ValueError('checkpoint world mismatch')
         return data.restore(self._seats(seats), bindings=self.bindings,
-                            config_hash=self.config_hash, ops=self.interventions)
+                            config_hash=self.config_hash, ops=self.interventions, tags=tags)
 
     def export(self, session):
         self._check(session)
@@ -91,6 +91,6 @@ class World:
         return replay_bundle(self._bundle(data), self.bindings, config_hash=self.config_hash,
                              interventions=self.interventions)
 
-    def resume(self, data, at_step, *, seats=None):
+    def resume(self, data, at_step, *, seats=None, tags=None):
         return Session.resume(self._bundle(data), at_step, self._seats(seats), bindings=self.bindings,
-                              ops=self.interventions, config_hash=self.config_hash)
+                              ops=self.interventions, config_hash=self.config_hash, tags=tags)

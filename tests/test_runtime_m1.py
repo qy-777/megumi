@@ -21,7 +21,7 @@ from megumi.kernel.sandbox import SandboxLimitError
 from megumi.schemas import ScenarioTemplate
 
 def scenario(**runtime):
-    return ScenarioTemplate.model_validate(dict(rounds=2,focus=['a','b'],noise=[1,1,1],
+    return ScenarioTemplate.model_validate(dict(rounds=2,noise=[1,1,1],
         actors={k:dict(budget=5,send=1) for k in 'abc'},
         edges=[dict(source='a',target=k,detection=1) for k in 'bc'],
         controls=dict(visibility=1,verification=0,audit=0),runtime=runtime or None))
