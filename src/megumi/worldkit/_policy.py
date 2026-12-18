@@ -3,6 +3,7 @@
 from megumi import PlanSpace, SeatPolicy
 
 from ._relations import Records
+from ._utility import Evaluation
 from ._validation import Problem, check
 
 
@@ -33,6 +34,8 @@ class Local(SeatPolicy):
         self.name, self.mode, self.menu, self.places = name, mode, menu, places
         self.last = None
         self.records = None
+        self.strategy = None
+        self.evaluation = None
         self.width = 1
         self.combo = False
         self.strict = False
@@ -136,6 +139,7 @@ class Local(SeatPolicy):
                 continue
             rank = r.get("rank")
             selected = best_value = None
+            tied = []
             for key in allowed:
                 a = self.menu[key]
                 if r["kind"] != a["kind"]:
@@ -148,6 +152,9 @@ class Local(SeatPolicy):
                 if r["peer"] != -1 and a["peer"] != "r" + str(r["peer"]):
                     continue
                 if not rank:
+                    if self.strategy == "rules":
+                        tied.append(key)
+                        continue
                     selected = key
                     break
                 if a["peer"] is None:
@@ -162,6 +169,23 @@ class Local(SeatPolicy):
                     value > best_value if rank["order"] == "max" else value < best_value
                 ):
                     selected, best_value = key, value
+                    tied = [key]
+                elif value == best_value:
+                    tied.append(key)
+            if self.strategy == "rules" and tied:
+
+                def order(key):
+                    a = self.menu[key]
+                    idx = a["index"]
+                    return (
+                        a["kind"],
+                        idx if a["kind"] == "move" else self.ids[idx],
+                        a["peer"] or "",
+                        a.get("quantity", 1),
+                    )
+
+                tied.sort(key=order)
+                selected = tied
             if selected is not None:
                 matches.append((j, r, selected))
         if not matches:
@@ -174,6 +198,10 @@ class Local(SeatPolicy):
             point -= r["weight"]
             if point < 0:
                 break
+        if isinstance(key, list):
+            # Reuse only the residual coordinate inside the winning rule's interval.
+            fraction = 1 + point / r["weight"]
+            key = key[min(len(key) - 1, int(fraction * len(key)))]
         self.trace[info["turn"]] = {"rule": j, "weight": r["weight"], "total": total, "id": key}
         return key
 
@@ -181,6 +209,12 @@ class Local(SeatPolicy):
         n = self.name
         v = info["visible"]
         allowed = [k for k in self.menu if (k,) in legal]
+        if self.strategy == "utility":
+            plan, record = self.evaluation.choose(
+                self.names, self.signals, info, allowed, legal, kwargs["draw"]
+            )
+            self.trace[info["turn"]] = record
+            return plan, {}
         relations = self.records.values(self.names, self.signals, info) if self.records else None
         if self.rules and isinstance(legal, PlanSpace) and self.combo:
             picks = []
@@ -271,13 +305,23 @@ def policies_for(d, names, menu, signals):
     records = Records(d) if d.get("relations") else None
     for n, person in zip(expected, d["people"]):
         policy = Local(
-            n, person["mode"], menu[n], places, ids, person.get("rules", []), expected, signals
+            n,
+            person.get("mode", "wait"),
+            menu[n],
+            places,
+            ids,
+            person.get("rules", []),
+            expected,
+            signals,
         )
         if any("rank" in rule for rule in policy.rules):
             policy.records = records
         policy.width = len(d.get("cycle", {}).get("phases", [])) or 1
         policy.combo = d.get("slots", 1) > 1
-        policy.strict = person.get("strict", False)
+        policy.strategy = person.get("strategy")
+        if policy.strategy == "utility":
+            policy.evaluation = Evaluation(d, len(result), menu[n])
+        policy.strict = policy.strategy == "rules" or person.get("strict", False)
         result[n] = policy
     return result
 
@@ -287,6 +331,8 @@ def streams_for(d, seed):
     check(type(seed) is int and 0 <= seed < 2**32, "seed", "expected unsigned 32-bit seed")
     return {
         "initial": seed,
-        "policy": seed if any(p.get("rules") for p in d["people"]) else 17,
+        "policy": seed
+        if any(p.get("rules") or p.get("strategy") == "utility" for p in d["people"])
+        else 17,
         "channel": seed if d.get("detection", 100) != 100 else 17,
     }

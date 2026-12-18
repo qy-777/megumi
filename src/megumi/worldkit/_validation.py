@@ -290,7 +290,11 @@ def _validate(d):
         catalog(r.get("motives", []), at + "name", "weight")
         check(type(r["start"]) is int and r["start"] in locations, at + "start", "请选择一个存在的起点")
         check(type(r.get("strict", False)) is bool, at + "strict", "expected boolean")
-        check(r["mode"] in ("ask", "task", "wait"), at + "mode", "请选择自主策略")
+        check(
+            r.get("mode", "wait" if "strategy" in r else None) in ("ask", "task", "wait"),
+            at + "mode",
+            "请选择自主策略",
+        )
         number(r["energy"], at + "energy", 1)
         number(r["goal"], at + "goal", 0)
         number(r["chance"], at + "chance", 0, 100)
@@ -342,6 +346,9 @@ def _validate(d):
             )
             number(a.get("holdSteps", 1), "actions", 1, 6)
     validate_rules(d, by_id)
+    from ._utility import validate_preferences
+
+    validate_preferences(d, by_id, {axis["id"] for axis in d.get("relations", [])})
 
     def visit(key, stack, at):
         check(key not in stack, at, "协作或个人前置形成循环，请解除其中一项")

@@ -712,6 +712,21 @@ def compile_world(d):
         runtime["systems"]["commitments"] = pledges
     if pairs:
         raw["blueprint"] = {"pairs": pairs}
+    for n, p in zip(names, roles):
+        if p.get("forecasts"):
+            possible = set()
+            for descriptor in menu[n].values():
+                tag, j = descriptor["kind"], descriptor["index"]
+                aid = j if tag == "move" else d["actions"][j].get("id", j)
+                possible.add((tag, aid, -1))
+                if descriptor["peer"]:
+                    possible.add((tag, aid, int(descriptor["peer"][1:])))
+            for f in p["forecasts"]:
+                check(
+                    (f["kind"], f["action"], f.get("peer", -1)) in possible,
+                    "people",
+                    "forecast has no matching action for this seat",
+                )
     try:
         w = World.from_yaml(json.dumps(raw, allow_nan=False))
     except ValueError as exc:
