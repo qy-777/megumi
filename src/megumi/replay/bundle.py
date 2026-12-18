@@ -285,9 +285,9 @@ def replay_bundle(bundle: ReplayBundle, bindings, *, config_hash: str | None = N
 def replay_line(bundle,bindings,*,config_hash,interventions=(),guard=None,prefix_steps=None):
     if config_hash is not None and not bundle.verify(config_hash):
         raise ValueError(f"config hash mismatch for world {bundle.world_id!r}")
-    from megumi._declarations import _parse_interventions
+    from megumi.interventions import parse_interventions
     bundle = ReplayBundle.from_dict(bundle.to_dict())
-    ops = list(interventions) + list(_parse_interventions(bundle.interventions, None, sandbox=True).ops)
+    ops = list(interventions) + list(parse_interventions(bundle.interventions, None, sandbox=True).ops)
     if any(t >= bindings.rounds or i not in bindings.actors or any(a not in bindings.actions for a in ids)
            for t, i, ids in bundle.actions):
         raise ValueError("out-of-domain action")

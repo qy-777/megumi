@@ -12,11 +12,8 @@ from megumi.kernel.bindings import Bindings
 from megumi.kernel.interventions import do
 from megumi.kernel.protocols import ActionModel, SCOPES
 
-from megumi._declarations import _resolve, _parse_interventions
+from megumi.interventions import SLOTS, _resolve, parse_interventions
 
-SLOTS = ("cost", "gain", "value", "info", "shock", "discovery",
-         "channel", "objective", "preference", "policy",
-         "active_actors", "feasible", "resolver", "visibility")
 HOOK_CACHE: Dict[str, Tuple[str, ModuleType]] = {}
 
 
@@ -208,12 +205,12 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
         # In-game do() operators that a JointResolver may mount at runtime.
         library = {}
         for name, spec in ((events_decl or {}).get("interventions") or {}).items():
-            library[str(name)] = _parse_interventions(
+            library[str(name)] = parse_interventions(
                 spec if isinstance(spec, (list, tuple)) else [spec], hooks,
                 sandbox=sb).ops
         if library:
             b = b.replace_meta(intervention_library=library)
-    interventions = _parse_interventions(decl.get("interventions"), hooks, sandbox=sb)
+    interventions = parse_interventions(decl.get("interventions"), hooks, sandbox=sb)
     from megumi.runtime.world import WorldCompiler
     from megumi.schemas import ScenarioTemplate
     if isinstance(scenario,ScenarioTemplate):

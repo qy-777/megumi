@@ -12,7 +12,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Dict, Hashable, Mapping, Sequence, Tuple
 
-from megumi._declarations import _parse_interventions
+from megumi.interventions import parse_interventions
 from megumi.kernel.bindings import Bindings
 from megumi.kernel.kernel import terminal_objective, terminal_preference
 from megumi.kernel.protocols import History, WorldState
@@ -46,11 +46,9 @@ def _split_overrides(raw, *, sandbox: bool | None = None):
                     t, actor = int(key[0]), int(key[1])
                     ids = value if isinstance(value, (list, tuple)) else (value,)
                     actions[(t, actor)] = tuple(ids)
-        return actions, tuple(_parse_interventions(descriptors, None,
-                                                   sandbox=sandbox).ops)
+        return actions, tuple(parse_interventions(descriptors, sandbox=sandbox).ops)
     if isinstance(raw, (list, tuple)):
-        rows = [x for x in raw if isinstance(x, Mapping)]
-        return actions, tuple(_parse_interventions(rows, None, sandbox=sandbox).ops)
+        return actions, tuple(parse_interventions(raw, sandbox=sandbox).ops)
     raise ValueError(f"unsupported counterfactual override: {type(raw).__name__}")
 
 

@@ -164,14 +164,14 @@ def engine_counterfactual(s, manifest, folder=None, *, seed: int = 20261215,
     Returns per-actor decision-preference deltas (single-step regret) and the
     step indices where the counterfactual diverges from the factual trajectory.
     """
-    from megumi._declarations import _parse_interventions
+    from megumi.interventions import parse_interventions
     from .adapter import load_hooks
     from megumi.kernel.sandbox import enforce_limits
     enforce_limits(sandbox_mode=sandbox, turns=s.rounds, episodes=1)
     b, seq = build_runtime(s, manifest, folder, sandbox=sandbox)
     sfn = _step_fn(b)
     if interventions and isinstance(next(iter(interventions)), dict):
-        ops = _parse_interventions(interventions, load_hooks(folder, sandbox=sandbox),
+        ops = parse_interventions(interventions, load_hooks(folder, sandbox=sandbox),
                                     sandbox=sandbox).ops
     else:
         ops = list(interventions)

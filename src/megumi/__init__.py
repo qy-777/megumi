@@ -7,6 +7,7 @@ if sys.platform == "emscripten":
     os.environ["MEGUMI_SANDBOX_MODE"] = "1"
 
 _exports = {
+    "interventions": ("parse_interventions",),
     "sdk": ("World", "PlayerView", "Session"),
     "runtime.session": ("SessionCheckpoint",),
     "runtime.chain": ("Chain",),

@@ -28,6 +28,8 @@ assert history_fingerprint(world.replay(record)) == history_fingerprint(session.
 
 Use `World.from_yaml(text, world_id="example")` for inline data. Supply trusted paths explicitly for local files. Set `MEGUMI_SANDBOX_MODE=1` before loading untrusted worlds. Only send the authorized seat's `PlayerView` to a live player. [Runtime contracts](docs/ENGINE.md) describe the host's responsibilities.
 
+Use [parse_interventions](docs/ENGINE.md#intervention-declarations) to compile declarative changes for a timeline. External Python references are disabled by default.
+
 ## Test and build
 
 ~~~sh
