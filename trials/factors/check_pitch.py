@@ -10,13 +10,12 @@ pred = cfg['forecast']
 rows = json.loads((folder / 'test.json').read_bytes())
 assert len(rows) == 60 and len(pred) == 89
 totals = {k: list(map(sum, zip(*(engine.actual(r['atoms'], k) for r in rows))))
-          for k in [*pred, 'full']}
+          for k in [*pred, 'full', 'masked']}
 for i in (3, 4, 0):
     value = rho([v[i] for v in pred.values()], [totals[k][i] for k in pred])
     assert f'ρ = {value:.3f}' in doc
     print(i, value)
-for k in [cfg['choice'], 'full', 'summary/stop/stop', 'schema/stop/stop',
-          'top3/pull/pull', 'summary/pull/pull']:
+for k in [cfg['choice'], 'full', 'schema/stop/stop', 'masked']:
     ok, err, hold, tokens, calls = totals[k]
     saving = 100*(1-tokens/totals['full'][3])
     change = '0.0%' if saving == 0 else f'{-saving:+.1f}%'
