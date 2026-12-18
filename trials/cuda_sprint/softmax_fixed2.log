@@ -1,0 +1,6 @@
+ptxas info    : 0 bytes gmem
+ptxas info    : Compiling entry function 'run' for 'sm_89'
+ptxas info    : Function properties for run
+    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
+ptxas info    : Used 39 registers, used 0 barriers, 376 bytes cmem[0]
+ptxas info    : Compile time = 18.077 ms

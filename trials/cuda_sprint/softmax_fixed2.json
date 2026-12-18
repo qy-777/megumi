@@ -1,0 +1,36 @@
+[
+  {
+    "code": "extern \"C\" __global__ void run(const float* x,float* y,int n,int m){\n int r=blockIdx.x;\n if(r>=n)return;\n const float* xr=x+(long long)r*m;\n float* yr=y+(long long)r*m;\n int t=threadIdx.x;\n float mx=-1e30f;\n for(int j=t;j<m;j+=32) mx=fmaxf(mx,xr[j]);\n for(int s=16;s>0;s>>=1) mx=fmaxf(mx,__shfl_xor_sync(0xffffffffu,mx,s));\n float sum=0.f;\n for(int j=t;j<m;j+=32) sum+=expf(xr[j]-mx);\n for(int s=16;s>0;s>>=1) sum+=__shfl_xor_sync(0xffffffffu,sum,s);\n float inv=1.f/sum;\n for(int j=t;j<m;j+=32) yr[j]=expf(xr[j]-mx)*inv;\n}\n",
+    "grid": [
+      8192,
+      1,
+      1
+    ],
+    "block": [
+      32,
+      1,
+      1
+    ],
+    "idea": "warp shuffle reduction, no shared memory"
+  },
+  {
+    "reg": 39,
+    "smem": 0,
+    "spill": 0,
+    "ms": 0.11282880306243896,
+    "samples": [
+      0.1099776029586792,
+      0.11530239582061767,
+      0.11282880306243896,
+      0.11305279731750488,
+      0.15141760110855101,
+      0.11548160314559937,
+      0.11239680051803588,
+      0.1124351978302002,
+      0.11253759860992432,
+      0.1141759991645813,
+      0.11249920129776
+    ],
+    "error": 5.364418029785156e-07
+  }
+]

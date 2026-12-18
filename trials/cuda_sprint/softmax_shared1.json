@@ -1,0 +1,36 @@
+[
+  {
+    "code": "extern \"C\" __global__ void run(const float* x,float* y,int n,int m){\n int r=blockIdx.x;\n if(r>=n)return;\n const float* xr=x+(long long)r*m;\n float* yr=y+(long long)r*m;\n __shared__ float sm[32];\n int t=threadIdx.x;\n float mx=-1e30f;\n for(int j=t;j<m;j+=32) mx=fmaxf(mx,xr[j]);\n sm[t]=mx;\n __syncthreads();\n for(int s=16;s>0;s>>=1){ if(t<s) sm[t]=fmaxf(sm[t],sm[t+s]); __syncthreads(); }\n mx=sm[0];\n float sum=0.f;\n for(int j=t;j<m;j+=32) sum+=expf(xr[j]-mx);\n sm[t]=sum;\n __syncthreads();\n for(int s=16;s>0;s>>=1){ if(t<s) sm[t]+=sm[t+s]; __syncthreads(); }\n float inv=1.f/sm[0];\n for(int j=t;j<m;j+=32) yr[j]=expf(xr[j]-mx)*inv;\n}\n",
+    "grid": [
+      8192,
+      1,
+      1
+    ],
+    "block": [
+      32,
+      1,
+      1
+    ],
+    "idea": "one warp per row with shared reduction"
+  },
+  {
+    "reg": 39,
+    "smem": 128,
+    "spill": 0,
+    "ms": 0.11182080507278443,
+    "samples": [
+      0.11898880004882813,
+      0.11345920562744141,
+      0.11182080507278443,
+      0.11202559471130372,
+      0.11097919940948486,
+      0.11078079938888549,
+      0.13913919925689697,
+      0.1481727957725525,
+      0.11117119789123535,
+      0.11127040386199952,
+      0.11086080074310303
+    ],
+    "error": 5.364418029785156e-07
+  }
+]

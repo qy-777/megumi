@@ -1,0 +1,27 @@
+transpose initial 0.6665215969085694
+fixed ms 0.26357760429382326 speedup 2.5287489758255943 tokens 6035 valid 1
+transpose_shared1 block [32, 32, 1] online 0.2701280117034912 retest 0.26357760429382326 reg/smem/spill 12 4224 0
+transpose_fixed2 block [64, 1, 1] online incorrect retest None reg/smem/spill 12 16640 0
+transpose_fixed3 block [32, 8, 1] online incorrect retest None reg/smem/spill 12 4224 0
+transpose_fixed4 block [32, 8, 1] online incorrect retest None reg/smem/spill 12 4224 0
+transpose_fixed5 block [32, 8, 1] online incorrect retest None reg/smem/spill 12 4224 0
+dynamic ms 0.26357760429382326 speedup 2.5287489758255943 tokens 3767 valid 5
+transpose_shared1 block [32, 32, 1] online 0.2701280117034912 retest 0.26357760429382326 reg/smem/spill 12 4224 0
+transpose_dynamic2 block [32, 32, 1] online 0.26757121086120605 retest 0.2638335943222046 reg/smem/spill 12 4224 0
+transpose_dynamic3 block [32, 32, 1] online 0.27023360729217527 retest 0.2638335943222046 reg/smem/spill 12 4224 0
+transpose_dynamic4 block [32, 32, 1] online 0.4830207824707031 retest 0.2637311935424805 reg/smem/spill 12 4224 0
+transpose_dynamic5 block [32, 32, 1] online 0.6417407989501953 retest 0.2644479990005493 reg/smem/spill 12 4224 0
+softmax initial 0.5467648029327392
+fixed ms 0.10071040391921997 speedup 5.429079634824029 tokens 7736 valid 5
+softmax_shared1 block [32, 1, 1] online 0.11182080507278443 retest 0.10941439867019653 reg/smem/spill 39 128 0
+softmax_fixed2 block [32, 1, 1] online 0.11282880306243896 retest 0.10931199789047241 reg/smem/spill 39 0 0
+softmax_fixed3 block [32, 1, 1] online 0.22097599506378174 retest 0.10762239694595337 reg/smem/spill 39 0 0
+softmax_fixed4 block [32, 1, 1] online 0.11622400283813476 retest 0.10931199789047241 reg/smem/spill 39 0 0
+softmax_fixed5 block [32, 1, 1] online 0.10472960472106933 retest 0.10071040391921997 reg/smem/spill 48 0 0
+dynamic ms 0.10926079750061035 speedup 5.004217573367839 tokens 4554 valid 5
+softmax_shared1 block [32, 1, 1] online 0.11182080507278443 retest 0.10941439867019653 reg/smem/spill 39 128 0
+softmax_dynamic2 block [32, 1, 1] online 0.11315200328826905 retest 0.10926079750061035 reg/smem/spill 39 0 0
+softmax_dynamic3 block [32, 1, 1] online 0.11159360408782959 retest 0.10941439867019653 reg/smem/spill 39 0 0
+softmax_dynamic4 block [32, 1, 1] online 0.23285439014434814 retest 0.10941439867019653 reg/smem/spill 39 0 0
+softmax_dynamic5 block [32, 1, 1] online 0.23050239086151122 retest 0.10931199789047241 reg/smem/spill 39 0 0
+billed tokens 20854

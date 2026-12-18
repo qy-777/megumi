@@ -1,0 +1,36 @@
+[
+  {
+    "code": "extern \"C\" __global__ void run(const float* x,float* y,int n,int m){\n int r=blockIdx.x;\n if(r>=n)return;\n const float* xr=x+(long long)r*m;\n float* yr=y+(long long)r*m;\n int t=threadIdx.x;\n float mx=-1e30f;\n for(int j=t;j<m;j+=32){\n  mx=fmaxf(mx,xr[j]);\n }\n for(int s=16;s>0;s>>=1) mx=fmaxf(mx,__shfl_xor_sync(0xffffffffu,mx,s));\n float sum=0.f;\n for(int j=t;j<m;j+=32){\n  sum+=expf(xr[j]-mx);\n }\n for(int s=16;s>0;s>>=1) sum+=__shfl_xor_sync(0xffffffffu,sum,s);\n float inv=1.f/sum;\n for(int j=t;j<m;j+=32){\n  yr[j]=expf(xr[j]-mx)*inv;\n }\n}\n",
+    "grid": [
+      8192,
+      1,
+      1
+    ],
+    "block": [
+      32,
+      1,
+      1
+    ],
+    "idea": "scalar coalesced warp-per-row softmax"
+  },
+  {
+    "reg": 39,
+    "smem": 0,
+    "spill": 0,
+    "ms": 0.11622400283813476,
+    "samples": [
+      6.157209777832032,
+      5.246259307861328,
+      5.496012878417969,
+      5.882880020141601,
+      4.747468948364258,
+      0.11622400283813476,
+      0.11274240016937256,
+      0.11212799549102784,
+      0.11263999938964844,
+      0.11189119815826416,
+      0.1112064003944397
+    ],
+    "error": 5.364418029785156e-07
+  }
+]
