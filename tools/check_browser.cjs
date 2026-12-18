@@ -81,6 +81,9 @@ for source in (cases['WIRE'].split('runtime:')[0], cases['WIRE']):
   const phased = await py.runPythonAsync("await runpy.run_path('phased_probe.py')['verify_phases']()");
   assert.equal(phased, "7342bbe3306722fa04d2b106e51ded04");
   console.log("PASS Pyodide phased sandbox", phased);
+  const separate = await py.runPythonAsync("await runpy.run_path('phased_probe.py')['verify_separate']()");
+  assert.equal(separate, "b95a3ad706a86acecda59d4671286b2c");
+  console.log("PASS Pyodide disjoint menus", separate);
   for (const name of ["lab", "benchmark", "encounters"]) {
     const actual = await py.runPythonAsync(`
 import json, runpy

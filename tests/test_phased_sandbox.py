@@ -65,3 +65,31 @@ def test_external_code_stays_forbidden():
     with pytest.raises(SandboxLimitError) as err:
         World.from_yaml(json.dumps(dict(document(), hooks='hooks.py')))
     assert err.value.status == 403
+
+
+def test_single_symbol_per_sender():
+    assert asyncio.run(probe['verify_separate']()) == 'b95a3ad706a86acecda59d4671286b2c'
+
+
+@pytest.mark.parametrize('case',['shared','overlapping','repeat','history','quadratic','matrix'])
+def test_separate_repertoire_limits(case):
+    d = probe['separate_menus']()
+    if case == 'shared':
+        d['actors']['p1']['actions'].append('a0')
+    elif case == 'repeat':
+        d['actors']['p0']['budget']['unit'] = 2
+    elif case in ('history','overlapping'):
+        for gate in d['runtime']['availability'].values():
+            cue = gate['received']
+            if case == 'history':
+                cue['within'] = 2
+            else:
+                cue['symbols'].append('1')
+    else:
+        n, signals, steps = (22,2,6) if case == 'quadratic' else (18,87,8)
+        d = document(count=4*n,signals=signals,steps=steps,seats=4,edges=6)
+        d['runtime']['availability'] = {}
+        for i,actor in enumerate(d['actors'].values()):
+            actor['actions'] = [f'a{i*n+j}' for j in range(n)]
+    with pytest.raises(SandboxLimitError):
+        World.from_yaml(json.dumps(d))

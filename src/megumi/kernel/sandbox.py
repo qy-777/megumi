@@ -179,6 +179,22 @@ def _menu_bound(actions, gates):
     return bound
 
 
+def _received_bound(actions, gates):
+    """After proving single choice for all senders, count one symbol per sender."""
+    counts = {}
+    unconditional = 0
+    for action in actions:
+        gate = gates.get(action.id)
+        cue = gate.received if gate else None
+        if not cue or cue.within != 1:
+            unconditional += 1
+            continue
+        row = counts.setdefault(cue.sender, {})
+        for symbol in set(cue.symbols):
+            row[symbol] = row.get(symbol, 0) + 1
+    return unconditional + sum(max(row.values()) for row in counts.values())
+
+
 def _bounded_phases(s, pool, steps):
     """Extra sandbox envelope for declarative, single-choice phased worlds."""
     rt = s.runtime
@@ -200,6 +216,7 @@ def _bounded_phases(s, pool, steps):
     if len(pool) - len(work) != 1 or any(not isinstance(a.cost, dict) for a in work):
         return False
     axes = {k for a in pool if isinstance(a.cost, dict) for k in a.cost}
+    menus = []
     for name, actor in s.actors.items():
         if not isinstance(actor.budget, dict):
             return False
@@ -215,9 +232,24 @@ def _bounded_phases(s, pool, steps):
                 amount > 0 and all(a.cost.get(axis, 0) >= amount for a in choices)
                 for axis, amount in actor.budget.items()):
             return False
-        if _menu_bound(choices, rt.availability) > 12:
-            return False
-    return True
+        menus.append(choices)
+    widths = [_menu_bound(menu, rt.availability) for menu in menus]
+    if max(widths) <= 12:
+        return True
+    # Only pool work across disjoint repertoires. One previous event per
+    # sender can enable several replies, but cannot carry two symbols.
+    ids = [a.id for menu in menus for a in menu]
+    if len(set(ids)) != len(ids):
+        return False
+    widths = [min(n, _received_bound(menu, rt.availability))
+              for n, menu in zip(widths, menus)]
+    peak = max(widths)
+    # legal_bundles scans n roots and at most n(n+1)/2 second choices.
+    # Keep the existing worst case of 12 seats with 12 choices each, the
+    # per-seat episode budget, and the width-weighted channel work bound.
+    return (sum(n * (n + 3) for n in widths) <= 12 * 12 * (12 + 3)
+            and peak * steps <= 12 * LIMITS.max_turns
+            and peak * cells * steps <= 12 * 524288)
 
 
 def enforce_shape(s, *, standard=True):

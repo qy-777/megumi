@@ -40,3 +40,45 @@ async def verify_phases():
             continue
         raise AssertionError('excessive phased world accepted')
     return bundle.to_dict()['fingerprint']
+
+
+def separate_menus():
+    d = document(count=95, signals=21, steps=8, seats=5, edges=20)
+    names = list(d['actors'])
+    gates = d['runtime']['availability'] = {}
+    for i, name in enumerate(names):
+        ids = [f'a{19*i+j}' for j in range(19)]
+        d['actors'][name]['actions'] = ids
+        for j, sender in enumerate(k for k in names if k != name):
+            for offset, symbol in enumerate(('0', '0', '1')):
+                gates[ids[7+3*j+offset]] = dict(received=dict(
+                    sender=sender, symbols=[symbol], within=1))
+    return d
+
+
+async def verify_separate():
+    assert effective(False)
+    d = separate_menus()
+    # Make every sender emit zero so both replies to each sender are legal.
+    for a in d['actions']:
+        a['signal'] = 0
+    w = World.from_yaml(json.dumps(d))
+    s = w.session(17,seats={k:HumanSeat() for k in w.rules.actors})
+    for t in range(8):
+        actions = {}
+        for i,k in enumerate(w.rules.actors):
+            plans = w.observe(s,k).plans
+            assert len(plans) == (8 if t == 0 else 16)  # includes idle
+            assert all(len(plan) == 1 for plan in plans)
+            actions[i] = [f'a{19*i}']
+        async for event in s.stream(actions=actions):
+            assert event['event'] != 'waiting'
+    bundle = w.export(s)
+    assert history_fingerprint(w.replay(bundle)) == bundle.to_dict()['fingerprint']
+    for gate in d['runtime']['availability'].values():
+        gate['received']['within'] = 2
+    try:
+        World.from_yaml(json.dumps(d))
+    except SandboxLimitError:
+        return bundle.to_dict()['fingerprint']
+    raise AssertionError('multi-step observations treated as mutually exclusive')
