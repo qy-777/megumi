@@ -1,4 +1,4 @@
-"""Unit tests for the refactored MEGUMI engine layer (studio/engine/).
+"""Unit tests for the refactored MEGUMI engine layer (megumi/kernel/).
 
 Covers the six delivery requirements:
   1. custom generalization-function injection;
@@ -10,12 +10,13 @@ Covers the six delivery requirements:
 """
 import unittest
 
-from engine import (
-    ABSENT, CONTACT, CoordinateRNG, Bindings, Timeline, do, RuntimeGuard,
+from megumi.replay.timeline import Timeline
+from megumi.kernel import (
+    ABSENT, CONTACT, CoordinateRNG, Bindings, do, RuntimeGuard,
     ContractViolation, default, audit_bindings, check_distribution,
 )
-from engine.protocols import InfoSet, ObjectiveVector, ResourceVec, StepRecord
-from engine.guards import check_distribution as check_dist
+from megumi.kernel.protocols import InfoSet, ObjectiveVector, ResourceVec, StepRecord
+from megumi.kernel.guards import check_distribution as check_dist
 
 
 def make_bindings(**kw):
@@ -72,7 +73,7 @@ class InjectionTests(unittest.TestCase):
 
     def test_kernel_has_no_scenario_or_formula_literals(self):
         import inspect
-        from engine import kernel
+        from megumi.kernel import kernel
         src = inspect.getsource(kernel)
         # Product/docstring mentions of the project name are fine; what matters
         # is no *scenario-specific* actor names or formula identifiers drive a

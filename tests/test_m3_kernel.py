@@ -1,14 +1,14 @@
 """Direct kernel, replay and interactive seats must agree on physical inputs."""
 import pytest
 
-from engine.adapter import build_bindings
-from engine.defaults import MarginalDiscovery
-from engine.kernel import run, replay
-from engine.protocols import ABSENT, DiscoveryVector, ResourceVec, WorldState
-from engine.replay_bundle import scripted_bindings, history_fingerprint
-from engine.seats import HumanSeat
-from engine.session import Session
-from schemas import ScenarioTemplate
+from megumi.runtime.adapter import build_bindings
+from megumi.kernel.defaults import MarginalDiscovery
+from megumi.kernel.kernel import run, replay
+from megumi.kernel.protocols import ABSENT, DiscoveryVector, ResourceVec, WorldState
+from megumi.replay.bundle import scripted_bindings, history_fingerprint
+from megumi.policies.seats import HumanSeat
+from megumi.runtime.session import Session
+from megumi.schemas import ScenarioTemplate
 
 
 @pytest.fixture

@@ -12,23 +12,21 @@ from pathlib import Path
 
 import pytest
 
-from engine.adapter import build_runtime
-from engine.bindings import Bindings
-from engine.defaults import (BudgetFeasible, MarginalDiscovery, ScopeVisibility,
+from megumi.runtime.adapter import build_runtime
+from megumi.kernel.bindings import Bindings
+from megumi.kernel.defaults import (BudgetFeasible, MarginalDiscovery, ScopeVisibility,
                              StandardResolver, SymmetricChannelLayer, h_t_len)
-from engine.events import check_bundle, describe_events, normalize_events, relay_chain
-from engine.guards import ContractViolation, RuntimeGuard
-from engine.interventions import do
-from engine.kernel import initial_budgets, run, step
-from engine.protocols import (ABSENT, CONTACT, ActionEvent, ActionModel, AttachIntervention,
+from megumi.kernel.events import check_bundle, describe_events, normalize_events, relay_chain
+from megumi.kernel.guards import ContractViolation, RuntimeGuard
+from megumi.kernel.interventions import do
+from megumi.kernel.kernel import initial_budgets, run, step
+from megumi.kernel.protocols import (ABSENT, CONTACT, ActionEvent, ActionModel, AttachIntervention,
                               EventRef, InfoSet, ResourceDelta, ResourceVec,
                               ScheduleEffect, StatePatch, Terminate, VisibilityPlan,
                               WorldState)
-from engine.rng import CoordinateRNG, STAGE_IN, STAGE_OUT
-from engine.timeline import Timeline
+from megumi.kernel.rng import CoordinateRNG, STAGE_IN, STAGE_OUT
+from megumi.replay.timeline import Timeline
 
-ROOT = Path(__file__).resolve().parents[1]
-DEMO = ROOT / "studio" / "templates" / "relay_broadcast_demo"
 
 
 # ---------------------------------------------------------------------------
@@ -338,52 +336,12 @@ def test_multi_action_crn_alignment_on_unrelated_edge():
 # ---------------------------------------------------------------------------
 # 7. End-to-end disk Mod (adversarial class 7)
 # ---------------------------------------------------------------------------
-def test_disk_demo_mod_lint_and_full_episode():
-    from fastapi.testclient import TestClient
-    from schemas.simulate import parse
-    from server.app import app
-
-    scenario = (DEMO / "scenario.yaml").read_text("utf8")
-    ui = (DEMO / "ui.yaml").read_text("utf8")
-    manifest = json.loads((DEMO / "manifest.json").read_text("utf8"))
-    s, u = parse(scenario, ui)
-    b, _ = build_runtime(s, manifest, DEMO)          # real adapter, real hooks.py
-
-    client = TestClient(app)
-    r = client.post("/api/lint", json={"template": "relay_broadcast_demo",
-                                       "contract_check": True, "paths": 32})
-    assert r.status_code == 200
-    body = r.json()
-    assert body["status"] == "ok" and body["contract"]["status"] == "ok"
-    assert body["contract"]["violations"] == [] and body["contract"]["checks"]
-
-    H = run(b, seed=20261215, guard=RuntimeGuard())
-    assert len(H) == b.rounds == 6
-    rows = describe_events(H)
-    assert any(len(rec.events[i]) >= 2 for rec in H for i in b.actors)   # multi-action
-    assert any(row["scope"] == "broadcast" for row in rows)
-    assert any(row["scope"] == "private" for row in rows)
-    assert any(rec.fired for rec in H)                                    # delayed leak
-    assert any(isinstance(e, ScheduleEffect) for rec in H for e in rec.effects)
-    assert any(isinstance(e, AttachIntervention) for rec in H for e in rec.effects)
-    assert any(rec.world_state.active_interventions for rec in H)
-    assert any("leaked_at" in rec.world_state.state for rec in H)
-    assert any(rec.receipts for rec in H)                                 # 2nd-order receipts
-    # Simulate path stays backwards compatible and carries the additive engine section.
-    sim = client.post("/api/simulate", json={"template": "relay_broadcast_demo",
-                                             "paths": 32, "seed": 7})
-    assert sim.status_code == 200 and sim.json().get("engine")
-
-
-# ---------------------------------------------------------------------------
-# Extra: four-scope routing, relay chain, and unified fork/replay
-# ---------------------------------------------------------------------------
 def test_all_four_scopes_route_before_channel():
     model = ActionModel(simultaneous=True, max_bundle=1,
                         scopes={"a": "private", "b": "group"},
                         default_scope="broadcast", groups={"circle": (1, 2)},
                         ambient_detection=1.0)
-    from engine.events import recipients
+    from megumi.kernel.events import recipients
     actors = (0, 1, 2, 3)
     assert recipients(ActionEvent(actor=0, action_id="a", scope="private", targets=(1,)),
                       actors, model) == (1,)
@@ -416,7 +374,7 @@ def test_relay_from_chain_and_fork_replay():
 
     model = ActionModel(simultaneous=True, max_bundle=1, receipt_visible=False,
                         default_scope="broadcast", bundle_policy=RelayBundles())
-    from engine.defaults import FirstComponentPreference
+    from megumi.kernel.defaults import FirstComponentPreference
     b = _base(rounds=4, model=model).replace(preference=FirstComponentPreference())
     tl = Timeline.start(b, rng=CoordinateRNG(20261215, 0)).run(4)
     branch = tl.fork(2)

@@ -1,13 +1,13 @@
 import json
 import yaml
 import pytest
-from studio.benchmark.chain import Chain
-from studio.benchmark.environment import load
-from engine.seats import ScriptSeat, HumanSeat
-from engine.session import Session
-from engine.replay_bundle import import_bundle,replay_bundle,history_fingerprint,scripted_bindings
-from runtime.checkpoint import SessionCheckpoint
-from runtime.continuation import state_hash
+from megumi.runtime.chain import Chain
+from megumi.runtime.loader import load
+from megumi.policies import ScriptSeat, HumanSeat
+from megumi.runtime.session import Session
+from megumi.replay.bundle import import_bundle,replay_bundle,history_fingerprint,scripted_bindings
+from megumi.runtime.session import SessionCheckpoint
+from megumi.schemas.continuation import state_hash
 
 
 def scenario(root,name,opts,rounds=3):
@@ -118,8 +118,8 @@ def test_rollback_and_budget(tmp_path):
 def test_delayed_effect_frozen(tmp_path):
     a,b=pair(tmp_path)
     (a/'manifest.json').write_text(json.dumps({'engine':{'resolver':'hooks:resolve'}}))
-    (a/'hooks.py').write_text("""from engine.defaults import StandardResolver
-from engine.protocols import ScheduleEffect, StatePatch
+    (a/'hooks.py').write_text("""from megumi.kernel.defaults import StandardResolver
+from megumi.kernel.protocols import ScheduleEffect, StatePatch
 def resolve(events,ctx):
     effects=list(StandardResolver()(events,ctx))
     if ctx.t==0:
@@ -135,36 +135,6 @@ def resolve(events,ctx):
     restored=replay_bundle(import_bundle(game.report('parent',cfg)['bundle']),bindings)
     assert [len(r.fired) for r in restored]==[0,1,0]
     assert restored[-1].world_state.state['due']==1
-
-def test_api_continuation(tmp_path,monkeypatch):
-    from server import worlds
-    from server.app import app
-    from fastapi.testclient import TestClient
-    pair(tmp_path)
-    monkeypatch.setattr(worlds,'WORLDS',tmp_path)
-    c=TestClient(app)
-    def post(route,**payload):
-        return c.post('/api/seats/'+route,json=payload)
-    base=dict(template='parent',seats={'0':'script','1':'script'})
-    sid=post('start',**base).json()['session_id']
-    post('advance',session_id=sid)
-    branch=dict(base,parent_id=sid,link_id='talk')
-    assert post('start',**branch).status_code==400
-    branch['template']='child'
-    sub=post('start',**branch).json()['session_id']
-    assert post('advance',session_id=sid).status_code==400
-    assert post('return',session_id=sub).status_code==400
-    for session in (sub,sid):
-        result=post('advance',session_id=session,command='auto')
-        bundle=json.loads(result.text.strip().splitlines()[-1][6:])['bundle']
-        assert bundle['version']==3
-        replay=c.post('/api/replay/import',json={'bundle':bundle})
-        assert replay.status_code==200,replay.text
-        assert replay.json()['fingerprint']==bundle['fingerprint']
-        if session==sub:
-            for _ in range(2):
-                assert post('return',session_id=sub).json()=={'status':'COMMITTED','next_step':1}
-
 
 def test_reopen_suspended_pair(tmp_path):
     a,b=pair(tmp_path)

@@ -1,0 +1,78 @@
+"""Public entrypoints. Callers own world discovery and authorization."""
+from dataclasses import dataclass
+import re
+
+from .kernel import Bindings
+from .policies import ScriptSeat
+from .replay import ReplayBundle, import_bundle, replay_bundle
+from .runtime.files import single_document, world_name
+from .runtime.inspection import projection
+from .runtime.loader import compile_docs, folder_for, load
+from .runtime.session import Session
+from .schemas import ScenarioTemplate
+from .schemas.wire import PlayerView
+
+
+@dataclass(frozen=True)
+class World:
+    id: str
+    rules: ScenarioTemplate
+    bindings: Bindings
+    interventions: tuple
+    config_hash: str
+
+    def __post_init__(self):
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", self.id):
+            raise ValueError("invalid world id")
+
+    @classmethod
+    def load(cls, path, *, world_id=None, settings=None, overrides=None):
+        source = folder_for(path)
+        return cls(world_id or world_name(source), *load(source, settings=settings, overrides=overrides))
+
+    @classmethod
+    def from_yaml(cls, text, *, world_id="world", settings=None, overrides=None):
+        docs = single_document(text, world_id)
+        return cls(world_id, *compile_docs(docs, settings=settings, overrides=overrides))
+
+    def _seats(self, seats):
+        seats = {} if seats is None else seats
+        if set(seats).difference(self.rules.actors):
+            raise ValueError("unknown actor")
+        return {i: seats.get(name, ScriptSeat()) for i, name in enumerate(self.rules.actors)}
+
+    def session(self, seed, *, seats=None):
+        return Session(self.bindings, self._seats(seats), seed, self.interventions)
+
+    def _check(self, session):
+        if session.line.bindings.meta.get("config_hash") != self.config_hash:
+            raise ValueError("wrong session configuration")
+
+    def observe(self, session, role):
+        """Project one seat only. The host must authorize the requested role."""
+        self._check(session)
+        actor = tuple(self.rules.actors).index(role)
+        row = projection(session, actor)
+        if actor in session.goals:
+            row["info"]["private_goal"] = session.goals[actor].prompt
+        return PlayerView.model_validate(row)
+
+    def export(self, session):
+        self._check(session)
+        if session.state != "FINISHED":
+            raise ValueError("use a checkpoint before termination")
+        return import_bundle(session.report(self.id, self.config_hash)["bundle"])
+
+    def _bundle(self, data):
+        bundle = data if isinstance(data, ReplayBundle) else import_bundle(data)
+        if bundle.world_id != self.id or not bundle.verify(self.config_hash):
+            raise ValueError("world id or configuration mismatch")
+        return bundle
+
+    def replay(self, data):
+        return replay_bundle(self._bundle(data), self.bindings, config_hash=self.config_hash,
+                             interventions=self.interventions)
+
+    def resume(self, data, at_step, *, seats=None):
+        return Session.resume(self._bundle(data), at_step, self._seats(seats), bindings=self.bindings,
+                              ops=self.interventions, config_hash=self.config_hash)

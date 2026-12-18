@@ -1,0 +1,17 @@
+{
+  "communication.yaml": [
+    "d04ece60aeb5a528792d07871f329f29",
+    "60fb862e30d68a2527b1dd7050328f2f",
+    "da34bade45f30a28d508596035d51fe9"
+  ],
+  "intervention.yaml": [
+    "9bfdda8650d10437ba57fe3e1ab2bc04",
+    "f83abc74530457368bd7cd023d34fc8b",
+    "ad5f67c3a798b6793397a4dbbdaa441b"
+  ],
+  "minimal.yaml": [
+    "c1b509924a3754013cadcea8df8f69f1",
+    "f83abc74530457368bd7cd023d34fc8b",
+    "2b451ec55d6c5b808119f41c47e2c4bf"
+  ]
+}

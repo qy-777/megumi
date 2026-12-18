@@ -1,2 +1,2 @@
-/results/** -text
-/experiments/symmetric/results/** -text
+* text=auto eol=lf
+*.pdf binary

@@ -27,13 +27,13 @@ block = (32, 32, 1)  // 动态组：写满 32 行，校验通过
 
 ### 多跳问答 · 60 题盲测
 
-36 题、252 次原子调用（341,876 Token，约 $0.137），不逐一运行 89 种组合，按分支概率加权后[事前锁定](trials/atomic/lock.json)。
+36 题、252 次原子调用（341,876 Token，约 $0.137），不逐一运行 89 种组合，按分支概率加权后[事前锁定](https://github.com/qy-777/megumi-benchmark/blob/7bf7484c6fde2ee9b57b2241fe3f8e7816801528/suites/handoff_qa/atomic/lock.json)。
 
 1. `top3/stop/pull` 先给目录和三段原文，平均 868.44 Token，27/36 题请求核验（75%）。
 2. 核验才补四段，按材料长度估计每次追加 1,243.54 Token，平均轮数 1 + 0.75 = **1.75**。
 3. 60 × (868.44 + 0.75 × 1,243.54) ≈ **108,066 Token**，实测 **97,786 Token、1.72 轮**。
 
-![89 种协议的事前预测与实测](trials/atomic/cost_scatter.svg)
+![89 种协议的事前预测与实测](https://raw.githubusercontent.com/qy-777/megumi-benchmark/7bf7484c6fde2ee9b57b2241fe3f8e7816801528/suites/handoff_qa/atomic/cost_scatter.svg)
 
 | 协议 | 预测 Token | 实测 Token | Token 误差 | 预测轮数 | 实测轮数 |
 |---|---:|---:|---:|---:|---:|
@@ -46,7 +46,7 @@ block = (32, 32, 1)  // 动态组：写满 32 行，校验通过
 | `schema/stop/pull` | 296,023 | 270,391 | +9.5% | 3.00 | 2.68 |
 | `schema/full/full` | 384,193 | 380,545 | +1.0% | 3.00 | 3.00 |
 
-[全部 89 种协议 CSV](trials/atomic/cost_predictions.csv) · MAE / MAPE：总 Token **15,239 / 7.61%**，平均轮数 **0.058 / 2.50%**。
+[全部 89 种协议 CSV](https://github.com/qy-777/megumi-benchmark/blob/7bf7484c6fde2ee9b57b2241fe3f8e7816801528/suites/handoff_qa/atomic/cost_predictions.csv) · MAE / MAPE：总 Token **15,239 / 7.61%**，平均轮数 **0.058 / 2.50%**。
 
 **结构化交接**　附上游结论、理由和置信度，15 对、21 错。<br>
 隐藏三项后，19 对、15 错，**多对 4 题、少错 6 题**。

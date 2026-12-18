@@ -1,0 +1,1754 @@
+{
+  "$defs": {
+    "Action": {
+      "additionalProperties": false,
+      "properties": {
+        "cost": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "maximum": 200,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "maximum": 200,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            }
+          ],
+          "title": "Cost"
+        },
+        "id": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "idle": {
+          "default": false,
+          "title": "Idle",
+          "type": "boolean"
+        },
+        "signal": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signal"
+        },
+        "verify": {
+          "default": false,
+          "title": "Verify",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "cost"
+      ],
+      "title": "Action",
+      "type": "object"
+    },
+    "Actor": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/Action"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actions"
+        },
+        "anticipate": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Anticipate",
+          "type": "number"
+        },
+        "attention": {
+          "anyOf": [
+            {
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attention"
+        },
+        "budget": {
+          "anyOf": [
+            {
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            }
+          ],
+          "title": "Budget"
+        },
+        "contact_only": {
+          "default": false,
+          "title": "Contact Only",
+          "type": "boolean"
+        },
+        "decoding": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decoding"
+        },
+        "distortion": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Distortion",
+          "type": "number"
+        },
+        "expression": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expression"
+        },
+        "hidden_objectives": {
+          "items": {
+            "$ref": "#/$defs/Goal"
+          },
+          "maxItems": 64,
+          "title": "Hidden Objectives",
+          "type": "array"
+        },
+        "persona": {
+          "default": "",
+          "maxLength": 800,
+          "title": "Persona",
+          "type": "string"
+        },
+        "policy": {
+          "patternProperties": {
+            "^(∅|⊥|0|[1-9][0-9]*)$": {
+              "patternProperties": {
+                "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "title": "Policy",
+          "type": "object"
+        },
+        "presence": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Presence",
+          "type": "number"
+        },
+        "react_contact": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "React Contact",
+          "type": "number"
+        },
+        "reactions": {
+          "items": {
+            "$ref": "#/$defs/Reaction"
+          },
+          "maxItems": 32,
+          "title": "Reactions",
+          "type": "array"
+        },
+        "recheck": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Recheck",
+          "type": "number"
+        },
+        "scoring_role": {
+          "default": "player",
+          "enum": [
+            "player",
+            "observer",
+            "environment"
+          ],
+          "title": "Scoring Role",
+          "type": "string"
+        },
+        "send": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Send",
+          "type": "number"
+        },
+        "stable_actor_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stable Actor Id"
+        },
+        "variable_noise": {
+          "default": false,
+          "title": "Variable Noise",
+          "type": "boolean"
+        },
+        "verify_scale": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Verify Scale",
+          "type": "number"
+        },
+        "worry": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Worry",
+          "type": "number"
+        }
+      },
+      "required": [
+        "budget"
+      ],
+      "title": "Actor",
+      "type": "object"
+    },
+    "AdvisorOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "public_rules": {
+          "default": false,
+          "title": "Public Rules",
+          "type": "boolean"
+        },
+        "reveal": {
+          "default": false,
+          "title": "Reveal",
+          "type": "boolean"
+        }
+      },
+      "title": "AdvisorOptions",
+      "type": "object"
+    },
+    "Dial": {
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "title": "Default",
+          "type": "number"
+        },
+        "effects": {
+          "additionalProperties": {
+            "patternProperties": {
+              "^(controls\\.[a-z_]+|actors\\.\\w+\\.\\w+|edges\\.\\d+\\.(detection|disclosure|noise_scale\\.[012])|theory\\.\\w+|noise\\.[012]|check_cost|send_cost|false_cost|rounds)$": {
+                "type": "number"
+              }
+            },
+            "type": "object"
+          },
+          "title": "Effects",
+          "type": "object"
+        },
+        "kind": {
+          "default": "slider",
+          "enum": [
+            "slider",
+            "switch",
+            "select",
+            "multi_select"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "max": {
+          "default": 1,
+          "title": "Max",
+          "type": "number"
+        },
+        "min": {
+          "default": 0,
+          "title": "Min",
+          "type": "number"
+        },
+        "options": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 52,
+          "title": "Options",
+          "type": "array"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "pattern": "^(controls\\.[a-z_]+|actors\\.\\w+\\.\\w+|edges\\.\\d+\\.(detection|disclosure|noise_scale\\.[012])|theory\\.\\w+|noise\\.[012]|check_cost|send_cost|false_cost|rounds)$",
+              "type": "string"
+            },
+            {
+              "const": "active_seats",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "step": {
+          "default": 0.01,
+          "exclusiveMinimum": 0,
+          "title": "Step",
+          "type": "number"
+        }
+      },
+      "required": [
+        "label",
+        "default"
+      ],
+      "title": "Dial",
+      "type": "object"
+    },
+    "Ending": {
+      "additionalProperties": false,
+      "properties": {
+        "below": {
+          "title": "Below",
+          "type": "number"
+        },
+        "metric": {
+          "enum": [
+            "score",
+            "reserve",
+            "violation",
+            "alert"
+          ],
+          "title": "Metric",
+          "type": "string"
+        },
+        "stat": {
+          "enum": [
+            "mean",
+            "cvar10"
+          ],
+          "title": "Stat",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "metric",
+        "stat",
+        "below"
+      ],
+      "title": "Ending",
+      "type": "object"
+    },
+    "Goal": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "payoff_state": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Payoff State"
+        },
+        "prompt": {
+          "maxLength": 1000,
+          "title": "Prompt",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "prompt"
+      ],
+      "title": "Goal",
+      "type": "object"
+    },
+    "InboxRoute": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "default": "report",
+          "enum": [
+            "report",
+            "private"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "missing": {
+          "title": "Missing",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "witness": {
+          "default": "",
+          "title": "Witness",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "missing"
+      ],
+      "title": "InboxRoute",
+      "type": "object"
+    },
+    "Journey": {
+      "additionalProperties": false,
+      "properties": {
+        "exits": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Exits",
+          "type": "array"
+        },
+        "metric": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Metric",
+          "type": "string"
+        },
+        "narration": {
+          "title": "Narration",
+          "type": "string"
+        },
+        "next": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Next",
+          "type": "array"
+        },
+        "prompt": {
+          "title": "Prompt",
+          "type": "string"
+        },
+        "reverse": {
+          "title": "Reverse",
+          "type": "string"
+        },
+        "round": {
+          "minimum": 1,
+          "title": "Round",
+          "type": "integer"
+        },
+        "slider": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Slider",
+          "type": "string"
+        },
+        "source": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "steps": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Steps",
+          "type": "array"
+        },
+        "tradeoff": {
+          "title": "Tradeoff",
+          "type": "string"
+        }
+      },
+      "required": [
+        "steps",
+        "round",
+        "source",
+        "slider",
+        "metric",
+        "narration",
+        "prompt",
+        "tradeoff",
+        "reverse",
+        "next",
+        "exits"
+      ],
+      "title": "Journey",
+      "type": "object"
+    },
+    "Narrative": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "default": "",
+          "title": "Background",
+          "type": "string"
+        },
+        "contrast_card": {
+          "default": false,
+          "title": "Contrast Card",
+          "type": "boolean"
+        },
+        "rounds": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Rounds",
+          "type": "object"
+        }
+      },
+      "title": "Narrative",
+      "type": "object"
+    },
+    "Onboarding": {
+      "additionalProperties": false,
+      "properties": {
+        "cast_intro": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "string"
+            }
+          },
+          "title": "Cast Intro",
+          "type": "object"
+        },
+        "compare": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Compare"
+        },
+        "headline": {
+          "title": "Headline",
+          "type": "string"
+        },
+        "icons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Icons",
+          "type": "array"
+        },
+        "metric": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Metric",
+          "type": "string"
+        },
+        "next": {
+          "title": "Next",
+          "type": "string"
+        },
+        "slider": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Slider",
+          "type": "string"
+        },
+        "step1_chain": {
+          "items": {
+            "$ref": "#/$defs/OpeningNode"
+          },
+          "maxItems": 3,
+          "minItems": 2,
+          "title": "Step1 Chain",
+          "type": "array"
+        },
+        "step1_title": {
+          "title": "Step1 Title",
+          "type": "string"
+        },
+        "step2_prompt": {
+          "title": "Step2 Prompt",
+          "type": "string"
+        },
+        "subtitle": {
+          "title": "Subtitle",
+          "type": "string"
+        }
+      },
+      "required": [
+        "headline",
+        "subtitle",
+        "cast_intro",
+        "icons",
+        "step1_title",
+        "step1_chain",
+        "step2_prompt",
+        "slider",
+        "metric",
+        "next"
+      ],
+      "title": "Onboarding",
+      "type": "object"
+    },
+    "OpeningNode": {
+      "additionalProperties": false,
+      "properties": {
+        "branches": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Branches",
+          "type": "array"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "title",
+        "text"
+      ],
+      "title": "OpeningNode",
+      "type": "object"
+    },
+    "PairPanel": {
+      "additionalProperties": false,
+      "properties": {
+        "keys": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "patternProperties": {
+                "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "title": "Keys",
+          "type": "object"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "keys"
+      ],
+      "title": "PairPanel",
+      "type": "object"
+    },
+    "Presentation": {
+      "additionalProperties": false,
+      "properties": {
+        "annotations": {
+          "patternProperties": {
+            "^(∅|⊥|0|[1-9][0-9]*)$": {
+              "type": "string"
+            }
+          },
+          "title": "Annotations",
+          "type": "object"
+        },
+        "cues": {
+          "items": {
+            "$ref": "#/$defs/SceneCue"
+          },
+          "maxItems": 256,
+          "title": "Cues",
+          "type": "array"
+        },
+        "immersive": {
+          "default": false,
+          "title": "Immersive",
+          "type": "boolean"
+        },
+        "renderer": {
+          "default": "folio",
+          "enum": [
+            "folio",
+            "extension"
+          ],
+          "title": "Renderer",
+          "type": "string"
+        },
+        "sections": {
+          "additionalProperties": {
+            "items": {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Sections",
+          "type": "object"
+        },
+        "title": {
+          "maxLength": 16,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "Presentation",
+      "type": "object"
+    },
+    "Reaction": {
+      "additionalProperties": false,
+      "properties": {
+        "choose": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "title": "Choose",
+          "type": "object"
+        },
+        "estimate_min": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Estimate Min",
+          "type": "object"
+        },
+        "sender": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sender"
+        },
+        "signals": {
+          "items": {
+            "pattern": "^(∅|⊥|0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "title": "Signals",
+          "type": "array"
+        },
+        "when": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "When",
+          "type": "object"
+        }
+      },
+      "required": [
+        "choose"
+      ],
+      "title": "Reaction",
+      "type": "object"
+    },
+    "ResultTitle": {
+      "additionalProperties": false,
+      "properties": {
+        "metric": {
+          "enum": [
+            "score",
+            "internal_fraction",
+            "remaining"
+          ],
+          "title": "Metric",
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "lt",
+            "gt",
+            "eq"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "title",
+        "metric",
+        "op",
+        "value"
+      ],
+      "title": "ResultTitle",
+      "type": "object"
+    },
+    "SceneCue": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Actions",
+          "type": "array"
+        },
+        "actor": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Actor",
+          "type": "string"
+        },
+        "prompt": {
+          "maxLength": 250,
+          "minLength": 1,
+          "title": "Prompt",
+          "type": "string"
+        },
+        "sender": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sender"
+        },
+        "symbols": {
+          "items": {
+            "pattern": "^(∅|⊥|0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Symbols",
+          "type": "array"
+        }
+      },
+      "required": [
+        "actor",
+        "symbols",
+        "prompt",
+        "actions"
+      ],
+      "title": "SceneCue",
+      "type": "object"
+    },
+    "SceneEnd": {
+      "additionalProperties": false,
+      "properties": {
+        "at_least": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "At Least",
+          "type": "object"
+        },
+        "below": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Below",
+          "type": "object"
+        },
+        "line": {
+          "title": "Line",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "line"
+      ],
+      "title": "SceneEnd",
+      "type": "object"
+    },
+    "Stage": {
+      "additionalProperties": false,
+      "properties": {
+        "advisor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AdvisorOptions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "backgrounds": {
+          "additionalProperties": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,48}\\.(?:jpg|png|webp)$",
+            "type": "string"
+          },
+          "title": "Backgrounds",
+          "type": "object"
+        },
+        "badges": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,48}\\.(?:jpg|png|webp)$",
+              "type": "string"
+            }
+          },
+          "title": "Badges",
+          "type": "object"
+        },
+        "bios": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "string"
+            }
+          },
+          "title": "Bios",
+          "type": "object"
+        },
+        "channels": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "string"
+            }
+          },
+          "title": "Channels",
+          "type": "object"
+        },
+        "cover": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,48}\\.(?:jpg|png|webp)$",
+          "title": "Cover",
+          "type": "string"
+        },
+        "credits": {
+          "default": "",
+          "maxLength": 512,
+          "title": "Credits",
+          "type": "string"
+        },
+        "exit_label": {
+          "default": "",
+          "title": "Exit Label",
+          "type": "string"
+        },
+        "exit_line": {
+          "default": "",
+          "title": "Exit Line",
+          "type": "string"
+        },
+        "faces": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,48}\\.(?:jpg|png|webp)$",
+              "type": "string"
+            }
+          },
+          "title": "Faces",
+          "type": "object"
+        },
+        "feature": {
+          "default": false,
+          "title": "Feature",
+          "type": "boolean"
+        },
+        "fragments": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Fragments",
+          "type": "object"
+        },
+        "impressions": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "title": "Impressions",
+          "type": "object"
+        },
+        "indicators": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            }
+          },
+          "title": "Indicators",
+          "type": "object"
+        },
+        "invitation": {
+          "default": "",
+          "title": "Invitation",
+          "type": "string"
+        },
+        "lines": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "patternProperties": {
+                "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "title": "Lines",
+          "type": "object"
+        },
+        "locations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Locations",
+          "type": "object"
+        },
+        "meeting": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Meeting"
+        },
+        "notes": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "string"
+            }
+          },
+          "title": "Notes",
+          "type": "object"
+        },
+        "objectives": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "string"
+            }
+          },
+          "title": "Objectives",
+          "type": "object"
+        },
+        "opening": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "string"
+            }
+          },
+          "title": "Opening",
+          "type": "object"
+        },
+        "places": {
+          "additionalProperties": {
+            "$ref": "#/$defs/StagePlace"
+          },
+          "title": "Places",
+          "type": "object"
+        },
+        "poses": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "patternProperties": {
+                "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+                  "additionalProperties": {
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,48}\\.(?:jpg|png|webp)$",
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "title": "Poses",
+          "type": "object"
+        },
+        "position": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            }
+          },
+          "title": "Position",
+          "type": "object"
+        },
+        "presentation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Presentation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "priority": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "items": {
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "title": "Priority",
+          "type": "object"
+        },
+        "questions": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "string"
+            }
+          },
+          "title": "Questions",
+          "type": "object"
+        },
+        "reactions": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "patternProperties": {
+                "^(∅|⊥|0|[1-9][0-9]*)$": {
+                  "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,48}\\.(?:jpg|png|webp)$",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "title": "Reactions",
+          "type": "object"
+        },
+        "readings": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "string"
+            }
+          },
+          "title": "Readings",
+          "type": "object"
+        },
+        "reminders": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "string"
+            }
+          },
+          "title": "Reminders",
+          "type": "object"
+        },
+        "resources": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "string"
+            }
+          },
+          "title": "Resources",
+          "type": "object"
+        },
+        "routes": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "$ref": "#/$defs/InboxRoute"
+            }
+          },
+          "title": "Routes",
+          "type": "object"
+        },
+        "stay": {
+          "default": "",
+          "title": "Stay",
+          "type": "string"
+        },
+        "tasks": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Tasks",
+          "type": "object"
+        },
+        "transitions": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "string"
+            }
+          },
+          "title": "Transitions",
+          "type": "object"
+        },
+        "verdicts": {
+          "items": {
+            "$ref": "#/$defs/SceneEnd"
+          },
+          "minItems": 1,
+          "title": "Verdicts",
+          "type": "array"
+        },
+        "voices": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "title": "Voices",
+          "type": "object"
+        },
+        "welcome_back": {
+          "default": "",
+          "title": "Welcome Back",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cover",
+        "faces",
+        "bios",
+        "voices",
+        "resources",
+        "readings",
+        "verdicts"
+      ],
+      "title": "Stage",
+      "type": "object"
+    },
+    "StagePlace": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,48}\\.(?:jpg|png|webp)$",
+          "title": "Background",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "background"
+      ],
+      "title": "StagePlace",
+      "type": "object"
+    },
+    "Theatre": {
+      "additionalProperties": false,
+      "properties": {
+        "accent": {
+          "pattern": "^#[a-fA-F0-9]{6}$",
+          "title": "Accent",
+          "type": "string"
+        },
+        "endings": {
+          "items": {
+            "$ref": "#/$defs/Ending"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "title": "Endings",
+          "type": "array"
+        },
+        "fallback": {
+          "title": "Fallback",
+          "type": "string"
+        },
+        "headings": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Headings",
+          "type": "array"
+        },
+        "highlight": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Highlight",
+          "type": "string"
+        },
+        "lines": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Lines",
+          "type": "object"
+        },
+        "presets": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Actor"
+          },
+          "minProperties": 1,
+          "title": "Presets",
+          "type": "object"
+        },
+        "tags": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "enum": [
+              "flip",
+              "contact",
+              "miss",
+              "spent",
+              "clear",
+              "zero"
+            ]
+          },
+          "title": "Tags",
+          "type": "object"
+        },
+        "voices": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            }
+          },
+          "title": "Voices",
+          "type": "object"
+        }
+      },
+      "required": [
+        "accent",
+        "headings",
+        "tags",
+        "lines",
+        "voices",
+        "endings",
+        "fallback",
+        "highlight",
+        "presets"
+      ],
+      "title": "Theatre",
+      "type": "object"
+    },
+    "TuneConfig": {
+      "additionalProperties": false,
+      "description": "Author-approved safe knobs for the Tune mode. Never exposes matrices or YAML.",
+      "properties": {
+        "ai": {
+          "default": true,
+          "title": "Ai",
+          "type": "boolean"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        },
+        "presets": {
+          "default": true,
+          "title": "Presets",
+          "type": "boolean"
+        },
+        "sliders": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "title": "Sliders",
+          "type": "array"
+        }
+      },
+      "title": "TuneConfig",
+      "type": "object"
+    },
+    "Tuning": {
+      "additionalProperties": false,
+      "properties": {
+        "controls": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "$ref": "#/$defs/Dial"
+            }
+          },
+          "title": "Controls",
+          "type": "object"
+        },
+        "master_seed": {
+          "default": 20261215,
+          "exclusiveMaximum": 4294967296,
+          "minimum": 0,
+          "title": "Master Seed",
+          "type": "integer"
+        },
+        "presets": {
+          "additionalProperties": {
+            "patternProperties": {
+              "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+                "type": "number"
+              }
+            },
+            "type": "object"
+          },
+          "title": "Presets",
+          "type": "object"
+        }
+      },
+      "required": [
+        "controls"
+      ],
+      "title": "Tuning",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "actions": {
+      "patternProperties": {
+        "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+          "type": "string"
+        }
+      },
+      "title": "Actions",
+      "type": "object"
+    },
+    "endings": {
+      "items": {
+        "$ref": "#/$defs/ResultTitle"
+      },
+      "title": "Endings",
+      "type": "array"
+    },
+    "intro": {
+      "title": "Intro",
+      "type": "string"
+    },
+    "journey": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Journey"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "metrics": {
+      "patternProperties": {
+        "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+          "type": "string"
+        }
+      },
+      "title": "Metrics",
+      "type": "object"
+    },
+    "narrative": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Narrative"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "onboarding": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Onboarding"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "relationships": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PairPanel"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "role_actions": {
+      "patternProperties": {
+        "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "title": "Role Actions",
+      "type": "object"
+    },
+    "roles": {
+      "patternProperties": {
+        "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+          "type": "string"
+        }
+      },
+      "title": "Roles",
+      "type": "object"
+    },
+    "sliders": {
+      "patternProperties": {
+        "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+          "type": "string"
+        }
+      },
+      "title": "Sliders",
+      "type": "object"
+    },
+    "stage": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Stage"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "theatre": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Theatre"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    },
+    "tune": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TuneConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "tuning": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Tuning"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "values": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Values",
+      "type": "array"
+    }
+  },
+  "required": [
+    "title",
+    "intro",
+    "roles",
+    "actions",
+    "metrics",
+    "values"
+  ],
+  "title": "UITemplate",
+  "type": "object"
+}

@@ -3,16 +3,16 @@ from pathlib import Path
 
 import pytest
 import yaml
-from engine.session import Session
-from engine.seats import HumanSeat
-from engine.replay_bundle import history_fingerprint, import_bundle, replay_bundle
-from runtime.loader import load
-from runtime.channels import attenuate
-from schemas import ScenarioTemplate
+from megumi.runtime.session import Session
+from megumi.policies.seats import HumanSeat
+from megumi.replay.bundle import history_fingerprint, import_bundle, replay_bundle
+from megumi.runtime.loader import load
+from megumi.schemas.channels import attenuate
+from megumi.schemas import ScenarioTemplate
 
 
 def example(layer):
-    doc=yaml.safe_load(Path(__file__).with_name('fixtures').joinpath('dual_signal.yaml').read_text('utf8'))
+    doc=yaml.safe_load((Path(__file__).resolve().parents[1] / 'examples/communication.yaml').read_text('utf8'))
     doc['runtime'].update(initial_state={'fog':0}, renewable=['post','sign','oil'],
         effects=[dict(set_state={'fog':0}),dict(actions=['seal'],set_state={'fog':1})],
         visible_fields={'sender':['fog']},observation=['channel','resources'],
@@ -61,7 +61,7 @@ def test_reject_unwired_modifier(bad):
 
 
 def test_noise_prior_expansion():
-    from runtime.channels import raw_matrices
+    from megumi.schemas.channels import raw_matrices
     doc=example('out')
     doc.update(noise=[.96,.88,.95],theory={'noise_prior':[.2,.8]})
     s=ScenarioTemplate.model_validate(doc)

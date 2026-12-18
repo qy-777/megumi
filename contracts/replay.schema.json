@@ -1,0 +1,507 @@
+{
+  "$defs": {
+    "ReplayV1": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "type": "array"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "config_hash": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Config Hash",
+          "type": "string"
+        },
+        "episode_id": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Episode Id",
+          "type": "integer"
+        },
+        "interventions": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "maxItems": 64,
+          "title": "Interventions",
+          "type": "array"
+        },
+        "master_seed": {
+          "exclusiveMaximum": 18446744073709551616,
+          "minimum": 0,
+          "title": "Master Seed",
+          "type": "integer"
+        },
+        "world_id": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "World Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "world_id",
+        "config_hash",
+        "master_seed",
+        "actions",
+        "interventions"
+      ],
+      "title": "ReplayV1",
+      "type": "object"
+    },
+    "ReplayV2": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "type": "array"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "analysis": {
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Analysis",
+          "type": "array"
+        },
+        "config_hash": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Config Hash",
+          "type": "string"
+        },
+        "delegated": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Delegated",
+          "type": "array"
+        },
+        "episode_id": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Episode Id",
+          "type": "integer"
+        },
+        "fingerprint": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "initial": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Initial",
+          "type": "object"
+        },
+        "interventions": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "maxItems": 64,
+          "title": "Interventions",
+          "type": "array"
+        },
+        "master_seed": {
+          "exclusiveMaximum": 18446744073709551616,
+          "minimum": 0,
+          "title": "Master Seed",
+          "type": "integer"
+        },
+        "overrides": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Overrides",
+          "type": "object"
+        },
+        "rng_version": {
+          "const": 2,
+          "default": 2,
+          "title": "Rng Version",
+          "type": "integer"
+        },
+        "settings": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Settings",
+          "type": "object"
+        },
+        "version": {
+          "const": 2,
+          "title": "Version",
+          "type": "integer"
+        },
+        "world_id": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "World Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "world_id",
+        "config_hash",
+        "master_seed",
+        "actions",
+        "interventions",
+        "version",
+        "initial",
+        "overrides",
+        "settings",
+        "fingerprint"
+      ],
+      "title": "ReplayV2",
+      "type": "object"
+    },
+    "ReplayV3": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "type": "array"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "analysis": {
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Analysis",
+          "type": "array"
+        },
+        "chain_hash": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Chain Hash",
+          "type": "string"
+        },
+        "config_hash": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Config Hash",
+          "type": "string"
+        },
+        "delegated": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Delegated",
+          "type": "array"
+        },
+        "episode_id": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Episode Id",
+          "type": "integer"
+        },
+        "final_state_hash": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Final State Hash",
+          "type": "string"
+        },
+        "fingerprint": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "initial": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Initial",
+          "type": "object"
+        },
+        "interventions": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "maxItems": 64,
+          "title": "Interventions",
+          "type": "array"
+        },
+        "master_seed": {
+          "exclusiveMaximum": 18446744073709551616,
+          "minimum": 0,
+          "title": "Master Seed",
+          "type": "integer"
+        },
+        "overrides": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Overrides",
+          "type": "object"
+        },
+        "rng_version": {
+          "const": 2,
+          "title": "Rng Version",
+          "type": "integer"
+        },
+        "settings": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Settings",
+          "type": "object"
+        },
+        "transfers": {
+          "items": {
+            "$ref": "#/$defs/Transfer"
+          },
+          "maxItems": 128,
+          "minItems": 1,
+          "title": "Transfers",
+          "type": "array"
+        },
+        "version": {
+          "const": 3,
+          "title": "Version",
+          "type": "integer"
+        },
+        "world_id": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "World Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "world_id",
+        "config_hash",
+        "master_seed",
+        "actions",
+        "interventions",
+        "version",
+        "initial",
+        "overrides",
+        "settings",
+        "fingerprint",
+        "rng_version",
+        "transfers",
+        "final_state_hash",
+        "chain_hash"
+      ],
+      "title": "ReplayV3",
+      "type": "object"
+    },
+    "Transfer": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "After",
+          "type": "string"
+        },
+        "before": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Before",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "enter",
+            "return"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "event_id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "link_id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+          "title": "Link Id",
+          "type": "string"
+        },
+        "mapping_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Mapping Hash",
+          "type": "string"
+        },
+        "next_step": {
+          "minimum": 0,
+          "title": "Next Step",
+          "type": "integer"
+        },
+        "patch": {
+          "maxProperties": 128,
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Patch",
+          "type": "object"
+        },
+        "source_hash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Source Hash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "link_id",
+        "event_id",
+        "next_step",
+        "direction",
+        "source_hash",
+        "mapping_hash",
+        "patch",
+        "before",
+        "after"
+      ],
+      "title": "Transfer",
+      "type": "object"
+    }
+  },
+  "anyOf": [
+    {
+      "$ref": "#/$defs/ReplayV1"
+    },
+    {
+      "$ref": "#/$defs/ReplayV2"
+    },
+    {
+      "$ref": "#/$defs/ReplayV3"
+    }
+  ]
+}

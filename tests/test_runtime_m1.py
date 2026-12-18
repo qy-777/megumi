@@ -1,41 +1,30 @@
 import asyncio
-import json
-import httpx
-import pytest
-import yaml
-from fastapi.testclient import TestClient
-from engine.adapter import build_runtime
-from engine.session import Session
-from engine.seats import LLMSeat, HumanSeat, ScriptSeat
-from engine.replay_bundle import import_bundle, replay_bundle, history_fingerprint
-from engine.sandbox import SandboxLimitError
-from server.app import app
-from server import worlds
-from schemas import ScenarioTemplate
-from schemas.world import World
 
+import json
+
+import httpx
+
+import pytest
+
+import yaml
+
+from megumi.runtime.adapter import build_runtime
+
+from megumi.runtime.session import Session
+
+from megumi.policies.seats import LLMSeat, HumanSeat, ScriptSeat
+
+from megumi.replay.bundle import import_bundle, replay_bundle, history_fingerprint
+
+from megumi.kernel.sandbox import SandboxLimitError
+
+from megumi.schemas import ScenarioTemplate
 
 def scenario(**runtime):
     return ScenarioTemplate.model_validate(dict(rounds=2,focus=['a','b'],noise=[1,1,1],
         actors={k:dict(budget=5,send=1) for k in 'abc'},
         edges=[dict(source='a',target=k,detection=1) for k in 'bc'],
         controls=dict(visibility=1,verification=0,audit=0),runtime=runtime or None))
-
-
-def test_shared_compiler_no_network():
-    s=scenario()
-    s.actors['a'].presence=.3
-    s.edges[0].noise=(.2,None,.6)
-    s.edges[1].disclosure=.25
-    world=World(s,11)
-    b,_=build_runtime(s)
-    assert list(b.discovery.p.values())==list(world.detect)
-    assert list(b.meta['compiler'].matrices.values())==world.layers
-    game=Session(b,{i:ScriptSeat() for i in b.actors},11)
-    list(game.events(auto=True))
-    assert game.budget.calls==64
-    assert game.line.history[-1].budgets[0].values==(3,4)
-
 
 def test_private_noninterference_and_barrier():
     async def exercise(hidden):
@@ -70,7 +59,6 @@ def test_private_noninterference_and_barrier():
         return private
     assert asyncio.run(exercise('hidden-one'))==asyncio.run(exercise('hidden-two'))
 
-
 def test_groups_rules_and_v2():
     s=scenario(dialogue=True,parser='rules',rules={'hello':'send'},
                groups={'team':['a','b'],'other':['b','c']},channels={'send':['team']})
@@ -88,7 +76,6 @@ def test_groups_rules_and_v2():
     with pytest.raises(ValueError):
         replay_bundle(import_bundle(dict(report['bundle'],fingerprint='0'*32)),b)
 
-
 def test_model_parser_budget_and_sandbox(monkeypatch):
     s=scenario(dialogue=True,parser='model',calls=1)
     b,_=build_runtime(s)
@@ -102,32 +89,10 @@ def test_model_parser_budget_and_sandbox(monkeypatch):
     assert len(calls)==1 and game.line.history[0].decision_meta[0]['parser_fallback']
     assert game.line.history[1].decision_meta[0]['fallback']
     monkeypatch.setenv('MEGUMI_SANDBOX_MODE','1')
-    from engine.llm_bridge import decide_async
+    from megumi.policies.llm_bridge import decide_async
     with pytest.raises(SandboxLimitError):
         asyncio.run(decide_async({},[('idle',)],{},httpx.MockTransport(answer)))
     assert len(calls)==1
-
-
-def test_tuning_and_continuation(tmp_path,monkeypatch):
-    s=scenario(initial_state={'old':7},continuation={'old':'next'})
-    folder=tmp_path/'tiny'
-    folder.mkdir()
-    (folder/'world.yaml').write_text(yaml.safe_dump(s.model_dump(mode='json')),encoding='utf8')
-    (folder/'ui.yaml').write_text(yaml.safe_dump(dict(tuning={'controls':{
-        'gain':dict(path='edges.0.noise_scale.1',label='gain',default=1)}})),encoding='utf8')
-    monkeypatch.setattr(worlds,'WORLDS',tmp_path)
-    c=TestClient(app)
-    setup=dict(template='tiny',settings=dict(gain=.5),seats={str(i):'script' for i in range(3)})
-    for count in range(2):
-        sid=c.post('/api/seats/start',json=setup).json()['session_id']
-        rows=c.post('/api/seats/advance',json=dict(session_id=sid,command='auto')).text
-        report=json.loads(rows.strip().splitlines()[-1][6:])
-        assert report['bundle']['initial'].get('next')==(7 if count else None)
-        imported=c.post('/api/replay/import',json={'bundle':report['bundle']}).json()
-        assert imported['fingerprint']==report['bundle']['fingerprint']
-        setup['previous']=sid
-
-
 
 def test_pause_during_inference_and_atomic_commit():
     async def run():
@@ -148,64 +113,3 @@ def test_pause_during_inference_and_atomic_commit():
         game.control('abort')
         assert game.state=='ABORTED'
     asyncio.run(run())
-
-
-def test_hook_projection_and_parser_replay(tmp_path,monkeypatch):
-    folder=tmp_path/'private'
-    folder.mkdir()
-    s=scenario(dialogue=True,parser='hook',observation=['objective'])
-    (folder/'world.yaml').write_text(yaml.safe_dump(s.model_dump(mode='json')),encoding='utf8')
-    (folder/'hooks.py').write_text("""def parse_dialogue(intent,info,legal):
-    return ['send'] if info['objective']==(5,) else ['idle']
-def observe_objective(info,budget):
-    return (budget.values[0],)
-""")
-    monkeypatch.setattr(worlds,'WORLDS',tmp_path)
-    client=TestClient(app)
-    setup=dict(template='private',seats={'0':'human','1':'script','2':'script'})
-    sid=client.post('/api/seats/start',json=setup).json()['session_id']
-    for _ in range(2):
-        data=client.post('/api/seats/advance',json=dict(session_id=sid,actions={'0':['idle']},
-                         texts={'0':'x'}))
-    report=json.loads(data.text.strip().splitlines()[-1][6:])
-    assert [a for t,i,a in report['bundle']['actions'] if i==0]==[['send'],['idle']]
-    (folder/'hooks.py').write_text('raise RuntimeError()')
-    restored=client.post('/api/replay/import',json=dict(bundle=report['bundle']))
-    assert restored.json()['fingerprint']==report['bundle']['fingerprint']
-    monkeypatch.setenv('MEGUMI_SANDBOX_MODE','1')
-    assert client.post('/api/seats/start',json=setup).status_code==403
-
-
-def test_deterministic_vector_play_crosscheck():
-    import numpy as np
-    from engine.kernel import terminal_preference
-    s=scenario()
-    s.edges[0].disclosure=0
-    s.edges[1].noise=(0,1,1)
-    b,_=build_runtime(s)
-    game=Session(b,{i:HumanSeat() for i in b.actors},101)
-    w=World(s,101)
-    for t in range(2):
-        w.decisions()
-        w.advance(np.array([[w.ids.index('send')]*3]))
-        list(game.events({i:['send'] for i in b.actors}))
-        rec=game.line.history[-1]
-        for i,n in enumerate(s.actors):
-            assert rec.budgets[i].values==(w.left[0,i],w.energy[0,i])
-            for src,value in w.inbox(i).items():
-                assert rec.observations[w.names.index(src),i]==value
-            assert terminal_preference(b,game.line.history,i)==w.personal(i)[0]
-
-
-def test_minimal_world_and_tuning_rejection(tmp_path,monkeypatch):
-    folder=tmp_path/'bare'
-    folder.mkdir()
-    s=scenario()
-    (folder/'world.yaml').write_text(yaml.safe_dump(s.model_dump(mode='json',exclude_none=True)),encoding='utf8')
-    monkeypatch.setattr(worlds,'WORLDS',tmp_path)
-    client=TestClient(app)
-    setup=dict(template='bare',seats={'0':'script','1':'script','2':'script'})
-    assert client.post('/api/seats/start',json=dict(setup,settings={'__class__':1})).status_code==400
-    sid=client.post('/api/seats/start',json=setup).json()['session_id']
-    rows=client.post('/api/seats/advance',json=dict(session_id=sid,command='auto'))
-    assert json.loads(rows.text.strip().splitlines()[-1][6:])['messages']==[]

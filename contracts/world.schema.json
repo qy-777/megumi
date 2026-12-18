@@ -1,0 +1,2074 @@
+{
+  "$defs": {
+    "Action": {
+      "additionalProperties": false,
+      "properties": {
+        "cost": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "maximum": 200,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "maximum": 200,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            }
+          ],
+          "title": "Cost"
+        },
+        "id": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "idle": {
+          "default": false,
+          "title": "Idle",
+          "type": "boolean"
+        },
+        "signal": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signal"
+        },
+        "verify": {
+          "default": false,
+          "title": "Verify",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "cost"
+      ],
+      "title": "Action",
+      "type": "object"
+    },
+    "Actor": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/Action"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actions"
+        },
+        "anticipate": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Anticipate",
+          "type": "number"
+        },
+        "attention": {
+          "anyOf": [
+            {
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attention"
+        },
+        "budget": {
+          "anyOf": [
+            {
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            }
+          ],
+          "title": "Budget"
+        },
+        "contact_only": {
+          "default": false,
+          "title": "Contact Only",
+          "type": "boolean"
+        },
+        "decoding": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decoding"
+        },
+        "distortion": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Distortion",
+          "type": "number"
+        },
+        "expression": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expression"
+        },
+        "hidden_objectives": {
+          "items": {
+            "$ref": "#/$defs/Goal"
+          },
+          "maxItems": 64,
+          "title": "Hidden Objectives",
+          "type": "array"
+        },
+        "persona": {
+          "default": "",
+          "maxLength": 800,
+          "title": "Persona",
+          "type": "string"
+        },
+        "policy": {
+          "patternProperties": {
+            "^(∅|⊥|0|[1-9][0-9]*)$": {
+              "patternProperties": {
+                "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "title": "Policy",
+          "type": "object"
+        },
+        "presence": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Presence",
+          "type": "number"
+        },
+        "react_contact": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "React Contact",
+          "type": "number"
+        },
+        "reactions": {
+          "items": {
+            "$ref": "#/$defs/Reaction"
+          },
+          "maxItems": 32,
+          "title": "Reactions",
+          "type": "array"
+        },
+        "recheck": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Recheck",
+          "type": "number"
+        },
+        "scoring_role": {
+          "default": "player",
+          "enum": [
+            "player",
+            "observer",
+            "environment"
+          ],
+          "title": "Scoring Role",
+          "type": "string"
+        },
+        "send": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Send",
+          "type": "number"
+        },
+        "stable_actor_id": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stable Actor Id"
+        },
+        "variable_noise": {
+          "default": false,
+          "title": "Variable Noise",
+          "type": "boolean"
+        },
+        "verify_scale": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Verify Scale",
+          "type": "number"
+        },
+        "worry": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Worry",
+          "type": "number"
+        }
+      },
+      "required": [
+        "budget"
+      ],
+      "title": "Actor",
+      "type": "object"
+    },
+    "Arc": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "source": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "threshold": {
+          "default": 0,
+          "title": "Threshold",
+          "type": "number"
+        },
+        "weight": {
+          "default": 1,
+          "title": "Weight",
+          "type": "number"
+        }
+      },
+      "required": [
+        "source",
+        "target"
+      ],
+      "title": "Arc",
+      "type": "object"
+    },
+    "Attribute": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "default": "number",
+          "enum": [
+            "number",
+            "flag",
+            "enum",
+            "ref"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "labels": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "title": "Labels",
+          "type": "array"
+        },
+        "maximum": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Maximum"
+        },
+        "minimum": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Minimum"
+        }
+      },
+      "title": "Attribute",
+      "type": "object"
+    },
+    "Availability": {
+      "additionalProperties": false,
+      "properties": {
+        "at_least": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "At Least",
+          "type": "object"
+        },
+        "below": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Below",
+          "type": "object"
+        },
+        "received": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Observed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "remaining": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Remaining",
+          "type": "integer"
+        }
+      },
+      "title": "Availability",
+      "type": "object"
+    },
+    "Bounds": {
+      "additionalProperties": false,
+      "properties": {
+        "max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min"
+        },
+        "type": {
+          "const": "number",
+          "default": "number",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "Bounds",
+      "type": "object"
+    },
+    "ChannelModifier": {
+      "additionalProperties": false,
+      "description": "A one-step-lagged distortion, independent of detection and disclosure.",
+      "properties": {
+        "fidelity_scale": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Fidelity Scale",
+          "type": "number"
+        },
+        "layer": {
+          "enum": [
+            "out",
+            "base",
+            "in"
+          ],
+          "title": "Layer",
+          "type": "string"
+        },
+        "peer": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Peer"
+        },
+        "target": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "weights": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weights"
+        },
+        "when": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "When",
+          "type": "object"
+        }
+      },
+      "required": [
+        "target",
+        "layer",
+        "when",
+        "fidelity_scale"
+      ],
+      "title": "ChannelModifier",
+      "type": "object"
+    },
+    "ContinuationLink": {
+      "additionalProperties": false,
+      "properties": {
+        "at_step": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At Step"
+        },
+        "enter": {
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9_]{0,31}$": {
+              "$ref": "#/$defs/MappingRule"
+            }
+          },
+          "title": "Enter",
+          "type": "object"
+        },
+        "id": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "return": {
+          "anyOf": [
+            {
+              "patternProperties": {
+                "^[A-Za-z][A-Za-z0-9_]{0,31}$": {
+                  "$ref": "#/$defs/MappingRule"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Return"
+        },
+        "target": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "target"
+      ],
+      "title": "ContinuationLink",
+      "type": "object"
+    },
+    "Controls": {
+      "additionalProperties": false,
+      "properties": {
+        "audit": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Audit",
+          "type": "number"
+        },
+        "friction": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Friction",
+          "type": "number"
+        },
+        "reach": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Reach",
+          "type": "number"
+        },
+        "suspicion": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Suspicion",
+          "type": "number"
+        },
+        "verification": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Verification",
+          "type": "number"
+        },
+        "visibility": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Visibility",
+          "type": "number"
+        }
+      },
+      "title": "Controls",
+      "type": "object"
+    },
+    "Edge": {
+      "additionalProperties": false,
+      "properties": {
+        "detection": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Detection",
+          "type": "number"
+        },
+        "disclosure": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Disclosure",
+          "type": "number"
+        },
+        "matrices": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "items": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "type": "array"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "items": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "type": "array"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "items": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "type": "array"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Matrices"
+        },
+        "noise": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "anyOf": [
+                    {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Noise"
+        },
+        "source": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "detection"
+      ],
+      "title": "Edge",
+      "type": "object"
+    },
+    "Encounter": {
+      "additionalProperties": false,
+      "properties": {
+        "private": {
+          "default": false,
+          "title": "Private",
+          "type": "boolean"
+        },
+        "require": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Require",
+          "type": "array"
+        }
+      },
+      "required": [
+        "require"
+      ],
+      "title": "Encounter",
+      "type": "object"
+    },
+    "Estimate": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "minProperties": 1,
+          "title": "Evidence",
+          "type": "object"
+        },
+        "gain": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Gain",
+          "type": "number"
+        },
+        "owner": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Owner",
+          "type": "string"
+        },
+        "prior": {
+          "title": "Prior",
+          "type": "number"
+        },
+        "source": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "source",
+        "prior",
+        "evidence",
+        "gain"
+      ],
+      "title": "Estimate",
+      "type": "object"
+    },
+    "FollowUp": {
+      "additionalProperties": false,
+      "properties": {
+        "answers": {
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Answers",
+          "type": "array"
+        },
+        "partial": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Partial",
+          "type": "array"
+        },
+        "sender": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Sender",
+          "type": "string"
+        },
+        "within": {
+          "minimum": 1,
+          "title": "Within",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sender",
+        "within",
+        "answers"
+      ],
+      "title": "FollowUp",
+      "type": "object"
+    },
+    "Goal": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "payoff_state": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Payoff State"
+        },
+        "prompt": {
+          "maxLength": 1000,
+          "title": "Prompt",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "prompt"
+      ],
+      "title": "Goal",
+      "type": "object"
+    },
+    "MappingRule": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+          "title": "From",
+          "type": "string"
+        },
+        "op": {
+          "default": "set",
+          "enum": [
+            "set",
+            "add",
+            "scale"
+          ],
+          "title": "Op",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from"
+      ],
+      "title": "MappingRule",
+      "type": "object"
+    },
+    "Observed": {
+      "additionalProperties": false,
+      "properties": {
+        "sender": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Sender",
+          "type": "string"
+        },
+        "symbols": {
+          "items": {
+            "pattern": "^(∅|⊥|0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Symbols",
+          "type": "array"
+        },
+        "within": {
+          "minimum": 1,
+          "title": "Within",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sender",
+        "symbols",
+        "within"
+      ],
+      "title": "Observed",
+      "type": "object"
+    },
+    "OutcomeRule": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Actions",
+          "type": "array"
+        },
+        "add": {
+          "maxProperties": 16,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Add",
+          "type": "object"
+        },
+        "at_least": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "At Least",
+          "type": "object"
+        },
+        "below": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Below",
+          "type": "object"
+        },
+        "delay": {
+          "default": 0,
+          "maximum": 24,
+          "minimum": 0,
+          "title": "Delay",
+          "type": "integer"
+        },
+        "per_event": {
+          "default": false,
+          "title": "Per Event",
+          "type": "boolean"
+        },
+        "set_state": {
+          "maxProperties": 16,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Set State",
+          "type": "object"
+        }
+      },
+      "title": "OutcomeRule",
+      "type": "object"
+    },
+    "Phase": {
+      "additionalProperties": false,
+      "properties": {
+        "active": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "title": "Active",
+          "type": "array"
+        },
+        "id": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "active"
+      ],
+      "title": "Phase",
+      "type": "object"
+    },
+    "Probe": {
+      "additionalProperties": false,
+      "properties": {
+        "classes": {
+          "default": 2,
+          "maximum": 64,
+          "minimum": 2,
+          "title": "Classes",
+          "type": "integer"
+        },
+        "metric": {
+          "enum": [
+            "brier",
+            "log_loss",
+            "mae"
+          ],
+          "title": "Metric",
+          "type": "string"
+        },
+        "state": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "metric",
+        "state"
+      ],
+      "title": "Probe",
+      "type": "object"
+    },
+    "Process": {
+      "additionalProperties": false,
+      "properties": {
+        "cancel": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cancel"
+        },
+        "duration": {
+          "minimum": 1,
+          "title": "Duration",
+          "type": "integer"
+        },
+        "failure": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Failure",
+          "type": "object"
+        },
+        "require": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Require",
+          "type": "object"
+        },
+        "start": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Start",
+          "type": "string"
+        },
+        "success": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Success",
+          "type": "object"
+        },
+        "timer": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Timer",
+          "type": "string"
+        }
+      },
+      "required": [
+        "start",
+        "timer",
+        "duration",
+        "success"
+      ],
+      "title": "Process",
+      "type": "object"
+    },
+    "Reaction": {
+      "additionalProperties": false,
+      "properties": {
+        "choose": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "title": "Choose",
+          "type": "object"
+        },
+        "estimate_min": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Estimate Min",
+          "type": "object"
+        },
+        "sender": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sender"
+        },
+        "signals": {
+          "items": {
+            "pattern": "^(∅|⊥|0|[1-9][0-9]*)$",
+            "type": "string"
+          },
+          "title": "Signals",
+          "type": "array"
+        },
+        "when": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "When",
+          "type": "object"
+        }
+      },
+      "required": [
+        "choose"
+      ],
+      "title": "Reaction",
+      "type": "object"
+    },
+    "Route": {
+      "additionalProperties": false,
+      "properties": {
+        "colocated": {
+          "default": false,
+          "title": "Colocated",
+          "type": "boolean"
+        },
+        "network": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Network"
+        }
+      },
+      "title": "Route",
+      "type": "object"
+    },
+    "RuntimeOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_saves": {
+          "default": false,
+          "title": "Allow Saves",
+          "type": "boolean"
+        },
+        "allow_takeover": {
+          "default": false,
+          "title": "Allow Takeover",
+          "type": "boolean"
+        },
+        "availability": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "$ref": "#/$defs/Availability"
+            }
+          },
+          "title": "Availability",
+          "type": "object"
+        },
+        "belief_probe": {
+          "maxProperties": 16,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "$ref": "#/$defs/Probe"
+            }
+          },
+          "title": "Belief Probe",
+          "type": "object"
+        },
+        "calls": {
+          "default": 64,
+          "maximum": 512,
+          "minimum": 0,
+          "title": "Calls",
+          "type": "integer"
+        },
+        "channel_modifiers": {
+          "items": {
+            "$ref": "#/$defs/ChannelModifier"
+          },
+          "maxItems": 64,
+          "title": "Channel Modifiers",
+          "type": "array"
+        },
+        "channels": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "items": {
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "title": "Channels",
+          "type": "object"
+        },
+        "compact_plans": {
+          "default": false,
+          "title": "Compact Plans",
+          "type": "boolean"
+        },
+        "contact_traces": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "items": {
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "title": "Contact Traces",
+          "type": "object"
+        },
+        "continuation": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            }
+          },
+          "title": "Continuation",
+          "type": "object"
+        },
+        "dialogue": {
+          "default": false,
+          "title": "Dialogue",
+          "type": "boolean"
+        },
+        "effects": {
+          "items": {
+            "$ref": "#/$defs/OutcomeRule"
+          },
+          "maxItems": 4096,
+          "title": "Effects",
+          "type": "array"
+        },
+        "execution_noise": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Execution Noise",
+          "type": "number"
+        },
+        "exports": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "maxItems": 128,
+          "title": "Exports",
+          "type": "array"
+        },
+        "groups": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "items": {
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "title": "Groups",
+          "type": "object"
+        },
+        "imports": {
+          "maxProperties": 128,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "$ref": "#/$defs/Bounds"
+            }
+          },
+          "title": "Imports",
+          "type": "object"
+        },
+        "initial_state": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Initial State",
+          "type": "object"
+        },
+        "links": {
+          "items": {
+            "$ref": "#/$defs/ContinuationLink"
+          },
+          "maxItems": 32,
+          "title": "Links",
+          "type": "array"
+        },
+        "memory_window": {
+          "anyOf": [
+            {
+              "maximum": 24,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Memory Window"
+        },
+        "mutex": {
+          "items": {
+            "items": {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "Mutex",
+          "type": "array"
+        },
+        "observation": {
+          "items": {
+            "enum": [
+              "resources",
+              "objective",
+              "channel"
+            ],
+            "type": "string"
+          },
+          "title": "Observation",
+          "type": "array"
+        },
+        "observed_routes": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            }
+          },
+          "title": "Observed Routes",
+          "type": "object"
+        },
+        "parser": {
+          "default": "passthrough",
+          "enum": [
+            "passthrough",
+            "rules",
+            "hook",
+            "model"
+          ],
+          "title": "Parser",
+          "type": "string"
+        },
+        "payoffs": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            }
+          },
+          "title": "Payoffs",
+          "type": "object"
+        },
+        "phases": {
+          "items": {
+            "$ref": "#/$defs/Phase"
+          },
+          "maxItems": 12,
+          "title": "Phases",
+          "type": "array"
+        },
+        "renewable": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "title": "Renewable",
+          "type": "array"
+        },
+        "rules": {
+          "additionalProperties": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "maxProperties": 64,
+          "title": "Rules",
+          "type": "object"
+        },
+        "save_slots": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Save Slots",
+          "type": "integer"
+        },
+        "social": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SocialRules"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "const": "counts",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Summary"
+        },
+        "systems": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Systems"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tokens": {
+          "default": 64000,
+          "maximum": 1000000,
+          "minimum": 0,
+          "title": "Tokens",
+          "type": "integer"
+        },
+        "visible_fields": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "items": {
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "title": "Visible Fields",
+          "type": "object"
+        }
+      },
+      "title": "RuntimeOptions",
+      "type": "object"
+    },
+    "SocialRules": {
+      "additionalProperties": false,
+      "properties": {
+        "meetings": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "$ref": "#/$defs/Encounter"
+            }
+          },
+          "title": "Meetings",
+          "type": "object"
+        },
+        "positions": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            }
+          },
+          "title": "Positions",
+          "type": "object"
+        },
+        "requests": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "$ref": "#/$defs/FollowUp"
+            }
+          },
+          "title": "Requests",
+          "type": "object"
+        }
+      },
+      "title": "SocialRules",
+      "type": "object"
+    },
+    "Systems": {
+      "additionalProperties": false,
+      "properties": {
+        "discovery": {
+          "default": "independent",
+          "enum": [
+            "independent",
+            "common",
+            "opposed"
+          ],
+          "title": "Discovery",
+          "type": "string"
+        },
+        "entities": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            }
+          },
+          "title": "Entities",
+          "type": "object"
+        },
+        "estimates": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "$ref": "#/$defs/Estimate"
+            }
+          },
+          "title": "Estimates",
+          "type": "object"
+        },
+        "families": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "items": {
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "title": "Families",
+          "type": "object"
+        },
+        "fields": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "$ref": "#/$defs/Attribute"
+            }
+          },
+          "title": "Fields",
+          "type": "object"
+        },
+        "networks": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "items": {
+                "$ref": "#/$defs/Arc"
+              },
+              "type": "array"
+            }
+          },
+          "title": "Networks",
+          "type": "object"
+        },
+        "objectives": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "items": {
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "title": "Objectives",
+          "type": "object"
+        },
+        "processes": {
+          "items": {
+            "$ref": "#/$defs/Process"
+          },
+          "title": "Processes",
+          "type": "array"
+        },
+        "routes": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "$ref": "#/$defs/Route"
+            }
+          },
+          "title": "Routes",
+          "type": "object"
+        },
+        "shared_expression": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "title": "Shared Expression",
+          "type": "array"
+        },
+        "transfers": {
+          "items": {
+            "$ref": "#/$defs/Transfer"
+          },
+          "title": "Transfers",
+          "type": "array"
+        },
+        "transit": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Transit",
+          "type": "object"
+        }
+      },
+      "title": "Systems",
+      "type": "object"
+    },
+    "Theory": {
+      "additionalProperties": false,
+      "description": "Full MEGUMI interference parameters. Defaults reproduce the classic kernel.",
+      "properties": {
+        "joint_det_corr": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Joint Det Corr",
+          "type": "number"
+        },
+        "matrices": {
+          "anyOf": [
+            {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "items": {
+                    "items": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                {
+                  "items": {
+                    "items": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                {
+                  "items": {
+                    "items": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "type": "array"
+                  },
+                  "type": "array"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Matrices"
+        },
+        "memory_window": {
+          "default": 0,
+          "maximum": 24,
+          "minimum": 0,
+          "title": "Memory Window",
+          "type": "integer"
+        },
+        "meta_fp": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Meta Fp",
+          "type": "number"
+        },
+        "noise_prior": {
+          "anyOf": [
+            {
+              "items": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Noise Prior"
+        },
+        "open_exit": {
+          "default": false,
+          "title": "Open Exit",
+          "type": "boolean"
+        },
+        "silence_as_neg": {
+          "default": false,
+          "title": "Silence As Neg",
+          "type": "boolean"
+        },
+        "source_attrition": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Source Attrition",
+          "type": "number"
+        },
+        "time_weight": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Time Weight",
+          "type": "number"
+        }
+      },
+      "title": "Theory",
+      "type": "object"
+    },
+    "Transfer": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Action",
+          "type": "string"
+        },
+        "actor": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Actor"
+        },
+        "allocation": {
+          "default": "priority",
+          "enum": [
+            "priority",
+            "proportional"
+          ],
+          "title": "Allocation",
+          "type": "string"
+        },
+        "amount": {
+          "exclusiveMinimum": 0,
+          "title": "Amount",
+          "type": "number"
+        },
+        "priority": {
+          "default": 0,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "source": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "when": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "When",
+          "type": "object"
+        }
+      },
+      "required": [
+        "action",
+        "source",
+        "target",
+        "amount"
+      ],
+      "title": "Transfer",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "actions": {
+      "items": {
+        "$ref": "#/$defs/Action"
+      },
+      "title": "Actions",
+      "type": "array"
+    },
+    "actors": {
+      "minProperties": 1,
+      "patternProperties": {
+        "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+          "$ref": "#/$defs/Actor"
+        }
+      },
+      "title": "Actors",
+      "type": "object"
+    },
+    "check_cost": {
+      "default": 2,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Check Cost",
+      "type": "integer"
+    },
+    "controls": {
+      "$ref": "#/$defs/Controls"
+    },
+    "edges": {
+      "items": {
+        "$ref": "#/$defs/Edge"
+      },
+      "title": "Edges",
+      "type": "array"
+    },
+    "false_cost": {
+      "default": 2,
+      "maximum": 10,
+      "minimum": 0,
+      "title": "False Cost",
+      "type": "number"
+    },
+    "focus": {
+      "anyOf": [
+        {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            }
+          ],
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Focus"
+    },
+    "noise": {
+      "default": [
+        1,
+        1,
+        1
+      ],
+      "maxItems": 3,
+      "minItems": 3,
+      "prefixItems": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        }
+      ],
+      "title": "Noise",
+      "type": "array"
+    },
+    "rounds": {
+      "minimum": 1,
+      "title": "Rounds",
+      "type": "integer"
+    },
+    "runtime": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RuntimeOptions"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "send_cost": {
+      "default": 1,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Send Cost",
+      "type": "integer"
+    },
+    "signal_count": {
+      "default": 2,
+      "minimum": 2,
+      "title": "Signal Count",
+      "type": "integer"
+    },
+    "theory": {
+      "$ref": "#/$defs/Theory"
+    }
+  },
+  "required": [
+    "rounds",
+    "actors"
+  ],
+  "title": "ScenarioTemplate",
+  "type": "object"
+}
