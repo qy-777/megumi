@@ -156,7 +156,71 @@ __all__ = ["SANDBOX_ENV", "SandboxLimits", "LIMITS", "configure_from_env",
            "call_with_timeout"]
 
 
-def enforce_shape(s):
+def _menu_bound(actions, gates):
+    """Upper bound simultaneous alternatives for ANY state, including after a fork."""
+    # On each field, sweep half-open [at_least, below) intervals. Missing
+    # constraints always count. Other predicates can only remove choices.
+    # Never assume a particular clock, progression, or distribution of state.
+    events = {}
+    for action in actions:
+        gate = gates.get(action.id)
+        if gate:
+            for key in gate.at_least.keys() & gate.below.keys():
+                lo, hi = gate.at_least[key], gate.below[key]
+                if lo < hi:
+                    events.setdefault(key, []).extend(((lo, 1), (hi, -1)))
+    bound = len(actions)
+    for points in events.values():
+        peak = count = len(actions) - len(points) // 2
+        for _, delta in sorted(points):  # Ends precede starts at equal values.
+            count += delta
+            peak = max(peak, count)
+        bound = min(bound, peak)
+    return bound
+
+
+def _bounded_phases(s, pool, steps):
+    """Extra sandbox envelope for declarative, single-choice phased worlds."""
+    rt = s.runtime
+    if not rt or len(rt.phases) < 2 or steps > LIMITS.max_turns:
+        return False
+    if len(pool) > 128 or s.signal_count > 96 or len(s.edges) > 32:
+        return False
+    # Include absorbing contact, even for a deterministic channel. Bound
+    # both allocation per layer and cumulative matrix work across steps.
+    cells = max(1, len(s.edges)) * (s.signal_count + 1)**2
+    if cells > 65536 or cells * steps > 524288:
+        return False
+    if rt.channel_modifiers and 'channel' in rt.observation:
+        return False
+    # The kernel scans all action IDs before intersecting the seat mask.
+    if len(pool) * len(s.actors) * steps > 64 * 12 * LIMITS.max_turns:
+        return False
+    work = [a for a in pool if not a.silent]
+    if len(pool) - len(work) != 1 or any(not isinstance(a.cost, dict) for a in work):
+        return False
+    axes = {k for a in pool if isinstance(a.cost, dict) for k in a.cost}
+    for name, actor in s.actors.items():
+        if not isinstance(actor.budget, dict):
+            return False
+        axes.update(actor.budget)
+        if len(axes) > 8:
+            return False
+        owned = set(s.actor_actions(name))
+        choices = [a for a in work if a.id in owned]
+        # A common positive resource exhausted by every choice precludes
+        # all pairs and repeats. Standard gains are zero, renewal only
+        # cancels consumption, and budget clamps cannot increase capacity.
+        if choices and not any(
+                amount > 0 and all(a.cost.get(axis, 0) >= amount for a in choices)
+                for axis, amount in actor.budget.items()):
+            return False
+        if _menu_bound(choices, rt.availability) > 12:
+            return False
+    return True
+
+
+def enforce_shape(s, *, standard=True):
     # Keep the original envelope for small graphs. Bound dense worlds by
     # physical edge-steps and matrix cells as well as absolute fan-out.
     edges=len(s.edges)
@@ -165,5 +229,11 @@ def enforce_shape(s):
         raise SandboxLimitError('sandbox_limit_exceeded',
             'dense world exceeds 64 edges, 512 edge-steps or 32768 matrix cells per layer',
             status=400,field_path='edges',edges=edges,steps=steps)
-    if (len(s.actors)>12 or len(s.action_pool())>64 or s.signal_count>32):
+    pool = s.action_pool()
+    if len(s.actors)>12:
         raise SandboxLimitError('sandbox_limit_exceeded','sandbox world size exceeded',status=400)
+    if len(pool)>64 or s.signal_count>32:
+        if not standard or not _bounded_phases(s, pool, steps):
+            raise SandboxLimitError('sandbox_limit_exceeded',
+                'sandbox world size exceeded: cannot bound phased menus or channel work',
+                status=400, actions=len(pool), signals=s.signal_count, edges=edges, steps=steps)
