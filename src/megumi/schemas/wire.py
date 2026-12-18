@@ -2,6 +2,8 @@
 from typing import Literal, Annotated
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from .continuation import Transfer
+from .initial import INITIAL_BYTES, check_initial
+from pydantic import field_validator
 
 Digest = Annotated[str, Field(pattern="^[0-9a-f]{32}$")]
 Index = Annotated[int, Field(ge=0)]
@@ -91,8 +93,15 @@ class ReplayV1(Contract):
 
 class ReplayV2(ReplayV1):
     version: Literal[2]
-    initial: dict[str, float]
-    overrides: dict[str, float]
+    initial: dict[str, float] = Field(json_schema_extra={'x-compact-json-bytes':INITIAL_BYTES})
+    overrides: dict[str, float] = Field(max_length=128)
+
+    @field_validator("initial",mode="before")
+    @classmethod
+    def bound_initial(cls,value):
+        check_initial(value)
+        return value
+
     settings: dict[str, float] = Field(max_length=0)
     fingerprint: Digest
     rng_version: Literal[2] = 2

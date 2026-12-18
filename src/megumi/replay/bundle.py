@@ -123,6 +123,8 @@ class ReplayBundle:
         if raw.get('version') in (2,3,4):
             fields=('version','initial','settings','overrides','fingerprint')
             extension={k:raw.get(k) for k in fields}
+            from megumi.schemas.initial import check_initial
+            check_initial(extension['initial'])
             if extension['settings'] != {}:
                 raise ValueError('host settings cannot be applied during replay')
             if 'rng_version' in raw:
@@ -166,7 +168,7 @@ class ReplayBundle:
                 extension['analysis']=attachment
             if not re.fullmatch('[0-9a-f]{32}',str(extension['fingerprint'])):
                 raise ValueError('invalid fingerprint')
-            for k in fields[1:-1]:
+            for k in ('settings','overrides'):
                 d=extension[k]
                 if not isinstance(d,dict) or len(d)>128 or any(
                         type(x) not in (int,float) or not math.isfinite(x) for x in d.values()):

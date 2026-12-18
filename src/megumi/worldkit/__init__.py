@@ -1,7 +1,9 @@
 """Optional, data-only authoring compiler and local policies for v2 worlds."""
 
+from ._arbitration import arbitration_for
 from ._channels import evidence_for
 from ._compile import compile_world
+from ._planning import plan_route
 from ._policy import Local, mission_id, objectives, policies_for, streams_for
 from ._project import (
     ProjectProblem,
@@ -18,6 +20,7 @@ __all__ = [
     "Local",
     "Problem",
     "ProjectProblem",
+    "arbitration_for",
     "assemble_project",
     "authoring_spec",
     "check",
@@ -26,6 +29,7 @@ __all__ = [
     "evidence_for",
     "mission_id",
     "objectives",
+    "plan_route",
     "policies_for",
     "relation_events_for",
     "relations_for",

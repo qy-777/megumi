@@ -1237,6 +1237,19 @@
           "title": "Legs",
           "type": "array"
         },
+        "lottery_key": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lottery Key"
+        },
         "previous": {
           "patternProperties": {
             "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
@@ -2304,7 +2317,8 @@
             }
           },
           "title": "Initial State",
-          "type": "object"
+          "type": "object",
+          "x-compact-json-bytes": 7681
         },
         "links": {
           "items": {
@@ -2464,6 +2478,31 @@
           "minimum": 0,
           "title": "Tokens",
           "type": "integer"
+        },
+        "visible_equal": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "patternProperties": {
+                "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "title": "Visible Equal",
+          "type": "object"
         },
         "visible_fields": {
           "patternProperties": {

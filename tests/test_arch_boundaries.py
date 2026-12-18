@@ -44,6 +44,12 @@ def test_source_dependencies():
                     assert root in sys.stdlib_module_names, (loc, name)
                 elif root == "megumi":
                     assert rest.split(".")[0] in ALLOWED[relative.parts[1]], (loc, name)
+                elif root == "networkx":
+                    # Optional offline graph search belongs only to the author planner.
+                    assert relative.as_posix() == "megumi/worldkit/_planning", loc
+                    assert any(isinstance(fn,ast.FunctionDef) and fn.name=="plan_route" and
+                               any(getattr(x,"lineno",None)==node.lineno for x in ast.walk(fn))
+                               for fn in ast.parse(path.read_text(encoding="utf8")).body), loc
                 else:
                     assert root in EXTERNAL, (loc, name)
 
@@ -58,7 +64,8 @@ def test_kernel_is_standalone():
 def test_optional_packages_not_required():
     subprocess.run([sys.executable, "-I", "-c",
                     "import sys\n"
-                    "for pkg in ('httpx', 'fastapi', 'sqlite3'): sys.modules[pkg] = None\n"
+                    "for pkg in ('httpx', 'fastapi', 'sqlite3', 'networkx'): sys.modules[pkg] = None\n"
+                    "import megumi.worldkit\n"
                     "from megumi import *\n"
                     "world = World.load('examples/minimal.yaml')\n"
                     "game = world.session(42)\n"

@@ -206,7 +206,7 @@ class SocialRules(Model):
 from megumi.schemas.structures import Systems, expand
 
 
-from .initial import Factor, validate_factors
+from .initial import INITIAL_BYTES, Factor, validate_factors
 
 
 class RuntimeOptions(Model):
@@ -217,6 +217,7 @@ class RuntimeOptions(Model):
     channel_modifiers: list[ChannelModifier] = Field(default_factory=list,max_length=64)
     observed_routes: dict[Key,Key] = Field(default_factory=dict)
     visible_fields: dict[Key,list[Key]] = Field(default_factory=dict)
+    visible_equal: dict[Key,dict[Key,tuple[Key,float]]] = Field(default_factory=dict)
     availability: dict[Key,Availability] = Field(default_factory=dict)
     effects: list[OutcomeRule] = Field(default_factory=list,max_length=4096)
     renewable: list[Key] = Field(default_factory=list)
@@ -243,7 +244,7 @@ class RuntimeOptions(Model):
     channels: dict[Key,list[Key]] = Field(default_factory=dict)
     observation: list[Literal['resources','objective','channel']] = Field(default_factory=list)
     continuation: dict[Key,Key] = Field(default_factory=dict)
-    initial_state: dict[Key,float] = Field(default_factory=dict)
+    initial_state: dict[Key,float] = Field(default_factory=dict,json_schema_extra={'x-compact-json-bytes':INITIAL_BYTES})
     calls: int = Field(default=64,ge=0,le=512)
     tokens: int = Field(default=64000,ge=0,le=1000000)
 
@@ -412,13 +413,16 @@ class ScenarioTemplate(Model):
                         authorizations.update(exchange.previous.values())
                     if speech & authorizations:
                         raise ValueError('speech_actions must be separate from transfer and exchange authorizations')
-            if rt.initial_distribution:
-                validate_factors(self)
+            validate_factors(self)
             if rt.observed_routes.keys()-rt.groups.keys():
                 raise ValueError('unknown observation group')
             if rt.visible_fields.keys()-self.actors.keys() or any(
                     set(keys)-rt.initial_state.keys() for keys in rt.visible_fields.values()):
                 raise ValueError('unknown seat or visible state field')
+            for who,flags in rt.visible_equal.items():
+                if (who not in rt.visible_fields or len(flags)>128 or flags.keys() & rt.initial_state.keys()
+                        or any(k not in rt.visible_fields[who] for k,_ in flags.values())):
+                    raise ValueError('visible_equal requires projected sources, fresh labels and <=128 flags per seat')
             for rule in rt.channel_modifiers:
                 if not any(rule.matches(e.source,e.target) for e in self.edges):
                     raise ValueError('channel_modifiers requires a matching directed edge')

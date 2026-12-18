@@ -20,6 +20,9 @@ def compile_world(d):
     """Return (World, ordered seat names, per-seat action descriptors, signal table)."""
     d = resolve(d)
     _validate(d)
+    from ._arbitration import tickets
+
+    arbitration = tickets(d)
     roles = d["people"]
     names = ["r" + str(p["id"]) for p in roles]
     locations = [p["id"] for p in d["places"]]
@@ -168,7 +171,7 @@ def compile_world(d):
 
     for n, p in zip(names, roles):
         actors[n] = {
-            "stable_actor_id": n,
+            "stable_actor_id": p.get("key", n),
             "actions": [],
             "budget": {"slot": slots, "energy": p["energy"]},
         }
@@ -376,7 +379,7 @@ def compile_world(d):
                     "consent": {n: take},
                     "previous": {seller: offer},
                     "legs": legs,
-                    "priority": 1 if r["id"] == o["preferred"] else 0,
+                    **arbitration[i, r["id"]],
                     "exclusive_group": "quote" + str(a["id"]),
                     "completed": done,
                     "receipts": True,
@@ -737,7 +740,16 @@ def compile_world(d):
 
         raw = lower_space(raw, d, menu, locations)
     if extended:
-        check(sum(map(len, menu.values())) <= 64, "actions", "expanded menu exceeds 64 variants")
+        if "routes" not in d:
+            # Direct movement is one owner-bound family per destination.
+            families = runtime.setdefault("systems", {}).setdefault("families", {})
+            for choices in menu.values():
+                for aid, desc in choices.items():
+                    if desc["kind"] == "move":
+                        families.setdefault(f"move{desc['index']}", []).append(aid)
+        check(len(edges) <= 64, "actions", f"{len(edges)} possible delivery edges exceed 64")
+        for who, choices in menu.items():
+            check(len(choices) < 64, "actions", f"{who} actions plus idle exceed 64")
     if pairs:
         raw["blueprint"] = {"pairs": pairs}
     for n, p in zip(names, roles):
@@ -755,6 +767,9 @@ def compile_world(d):
                     "people",
                     "forecast has no matching action for this seat",
                 )
+    from ._routes import compact_locations
+
+    compact_locations(raw, menu, locations)
     try:
         w = World.from_yaml(json.dumps(raw, allow_nan=False))
     except ValueError as exc:

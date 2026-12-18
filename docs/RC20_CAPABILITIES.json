@@ -1,0 +1,162 @@
+{
+  "format": "megumi-worldkit/1",
+  "sdk": "2.0.0rc20",
+  "entry": "megumi.worldkit.authoring_spec",
+  "featureCheck": "Check authoring_spec().get('capabilities', {}).get(key, False). See append for modules, extended for scale and routeWindows for optional planner requirements.",
+  "instructions": "MIGRATION.md",
+  "contract": "authoring_spec.json",
+  "topics": {
+    "modules": {
+      "api": [
+        "assemble_project",
+        "validate_project",
+        "source_for"
+      ],
+      "read": [
+        "append",
+        "references",
+        "minusOne",
+        "limits"
+      ],
+      "example": "project.files.json",
+      "verify": "project.vectors.json",
+      "negative": "missing"
+    },
+    "peerBinding": {
+      "read": [
+        "peerBinding",
+        "fields.rules"
+      ],
+      "verify": "project.vectors.json",
+      "negative": "stale"
+    },
+    "routes": {
+      "read": [
+        "fields.routes",
+        "counts.routes"
+      ],
+      "example": "project.json",
+      "verify": "project_probe.py"
+    },
+    "diagnostics": {
+      "api": [
+        "policies_for"
+      ],
+      "read": [
+        "fields.rules",
+        "fields.checks"
+      ],
+      "verify": "project.vectors.json",
+      "visibility": "authorized host only"
+    },
+    "channels": {
+      "read": [
+        "fields.channels",
+        "fields.shifts",
+        "channels"
+      ],
+      "example": "invitation.files.json",
+      "verify": "channels.vectors.json",
+      "negative": "rename",
+      "limits": "Directed task only for shifts. One target symbol per source. No cross-audience shift."
+    },
+    "evidence_for": {
+      "api": [
+        "evidence_for"
+      ],
+      "example": "funding.files.json",
+      "verify": "channels_probe.py",
+      "visibility": "One authorized info only. Contact excludes content. Silence is not evidence."
+    },
+    "scale": {
+      "read": [
+        "extended"
+      ],
+      "example": "work.json",
+      "verify": "work_probe.py",
+      "limits": "Per-seat and delivery bounds, factored workloads and real replay byte checks. Compile in target environment."
+    },
+    "relations": {
+      "api": [
+        "relations_for",
+        "relation_events_for"
+      ],
+      "example": "relations.json",
+      "verify": "relations_probe.py"
+    },
+    "utility": {
+      "api": [
+        "utility_for",
+        "estimates_for"
+      ],
+      "example": "utility.json",
+      "verify": "utility_probe.py"
+    },
+    "routeWindows": {
+      "read": [
+        "routeWindows",
+        "fields.routes"
+      ],
+      "example": "windows.json",
+      "negative": "late.json misses presence at step 15",
+      "verify": "work_probe.py"
+    },
+    "plan_route": {
+      "api": [
+        "plan_route"
+      ],
+      "read": [
+        "routeWindows"
+      ],
+      "example": "windows.json",
+      "verify": "work.vectors.json",
+      "limits": "Author extra NetworkX, explicit routes only. Movement and waits only."
+    },
+    "exchangeLottery": {
+      "api": [
+        "arbitration_for"
+      ],
+      "read": [
+        "exchangeLottery",
+        "fields.people",
+        "fields.offer"
+      ],
+      "example": "market.json",
+      "verify": "work_probe.py",
+      "negative": "remove people.1.key",
+      "visibility": "host authorization for potential order, own receipts in player view"
+    },
+    "arbitration_for": {
+      "api": [
+        "arbitration_for"
+      ],
+      "read": [
+        "exchangeLottery"
+      ],
+      "example": "twin.json",
+      "verify": "work.vectors.json"
+    },
+    "compactLocations": {
+      "read": [
+        "extended"
+      ],
+      "example": "windows.json",
+      "verify": "work_probe.py"
+    },
+    "factoredMenus": {
+      "read": [
+        "extended"
+      ],
+      "example": "work.json",
+      "verify": "work_probe.py"
+    },
+    "initialPayload": {
+      "read": [
+        "extended"
+      ],
+      "example": "payload.json",
+      "verify": "work_probe.py",
+      "negative": "Oversize initial payload rejected before execution"
+    }
+  }
+}

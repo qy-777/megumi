@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from math import isfinite
 
+from megumi.schemas.structures import lottery_rank
 from megumi.kernel.defaults import ScopeVisibility
 from megumi.kernel.protocols import StatePatch, VisibilityPlan, ObjectiveVector
 
@@ -46,7 +47,15 @@ def settle_exchanges(sys, ctx, events, before, updates, rows, names):
     available = opening.copy()
     balances = opening.copy()
     settled_groups = set()
-    for name, rule in sorted(sys.exchanges.items(), key=lambda item:(-item[1].priority,item[0])):
+    def order(item):
+        name,rule=item
+        key=rule.lottery_key or sys._auto_draws.get(name)
+        draw=''
+        if key:
+            seed=ctx.rng.streams[0] if ctx.rng.streams else ctx.rng.master_seed
+            draw=lottery_rank(seed,ctx.rng.episode_id,ctx.t,key)
+        return -rule.priority,draw,key or name
+    for name, rule in sorted(sys.exchanges.items(), key=order):
         if not (current.intersection(rule.consent.items()) or previous.intersection(rule.previous.items())):
             continue
         if rule.completed and before[rule.completed]:

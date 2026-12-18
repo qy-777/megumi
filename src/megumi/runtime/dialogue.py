@@ -117,6 +117,8 @@ def project(b,ctx,i,rows):
     if opts.visible_fields:
         name=b.meta['compiler'].names[i]
         info['visible']={k:ctx.world_state.state[k] for k in opts.visible_fields.get(name,())}
+        for alias,(source,value) in opts.visible_equal.get(name,{}).items():
+            info['visible'][alias]=float(info['visible'][source]==value)
         if ctx.t>start:
             info['previous']=[e.action_id for e in ctx.history[-1].events.get(i,())]
     if opts.phases:

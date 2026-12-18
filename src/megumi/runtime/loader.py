@@ -106,6 +106,8 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
     if scenario.runtime and not scenario.runtime.social:
         physical['runtime'].pop('social', None)
     if scenario.runtime:
+        if not scenario.runtime.visible_equal:
+            physical['runtime'].pop('visible_equal')
         if scenario.runtime.cycle_renewable:
             physical['runtime']['cycle_renewable'].sort()
         else:
@@ -120,6 +122,11 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
         if scenario.runtime.systems is None:
             physical['runtime'].pop('systems')
         else:
+            if scenario.runtime.systems._auto_draws:
+                physical['runtime']['systems']['implicit_lottery']='v1'
+            for exchange in physical['runtime']['systems'].get('exchanges',{}).values():
+                if exchange['lottery_key'] is None:
+                    exchange.pop('lottery_key')
             for process in physical['runtime']['systems']['processes']:
                 for key in ('at_least','below','success_add','failure_add','cancel_add'):
                     if not process[key]:

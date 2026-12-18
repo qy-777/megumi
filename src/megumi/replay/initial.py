@@ -72,6 +72,9 @@ def initialize(b, seed, episode, streams):
 
 def verify_initial(b, bundle):
     ext = bundle.extension or {}
+    if "initial" in ext:
+        from megumi.schemas.initial import check_initial
+        check_initial(ext["initial"], steps=b.rounds)
     given = ext.get('sampling')
     resolved, expected = initialize(b, bundle.master_seed, bundle.episode_id,
                                     given['streams'] if given else None)

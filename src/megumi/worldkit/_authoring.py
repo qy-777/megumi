@@ -2,6 +2,8 @@
 
 from copy import deepcopy
 
+from megumi.schemas.initial import INITIAL_BYTES, INITIAL_WORK
+
 from ._channels import LAYERS, MAX_CELLS, MAX_ROWS, MAX_SHIFTS
 from ._routes import MAX_ROUTES
 from ._validation import BASE, BOUNDS, KINDS, OBJECTLESS, check
@@ -15,11 +17,11 @@ _FIELDS = {
     ),
     "channels": ("source target", "detection disclosure shifts"),
     "shifts": ("from to", "out base in"),
-    "routes": ("id source target cost", "duration travelers"),
+    "routes": ("id source target cost", "duration travelers firstStep lastStep"),
     "places": ("id", "name image"),
     "people": (
         "id start energy goal chance",
-        "name team mode strict mission motives reception rules strategy utility forecasts opening normal other endings estimates image art cues",
+        "key name team mode strict mission motives reception rules strategy utility forecasts opening normal other endings estimates image art cues",
     ),
     "actions": (
         "id kind owners targets cost gain place public near follow",
@@ -44,7 +46,7 @@ _FIELDS = {
     "needs": ("person action", ""),
     "changes": ("meter who on delta", ""),
     "process": ("duration meter minimum cancel failure cancelGain", ""),
-    "offer": ("seller give get preferred amount price", "acceptPlace"),
+    "offer": ("seller give get preferred amount price", "acceptPlace arbitration priorities"),
     "pledge": ("from to asset amount wait reply term priority claim", ""),
 }
 _ARRAYS = {
@@ -160,12 +162,35 @@ def spec():
         {
             "capabilities": {
                 "channels": True,
+                "routeWindows": True,
+                "plan_route": True,
+                "exchangeLottery": True,
+                "arbitration_for": True,
+                "compactLocations": True,
+                "factoredMenus": True,
                 "evidence_for": True,
                 "peerBinding": True,
                 "routes": True,
                 "diagnostics": True,
                 "relations": True,
                 "utility": True,
+            },
+            "routeWindows": {
+                "clock": "one-based inclusive engine departure steps",
+                "fields": ["firstStep", "lastStep"],
+                "overlap": "reject per traveler and direction",
+                "arrival": "departure + duration; no recheck",
+                "planner": "author only: plan_route requires networkx and explicit routes",
+            },
+            "exchangeLottery": {
+                "arbitration": "lottery",
+                "priorities": "r<buyer.id> -> integer 0..9999, descending",
+                "default": "stable lottery for equal priorities on shared debit accounts",
+                "stableIdentity": "people.key",
+                "keyPattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                "seed": "initial",
+                "clock": "one-based settlement step",
+                "evidence": "arbitration_for + actual receipts",
             },
             "channels": {
                 "maxRows": MAX_ROWS,
@@ -197,7 +222,11 @@ def spec():
             "extended": {
                 "base": BASE,
                 "kinds": list(KINDS),
-                "maxVariants": 64,
+                "maxPerSeatIncludingIdle": 64,
+                "maxDeliveryEdges": 64,
+                "compactAboveFields": 128,
+                "maxInitialBytes": INITIAL_BYTES,
+                "maxExtendedFieldSteps": INITIAL_WORK,
                 "sparseWithChannelsOrExtendedAboveSeats": 8,
                 "requiresSandboxCheck": True,
             },

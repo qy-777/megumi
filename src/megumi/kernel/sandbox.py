@@ -268,6 +268,25 @@ def _bounded_phases(s, pool, steps):
             and peak * cells * steps <= 12 * 524288)
 
 
+def _shared_channel_work(s, steps):
+    """Bound long, factored runs using actual resident profiles and sampled rows.
+
+    Only usable together with the factored proof (<=512 deliveries). Standard
+    execution samples three rows per delivery, never multiplies matrices.
+    Reserve a full cubic pass, per-edge cue checks and full resident matrix
+    scans per step. Expanded projections and dynamic matrices stay excluded.
+    """
+    rt=s.runtime
+    if (not rt or steps<=LIMITS.max_turns or len(s.edges)>32 or
+            'channel' in rt.observation or rt.channel_modifiers):
+        return False
+    width=s.signal_count+1
+    variants=max(1,len({e.channel_key(s.actors) for e in s.edges}))
+    cells=3*variants*width**2
+    return (cells<=32768 and
+            width**3+3*len(s.edges)*width**2+cells*steps+3*width*512<=524288)
+
+
 def _factored(s, pool, steps):
     """Bound the actual per-seat scans, shared matrices and possible event work."""
     rt = s.runtime
@@ -283,7 +302,7 @@ def _factored(s, pool, steps):
         # row and no matrix products. Reserve even a cubic pass per step
         # against the existing phased workspace. Projected rows expand at
         # both endpoints and cannot be charged at the shared rate.
-        if width**3*steps>524288 or not s.shared_identity():
+        if (width**3*steps>524288 or not s.shared_identity()) and not _shared_channel_work(s,steps):
             return False
         if 'channel' in rt.observation and 2*len(s.edges)*width**2>32768:
             return False
@@ -309,7 +328,7 @@ def _factored(s, pool, steps):
             prototypes.add(a.id)
     if len(prototypes)>64 or len(pool)-len(work)!=1:
         return False
-    cells = width**2 if wide else len({e.channel_key(s.actors) for e in s.edges})*width**2
+    cells = width**2 if wide and s.shared_identity() else len({e.channel_key(s.actors) for e in s.edges})*width**2
     if cells>32768 or cells*steps>524288:
         return False
     # Never infer reachability from initial conditions or one sampled history.
@@ -358,7 +377,8 @@ def _long_work(s,pool,steps,standard):
     active={n:steps for n in s.actors}
     if rt and rt.phases:
         active={n:s.rounds*sum(n in phase.active for phase in rt.phases) for n in s.actors}
-    bound('matrix_cells',max(1,len(s.edges))*(s.signal_count+1)**2*steps,524288)
+    if not (_shared_channel_work(s,steps) and _factored(s,pool,steps)):
+        bound('matrix_cells',max(1,len(s.edges))*(s.signal_count+1)**2*steps,524288)
     bound('menu_scans',len(pool)*sum(active.values()),131072)
     scans=events=deliveries=0
     single=(not any(isinstance(a.budget,dict) for a in s.actors.values())

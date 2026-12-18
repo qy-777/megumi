@@ -617,32 +617,29 @@ def _validate(d):
         from ._channels import profiles
 
         profiles(d)
+    # Count pair instances separately from concrete definitions. Pair families
+    # already have a native prototype/seat/fanout proof in sandbox.enforce_shape.
     if any(len(d[k]) > v for k, v in BASE.items()):
-        # Bound expansion before allocating menu/state rows. Route costs are
-        # charged per traveler even if origin conditions are mutually exclusive.
-        work = (
-            sum(len(r.get("travelers") or people) for r in d["routes"])
-            if "routes" in d
-            else len(people) * len(locations)
-        )
-        for a in d["actions"]:
-            if a["kind"] == "deal":
-                work += 1 + 2 * len(a["owners"])  # offer plus take/pass
-                continue
+        work = 0
+        for i, a in enumerate(d["actions"]):
+            owners = a["owners"] or people
             if a["kind"] == "pledge":
                 work += 6 + int(a["pledge"]["claim"])
-                continue
-            variants = max(1, len(a.get("checks", []))) if a.get("anyCheck") else 1
-            for owner in a["owners"] or people:
-                peers = len(set(a["targets"] or people) - {owner})
-                if a["kind"] == "ask":
-                    # Reverse yes/no, optional finish, hold and two delayed answers.
-                    work += peers * (variants + 2 + int(a["follow"]) + (3 if a.get("hold") else 0))
-                else:
-                    if a.get("process", {}).get("cancel"):
-                        work += 1
-                    work += variants * len(a.get("sizes", [1])) * (peers if a.get("directed") else 1)
-        check(work <= 64, "actions", f"extended profile: {work} movement and action variants exceed 64")
+            elif a["kind"] == "deal":
+                work += 1 + 2 * len(owners)
+            else:
+                count = max(1, len(a.get("checks", []))) if a.get("anyCheck") else 1
+                for owner in owners:
+                    peers = len(set(a["targets"] or people) - {owner})
+                    if a["kind"] == "ask":
+                        work += peers * (count + 2 + int(a["follow"]) + 3 * bool(a.get("hold")))
+                    else:
+                        work += count * len(a.get("sizes", [1])) * (peers if a.get("directed") else 1)
+                        work += bool(a.get("process", {}).get("cancel"))
+            check(work <= 64 * 12, f"actions.{i}", "expanded actions exceed 64 per seat workspace")
+    from ._arbitration import tickets
+
+    tickets(d)
     return d
 
 

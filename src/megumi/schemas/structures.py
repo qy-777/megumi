@@ -1,6 +1,6 @@
 """Optional world declarations. Every runtime rule refers to canonical IDs."""
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 Name = Annotated[str, Field(pattern=r'^[a-zA-Z][a-zA-Z0-9_]{0,31}$')]
 Positive = Annotated[float, Field(gt=0)]
@@ -64,7 +64,14 @@ class Leg(Spec):
     amount: float = Field(gt=0, strict=True, le=2**53-1)
 
 
+def lottery_rank(seed,episode,t,key):
+    """Domain-separated 256-bit ticket. No dependence on traversal or display order."""
+    from hashlib import sha256
+    return sha256(f"megumi-lottery-v1|{seed}|{episode}|{t}|{key}".encode()).hexdigest()
+
+
 class Exchange(Spec):
+    lottery_key: Name | None = None
     exclusive_group: Name | None = None
     completed: Name | None = None
     receipts: bool = Field(default=False, strict=True)
@@ -126,6 +133,33 @@ class Estimate(Spec):
 
 
 class Systems(Spec):
+    _auto_draws: dict = PrivateAttr(default_factory=dict)
+
+    def prepare_draws(self,s):
+        # Raw SDK documents may not carry authoring keys. In that case a
+        # tied debit is identified by the stable participants and consent
+        # actions, never by the exchange registry's display/sort key.
+        scopes={}
+        for name,r in self.exchanges.items():
+            targets={("account",leg.source) for leg in r.legs}
+            if r.exclusive_group:
+                targets.add(("group",r.exclusive_group))
+            for scope in targets:
+                scopes.setdefault((scope,r.priority),set()).add(name)
+        self._auto_draws={}
+        for contenders in scopes.values():
+            if len(contenders)<2:
+                continue
+            for name in contenders:
+                r=self.exchanges[name]
+                if not r.lottery_key:
+                    self._auto_draws[name]="|".join(
+                        f"{when}:{key}:{act}" for when,consent in
+                        (("now",r.consent),("previous",r.previous))
+                        for key,act in sorted((s.actors[n].stable_actor_id or n,a) for n,a in consent.items()))
+        if len(set(self._auto_draws.values()))!=len(self._auto_draws):
+            raise ValueError("ambiguous exchange authorization: supply distinct lottery_key values")
+
     discovery: Literal['independent','common','opposed']='independent'
     shared_expression: list[Name]=Field(default_factory=list)
     entities: dict[Name,Name]=Field(default_factory=dict)
@@ -234,6 +268,9 @@ class Systems(Spec):
                 raise ValueError(f'{key}: account requires a seat and numeric stock')
         reserved=stocks | self.accounts.keys()
         used = {(actor,aid):None for actor,aid,_,_ in claims}
+        lottery_keys = [e.lottery_key for e in self.exchanges.values() if e.lottery_key]
+        if len(lottery_keys)!=len(set(lottery_keys)):
+            raise ValueError("duplicate exchange lottery key")
         for name, exchange in self.exchanges.items():
             if key:=exchange.completed:
                 if key in reserved or state.get(key)!=0 or key in rt.continuation.values():
@@ -256,6 +293,7 @@ class Systems(Spec):
                 if (not src or not dst or leg.source==leg.target or src.asset!=dst.asset
                         or src.owner not in authorization):
                     raise ValueError(f'{name}: invalid asset, account or missing owner consent')
+        self.prepare_draws(s)
         if self.commitments:
             self.check_commitments(s,actions,{aid for _,aid in used})
         for p in self.processes:

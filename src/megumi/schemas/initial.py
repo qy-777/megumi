@@ -50,11 +50,44 @@ def ordered(factors):
             pending.remove(k)
 
 
+# Previous worst-case compact JSON envelope: 128 fields, 32 ASCII
+# bytes per key, 24 for a finite binary64, two quotes, colon, comma.
+INITIAL_BYTES = 1 + 128*(32+24+4)
+INITIAL_WORK = 131072
+
+
+def check_initial(state, *, steps=None, reserve=None):
+    """Validate the same bounded numeric payload at compilation and wire entry."""
+    import math
+    import re
+    if not isinstance(state,dict):
+        raise ValueError("invalid replay parameters: initial must be a mapping")
+    size = 1 if state else 2
+    for k,v in state.items():
+        if (type(k) is not str or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,31}',k) or
+                type(v) not in (int,float) or (type(v) is int and v.bit_length()>1024)):
+            raise ValueError("invalid replay parameters: expected initial name and finite number")
+        try:
+            x=float(v)
+        except OverflowError as exc:
+            raise ValueError("invalid initial number") from exc
+        if not math.isfinite(x):
+            raise ValueError("invalid replay parameters: nonfinite initial value")
+        width=max(len(repr(x)),len(str(v)))
+        if reserve:
+            width=max(width,reserve.get(k,0))
+        size+=len(k)+4+width
+        if size>INITIAL_BYTES:
+            raise ValueError(f"initial payload exceeds {INITIAL_BYTES} compact JSON bytes")
+    if steps and len(state)>128 and len(state)*steps>INITIAL_WORK:
+        raise ValueError(f"initial field-steps exceed {INITIAL_WORK}")
+    return size
+
+
 def validate_factors(world):
     rt = world.runtime
     factors = rt.initial_distribution
-    if len(rt.initial_state) > 128:
-        raise ValueError('initial state exceeds replay capacity')
+    reserve = {k:24 for k in rt.continuation.values()}
     writers = set()
     for key in ordered(factors):
         factor = factors[key]
@@ -75,6 +108,8 @@ def validate_factors(world):
                     raise ValueError(f'{key}: undeclared initial field')
                 if item.state.keys() & (rt.imports.keys() | set(rt.continuation.values())):
                     raise ValueError(f'{key}: continuation overlaps sampled state')
+                for field,value in item.state.items():
+                    reserve[field]=max(reserve.get(field,0),len(repr(value)))
                 if rt.systems:
                     for field, value in item.state.items():
                         if field not in rt.systems.accounts and field in rt.systems.protected_fields():
@@ -91,3 +126,12 @@ def validate_factors(world):
         if writers & targets:
             raise ValueError(f'{key}: multiple writers')
         writers.update(targets)
+    state=dict(rt.initial_state)
+    for k in rt.continuation.values():
+        state.setdefault(k,0.)
+    steps=world.rounds*max(1,len(rt.phases))
+    check_initial(state, steps=steps, reserve=reserve)
+    if len(state)>128:
+        projections=sum(map(len,rt.visible_fields.values()))+sum(map(len,rt.visible_equal.values()))
+        if (len(state)+projections)*steps>INITIAL_WORK:
+            raise ValueError(f"initial and projected field-steps exceed {INITIAL_WORK}")

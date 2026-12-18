@@ -177,7 +177,8 @@
             "type": "number"
           },
           "title": "Initial",
-          "type": "object"
+          "type": "object",
+          "x-compact-json-bytes": 7681
         },
         "interventions": {
           "items": {
@@ -198,6 +199,7 @@
           "additionalProperties": {
             "type": "number"
           },
+          "maxProperties": 128,
           "title": "Overrides",
           "type": "object"
         },
@@ -350,7 +352,8 @@
             "type": "number"
           },
           "title": "Initial",
-          "type": "object"
+          "type": "object",
+          "x-compact-json-bytes": 7681
         },
         "interventions": {
           "items": {
@@ -371,6 +374,7 @@
           "additionalProperties": {
             "type": "number"
           },
+          "maxProperties": 128,
           "title": "Overrides",
           "type": "object"
         },
@@ -551,7 +555,8 @@
             "type": "number"
           },
           "title": "Initial",
-          "type": "object"
+          "type": "object",
+          "x-compact-json-bytes": 7681
         },
         "integrity": {
           "pattern": "^[a-f0-9]{64}$",
@@ -577,6 +582,7 @@
           "additionalProperties": {
             "type": "number"
           },
+          "maxProperties": 128,
           "title": "Overrides",
           "type": "object"
         },
