@@ -26,8 +26,44 @@ class PlanSpace:
 
     @classmethod
     def restore(cls, data):
-        return cls(data['budget'],{a:data['costs'][a] for a in data['order']},
-                   data['idle'],data['mutex'],data.get('limits'))
+        """Validate a projected description. The session remains authoritative."""
+        from decimal import InvalidOperation
+        from math import isfinite
+
+        def names(row):
+            if not isinstance(row,(list,tuple)) or any(type(a) is not str or not a for a in row):
+                raise ValueError('invalid plan action list')
+            return tuple(row)
+
+        def resources(row):
+            if not isinstance(row,(list,tuple)) or not row or any(type(v) is not str for v in row):
+                raise ValueError('invalid plan vector')
+            result = tuple(map(Decimal,row))
+            if any(not v.is_finite() or v<0 or not isfinite(float(v)) or
+                   Decimal(str(float(v)))!=v for v in result):
+                raise ValueError('invalid plan resource')
+            return result
+
+        required = {'budget','order','costs','idle','mutex'}
+        if not isinstance(data,dict) or not required<=data.keys() or data.keys()-required-{'limits'}:
+            raise ValueError('invalid plan description')
+        order, idle = names(data['order']), names(data['idle'])
+        limits, costs = data.get('limits',{}), data['costs']
+        if (not isinstance(costs,dict) or not isinstance(limits,dict)
+                or not isinstance(data['mutex'],(list,tuple))
+                or len(set(order+idle))!=len(order)+len(idle) or set(order)!=costs.keys()
+                or limits.keys()-costs.keys() or any(type(n) is not int or n<=0 for n in limits.values())
+                or any(set(names(group))-costs.keys() for group in data['mutex'])):
+            raise ValueError('inconsistent plan description')
+        try:
+            budget = resources(data['budget'])
+            rows = {a:resources(costs[a]) for a in order}
+        except (InvalidOperation,OverflowError) as exc:
+            raise ValueError('invalid plan number') from exc
+        if any(len(row)!=len(budget) or (not any(row) and a not in limits)
+               or any(v>x for v,x in zip(row,budget)) for a,row in rows.items()):
+            raise ValueError('inconsistent plan costs')
+        return cls(budget,rows,idle,data['mutex'],limits)
 
     @property
     def singles(self):
@@ -37,6 +73,8 @@ class PlanSpace:
         return bool(self.idle or self.order)
 
     def canonical(self, picks):
+        if not isinstance(picks,(list,tuple)):
+            return None
         if len(picks)==1 and picks[0] in self.idle:
             return tuple(picks)
         if not picks or any(not isinstance(a,str) or a not in self.costs for a in picks):
@@ -52,7 +90,7 @@ class PlanSpace:
         return tuple(a for a in self.order for _ in range(counts[a]))
 
     def __contains__(self, plan):
-        return self.canonical(plan)==tuple(plan)
+        return isinstance(plan,(list,tuple)) and self.canonical(plan)==tuple(plan)
 
     def extend(self, picks=()):
         return tuple(a for a in self.idle+self.order if self.canonical((*picks,a)))

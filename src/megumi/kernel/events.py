@@ -132,11 +132,14 @@ def legal_bundles(b, budget: ResourceVec, actor: int, t: int,
     cost/budget mask so cooldowns and prerequisites can never be bypassed by
     a bundle policy. Ordering follows the declared action order.
     """
-    mask = {a: (all(v >= 0 for v in b.cost(a, history, actor, t).values)
-                and b.cost(a, history, actor, t) <= budget) for a in b.actions}
-    if legal_mask is not None:
-        mask = {a: (ok and bool(legal_mask.get(a, False))) for a, ok in mask.items()}
-    legal = [a for a, ok in mask.items() if ok]
+    candidates = b.actions if legal_mask is None else b.meta.get('menu_ids', {}).get(actor,b.actions)
+    legal = []
+    for a in candidates:
+        if legal_mask is not None and not legal_mask.get(a,False):
+            continue
+        vec = b.cost(a, history, actor, t)
+        if all(v>=0 for v in vec.values) and vec<=budget:
+            legal.append(a)
     from .sandbox import check_deadline
     out: list = [] if actor in b.meta.get('required_actors', ()) else [()]
     idle_ids=b.meta.get('idle_ids',('idle',))
@@ -159,10 +162,24 @@ def legal_bundles(b, budget: ResourceVec, actor: int, t: int,
         groups=[tuple(x for x in g if x in legal) for g in model.mutex]
         return PlanSpace(axes,dict(paid),[a for a in legal if a in idle_ids],
                          [g for g in groups if len(g)>1], limits)
+    # A saturated resource proves that no second event can fit. Use the
+    # current post-intervention costs and budgets, never a cached world hint.
+    if 72*len(paid)<=32*1024*1024 and any(
+            all(c[k]*2>x for _,c in paid) for k,x in enumerate(axes)):
+        check_deadline()
+        return tuple(out + [(a,) for a,_ in paid])
     stack = [((),axes,0)]
     menu_bytes=0
+    remaining_work = 500000 if b.meta.get('sandbox_menu') else None
     while stack:
         prefix,left,start = stack.pop()
+        if remaining_work is not None:
+            remaining_work -= len(paid)-start
+            if remaining_work<0:
+                from .sandbox import SandboxLimitError
+                raise SandboxLimitError('sandbox_limit_exceeded',
+                    'eager plan search exceeds workspace, use runtime.compact_plans',
+                    field_path='runtime.compact_plans')
         for j in range(start,len(paid)):
             check_deadline()
             a,cost = paid[j]

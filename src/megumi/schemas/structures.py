@@ -204,11 +204,38 @@ class Space(Spec):
     paths: list[Path]=Field(min_length=1)
 
 
+FieldPattern = Annotated[str, Field(max_length=256)]
+Signal = Annotated[int, Field(ge=0, strict=True)]
+
+
+class PairFamily(Spec):
+    owners: list[Name] = Field(min_length=1)
+    targets: list[Name] = Field(min_length=1)
+    cost: dict[Name, Positive] = Field(min_length=1, max_length=8)
+    signal: Signal | dict[Name, Signal]
+    public: bool = Field(default=False, strict=True)
+    colocated: bool = Field(default=False, strict=True)
+    received: Name | None = None
+    answers: list[Name] = Field(default_factory=list, max_length=16)
+    within: int | None = Field(default=None, ge=1, strict=True)
+    remaining: int = Field(default=1, ge=1, strict=True)
+    at_least: dict[FieldPattern, float] = Field(default_factory=dict, max_length=16)
+    below: dict[FieldPattern, float] = Field(default_factory=dict, max_length=16)
+    add: dict[FieldPattern, float] = Field(default_factory=dict, max_length=16)
+    set_state: dict[FieldPattern, float] = Field(default_factory=dict, max_length=16)
+    max_per_step: int | None = Field(default=None, ge=1, strict=True)
+    mutex: bool = False
+
+    def code(self, target):
+        return self.signal[target] if self.public else self.signal
+
+
 class Blueprint(Spec):
+    pairs: dict[Name, PairFamily] = Field(default_factory=dict)
     actions: dict[Name,Family]=Field(default_factory=dict)
     space: Space | None=None
 
-def expand(raw):
+def expand(raw, protected=None):
     """Lower finite variants and directed travel to normal actions before validation."""
     if not isinstance(raw,dict) or 'blueprint' not in raw:
         return raw
@@ -312,4 +339,7 @@ def expand(raw):
                 raise ValueError('unknown traveler')
             if path.source==path.target:
                 raise ValueError('identical path endpoints')
+    if bp.pairs:
+        from .pairs import lower_pairs
+        lower_pairs(doc, bp.pairs, action, put, protected)
     return doc

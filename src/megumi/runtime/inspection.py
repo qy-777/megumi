@@ -24,7 +24,7 @@ def projection(game, actor):
                 info=player_view(b,line.history,info,game.rows))
     if actor in active:
         mask,menu=action_menu(ctx,actor)
-        result['legal']=[a for a in b.actions if mask.get(a)]
+        result['legal']=[a for a in b.meta.get('menu_ids',{}).get(actor,b.actions) if mask.get(a)]
         if hasattr(menu,'describe'):
             result['space']=menu.describe()
         else:

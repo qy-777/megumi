@@ -1,6 +1,6 @@
 """Versioned public contracts for template simulations."""
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field, model_validator, field_validator, BeforeValidator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator, field_validator, BeforeValidator
 
 Prob = Annotated[float, Field(ge=0, le=1)]
 Key = Annotated[str, Field(pattern=r'^[a-zA-Z][a-zA-Z0-9_]{0,31}$')]
@@ -114,6 +114,12 @@ class Edge(Model):
     disclosure: Prob = 1
     noise: tuple[Prob | None, Prob | None, Prob | None] | None = None
     matrices: tuple[Matrix | None, Matrix | None, Matrix | None] | None = None
+
+    def channel_key(self, actors):
+        """Within one world and controls snapshot, these determine all three layers."""
+        source, target = actors[self.source], actors[self.target]
+        return (source.expression, source.variable_noise, target.decoding, target.contact_only,
+                self.disclosure, self.noise, self.matrices)
 
 
 class Controls(Model):
@@ -237,10 +243,16 @@ class RuntimeOptions(Model):
 
 
 class ScenarioTemplate(Model):
-    @model_validator(mode='before')
+    _pair_receivers: frozenset = PrivateAttr(default_factory=frozenset)
+
+    @model_validator(mode='wrap')
     @classmethod
-    def blueprint(cls,data):
-        return expand(data)
+    def blueprint(cls,data,handler):
+        protected = set()
+        result = handler(expand(data, protected))
+        if protected:
+            result._pair_receivers = frozenset(protected)
+        return result
 
     runtime: RuntimeOptions | None = None
     actions: list[Action] = Field(default_factory=list)
@@ -353,6 +365,8 @@ class ScenarioTemplate(Model):
             raise ValueError('duplicate action id')
         rt=self.runtime
         if rt:
+            work_ids = {a.id for a in pool if not a.silent}
+            owned = {name:set(self.actor_actions(name)) for name in self.actors}
             if rt.systems:
                 rt.systems.check(self)
             if rt.initial_distribution:
@@ -376,8 +390,8 @@ class ScenarioTemplate(Model):
                     if who not in self.actors or field not in rt.visible_fields.get(who,()):
                         raise ValueError('social positions require owner-visible location fields')
                 for action in social.meetings.keys() | social.requests.keys():
-                    owners={k for k in self.actors if action in self.actor_actions(k)}
-                    if not owners or action not in {a.id for a in pool if not a.silent}:
+                    owners={k for k in self.actors if action in owned[k]}
+                    if not owners or action not in work_ids:
                         raise ValueError('social rules require a non-idle action with an owner')
                     if action in social.meetings:
                         need=set(social.meetings[action].require)
@@ -389,7 +403,7 @@ class ScenarioTemplate(Model):
                                 or any(x<0 or x>=self.signal_count for x in q.answers+q.partial)):
                             raise ValueError('social requests need a peer and disjoint visible reply symbols')
             for action,gate in rt.availability.items():
-                if action not in {a.id for a in pool if not a.silent}:
+                if action not in work_ids:
                     raise ValueError('availability requires a known non-idle action')
                 if gate.received:
                     cue=gate.received
@@ -397,7 +411,7 @@ class ScenarioTemplate(Model):
                             x.isdecimal() and int(x)>=self.signal_count for x in cue.symbols)):
                         raise ValueError('received requires an observed sender and delivered symbol')
                 for name in self.actors:
-                    if action in self.actor_actions(name) and (
+                    if action in owned[name] and (
                             gate.at_least.keys() | gate.below.keys()) - set(rt.visible_fields.get(name,())):
                         raise ValueError('availability cannot reveal a hidden field through the menu')
             for rule in rt.effects:

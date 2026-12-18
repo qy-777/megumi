@@ -16,8 +16,9 @@ class AvailabilityMask:
         mask=dict(self.base(ctx,i))
         state=ctx.world_state.state
         b=ctx.bindings
-        for action,gate in self.gates.items():
-            if not mask.get(action):
+        for action in mask:
+            gate = self.gates.get(action)
+            if not gate or not mask[action]:
                 continue
             if gate.received:
                 opts=b.meta['options']

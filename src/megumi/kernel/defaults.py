@@ -380,7 +380,7 @@ class BudgetFeasible:
         b, budget = ctx.bindings, ctx.budgets[actor]
         return {a: (all(v >= 0 for v in b.cost(a, ctx.history, actor, ctx.t).values)
                     and b.cost(a, ctx.history, actor, ctx.t) <= budget)
-                for a in b.actions}
+                for a in b.meta.get('menu_ids', {}).get(actor, b.actions)}
 
 
 @dataclass(frozen=True)

@@ -7,6 +7,7 @@ def project_social(b,ctx,i):
     names=b.meta['compiler'].names
     actor=names[i]
     rules=opts.social
+    meetings, requests_by_actor = b.meta.get('social_ids',{}).get(i,(rules.meetings,rules.requests))
     fields=rules.positions
     view={}
     if actor in fields:
@@ -16,7 +17,8 @@ def project_social(b,ctx,i):
         view['present']=[k for k in names if k!=actor and k in fields and state[fields[k]]==here
                          and here not in (transit.get(actor),transit.get(k))]
         own=b.meta['compiler'].scenario.actor_actions(actor)
-        for action,meeting in rules.meetings.items():
+        for action in meetings:
+            meeting = rules.meetings[action]
             if action not in own:
                 continue
             gate=opts.availability.get(action)
@@ -31,7 +33,8 @@ def project_social(b,ctx,i):
         width=len(opts.phases) or 1
         start=0 if opts.memory_window is None else max(0,(ctx.t//width-opts.memory_window)*width)
         requests=[]
-        for action,q in rules.requests.items():
+        for action in requests_by_actor:
+            q = rules.requests[action]
             sent=next((r.t for r in reversed(ctx.history[start:])
                        if any(e.action_id==action for e in r.events.get(i,()))),None)
             if sent is None:

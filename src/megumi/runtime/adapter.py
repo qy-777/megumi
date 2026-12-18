@@ -119,6 +119,17 @@ def parse_action_model(raw: Any, hooks: ModuleType | None = None,
     return model
 
 
+class ActionSignals:
+    """The declarative value depends on the action, not on the edge."""
+    def __init__(self, pairs, signals):
+        self.pairs = frozenset(pairs)
+        self.signals = signals
+
+    def __call__(self, H_t, a_t, i, j, t):
+        from megumi.kernel.protocols import ABSENT
+        return self.signals.get(a_t.get(i), ABSENT) if (i,j) in self.pairs else ABSENT
+
+
 def build_bindings(scenario, manifest: Mapping[str, Any] | None = None,
                    folder: str | Path | None = None, *,
                    sandbox: bool | None = None) -> Bindings:
@@ -157,17 +168,13 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
     pairs = [(idx[e.source], idx[e.target]) for e in scenario.edges]
     from megumi.runtime.world import resource_layout, SignalPreference
     axes, budgets, costs = resource_layout(scenario)
-    cost_table = {key: D.ResourceVec(tuple(map(float,row))) for key,row in costs.items()}
-    values: Dict[tuple, Any] = {}
-    for e in scenario.edges:
-        i, j = idx[e.source], idx[e.target]
-        for a in scenario.action_pool():
-            values[(i, j, a.id)] = -1 if a.signal is None else a.signal
+    vectors = {row:D.ResourceVec(tuple(map(float,row))) for row in set(costs.values())}
+    cost_table = {key:vectors[row] for key,row in costs.items()}
+    values = {a.id:a.signal for a in scenario.action_pool() if a.signal is not None}
     discovery_p = {(idx[e.source], idx[e.target]): float(e.detection) for e in scenario.edges}
-    values = {k: v for k, v in values.items() if v >= 0}
     b = Bindings.standard(
         actions=actions, actors=tuple(idx.values()), pairs=tuple(pairs),
-        values=values, cost_table=cost_table, discovery_p=discovery_p,
+        values=values if pairs else {}, value=ActionSignals(pairs, values), cost_table=cost_table, discovery_p=discovery_p,
         # Signal reporting profile. Generic physical bindings have no score.
         objective=D.CountObjective(),
         preference=SignalPreference(scenario.false_cost, scenario.signal_count),
@@ -216,4 +223,6 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
     if isinstance(scenario,ScenarioTemplate):
         b=WorldCompiler.compile(scenario).bind(b,scenario,decl,hooks)
     _sandbox.enforce_limits(sandbox_mode=sb,turns=b.rounds)
+    if sb:
+        b = b.replace_meta(sandbox_menu=True)
     return b, interventions

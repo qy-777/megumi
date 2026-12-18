@@ -84,6 +84,18 @@ for source in (cases['WIRE'].split('runtime:')[0], cases['WIRE']):
   const separate = await py.runPythonAsync("await runpy.run_path('phased_probe.py')['verify_separate']()");
   assert.equal(separate, "b95a3ad706a86acecda59d4671286b2c");
   console.log("PASS Pyodide disjoint menus", separate);
+  py.FS.writeFile("pair_probe.py", read("tests/pair_probe.py"));
+  await py.runPythonAsync(`
+pair = runpy.run_path("pair_probe.py")
+pair['many']()
+for n, public, fingerprint in [
+    (6, False, '86188956a8e68da5de6d4655f677e2ef'),
+    (7, False, '02bf4177b13feff2645abe5742851830'),
+    (8, False, '53899b97169c6bf0b3e2c8387861fc80'),
+    (8, True, '8c9cb5e97afbb99fe6b6f795e03ea722')]:
+    assert (await pair['verify'](n,public))['fingerprint']==fingerprint
+`);
+  console.log("PASS Pyodide directed families and compact menus");
   for (const name of ["lab", "benchmark", "encounters"]) {
     const actual = await py.runPythonAsync(`
 import json, runpy

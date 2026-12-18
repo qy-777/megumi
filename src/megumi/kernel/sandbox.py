@@ -209,7 +209,7 @@ def _bounded_phases(s, pool, steps):
         return False
     if rt.channel_modifiers and 'channel' in rt.observation:
         return False
-    # The kernel scans all action IDs before intersecting the seat mask.
+    # Retain the original phased envelope for unfactored catalogs.
     if len(pool) * len(s.actors) * steps > 64 * 12 * LIMITS.max_turns:
         return False
     work = [a for a in pool if not a.silent]
@@ -252,18 +252,79 @@ def _bounded_phases(s, pool, steps):
             and peak * cells * steps <= 12 * 524288)
 
 
+def _factored(s, pool, steps):
+    """Bound the actual per-seat scans, shared matrices and possible event work."""
+    rt = s.runtime
+    if (not rt or not rt.systems or not rt.systems.families or steps>LIMITS.max_turns
+            or len(pool)>64*12 or s.signal_count>32 or len(s.edges)>64):
+        return False
+    if len(s.edges)*steps>512:
+        return False
+    if 'channel' in rt.observation and (rt.channel_modifiers or len(s.edges)*s.signal_count**2>32768):
+        return False
+    # Count declared variants separately unless they share a family's
+    # costs, value, verification and multiplicity. All logical IDs still
+    # count against per-seat masks and the aggregate registry bound.
+    families = {a:k for k,ids in rt.systems.families.items() for a in ids}
+    prototypes = set()
+    axes = set()
+    work = {}
+    for a in pool:
+        if not a.silent:
+            if not isinstance(a.cost,dict):
+                return False
+            axes.update(a.cost)
+            work[a.id] = a
+        if a.id in families:
+            prototypes.add((families[a.id], tuple(sorted(a.cost.items())),
+                            a.signal, a.verify, a.max_per_step))
+        else:
+            prototypes.add(a.id)
+    if len(prototypes)>64 or len(pool)-len(work)!=1:
+        return False
+    cells = len({e.channel_key(s.actors) for e in s.edges})*(s.signal_count+1)**2
+    if cells>32768 or cells*steps>524288:
+        return False
+    # Never infer reachability from initial conditions or one sampled history.
+    # A common resource gives a structural bound even if every gate opens.
+    from decimal import Decimal
+    fanout = {name:sum(e.source==name for e in s.edges) for name in s.actors}
+    deliveries = 0
+    for name,actor in s.actors.items():
+        ids = set(s.actor_actions(name))
+        if len(ids)>64 or not isinstance(actor.budget,dict):
+            return False
+        axes.update(actor.budget)
+        if len(axes)>8:
+            return False
+        choices = [work[a] for a in ids if a in work]
+        if not choices:
+            continue
+        maximum = 8 if rt.compact_plans else 1
+        for count in range(1,maximum+1):
+            if any(all(Decimal(str(a.cost.get(axis,0)))*(count+1)>Decimal(str(amount))
+                       for a in choices) for axis,amount in actor.budget.items()):
+                break
+        else:
+            return False
+        deliveries += count*fanout[name]
+    return deliveries*steps<=512
+
+
 def enforce_shape(s, *, standard=True):
     # Keep the original envelope for small graphs. Bound dense worlds by
     # physical edge-steps and matrix cells as well as absolute fan-out.
     edges=len(s.edges)
     steps=s.rounds*max(1,len(s.runtime.phases) if s.runtime else 1)
+    pool = s.action_pool()
+    if len(s.actors)>12:
+        raise SandboxLimitError('sandbox_limit_exceeded','sandbox world size exceeded',status=400)
+    if standard and (len(pool)>64 or edges>32) and _factored(s, pool, steps):
+        return
     if edges>32 and (edges>64 or edges*steps>512 or edges*s.signal_count**2>32*32**2):
         raise SandboxLimitError('sandbox_limit_exceeded',
             'dense world exceeds 64 edges, 512 edge-steps or 32768 matrix cells per layer',
             status=400,field_path='edges',edges=edges,steps=steps)
-    pool = s.action_pool()
-    if len(s.actors)>12:
-        raise SandboxLimitError('sandbox_limit_exceeded','sandbox world size exceeded',status=400)
     if len(pool)>64 or s.signal_count>32:
         if not standard or not _bounded_phases(s, pool, steps):
             raise SandboxLimitError('sandbox_limit_exceeded',

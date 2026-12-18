@@ -8,6 +8,7 @@ if sys.platform == "emscripten":
 
 _exports = {
     "interventions": ("parse_interventions",),
+    "kernel.plans": ("PlanSpace",),
     "sdk": ("World", "PlayerView", "Session"),
     "runtime.session": ("SessionCheckpoint",),
     "runtime.chain": ("Chain",),

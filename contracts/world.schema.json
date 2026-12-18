@@ -926,6 +926,68 @@
       "title": "Factor",
       "type": "object"
     },
+    "Family": {
+      "additionalProperties": false,
+      "properties": {
+        "cost": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          },
+          "title": "Cost",
+          "type": "object"
+        },
+        "mutex": {
+          "default": false,
+          "title": "Mutex",
+          "type": "boolean"
+        },
+        "owners": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Owners",
+          "type": "array"
+        },
+        "targets": {
+          "anyOf": [
+            {
+              "items": {
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Targets"
+        },
+        "variants": {
+          "items": {
+            "$ref": "#/$defs/Variant"
+          },
+          "minItems": 1,
+          "title": "Variants",
+          "type": "array"
+        }
+      },
+      "required": [
+        "owners",
+        "cost",
+        "variants"
+      ],
+      "title": "Family",
+      "type": "object"
+    },
     "FollowUp": {
       "additionalProperties": false,
       "properties": {
@@ -1160,6 +1222,254 @@
         }
       },
       "title": "OutcomeRule",
+      "type": "object"
+    },
+    "PairFamily": {
+      "additionalProperties": false,
+      "properties": {
+        "add": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "maxProperties": 16,
+          "propertyNames": {
+            "maxLength": 256
+          },
+          "title": "Add",
+          "type": "object"
+        },
+        "answers": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Answers",
+          "type": "array"
+        },
+        "at_least": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "maxProperties": 16,
+          "propertyNames": {
+            "maxLength": 256
+          },
+          "title": "At Least",
+          "type": "object"
+        },
+        "below": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "maxProperties": 16,
+          "propertyNames": {
+            "maxLength": 256
+          },
+          "title": "Below",
+          "type": "object"
+        },
+        "colocated": {
+          "default": false,
+          "title": "Colocated",
+          "type": "boolean"
+        },
+        "cost": {
+          "maxProperties": 8,
+          "minProperties": 1,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          },
+          "title": "Cost",
+          "type": "object"
+        },
+        "max_per_step": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Per Step"
+        },
+        "mutex": {
+          "default": false,
+          "title": "Mutex",
+          "type": "boolean"
+        },
+        "owners": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Owners",
+          "type": "array"
+        },
+        "public": {
+          "default": false,
+          "title": "Public",
+          "type": "boolean"
+        },
+        "received": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Received"
+        },
+        "remaining": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Remaining",
+          "type": "integer"
+        },
+        "set_state": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "maxProperties": 16,
+          "propertyNames": {
+            "maxLength": 256
+          },
+          "title": "Set State",
+          "type": "object"
+        },
+        "signal": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "patternProperties": {
+                "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          ],
+          "title": "Signal"
+        },
+        "targets": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Targets",
+          "type": "array"
+        },
+        "within": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Within"
+        }
+      },
+      "required": [
+        "owners",
+        "targets",
+        "cost",
+        "signal"
+      ],
+      "title": "PairFamily",
+      "type": "object"
+    },
+    "Path": {
+      "additionalProperties": false,
+      "properties": {
+        "cost": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          },
+          "title": "Cost",
+          "type": "object"
+        },
+        "duration": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Duration",
+          "type": "integer"
+        },
+        "id": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "signal": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signal"
+        },
+        "source": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "travelers": {
+          "anyOf": [
+            {
+              "items": {
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Travelers"
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "target",
+        "cost"
+      ],
+      "title": "Path",
       "type": "object"
     },
     "Phase": {
@@ -1715,6 +2025,46 @@
       "title": "SocialRules",
       "type": "object"
     },
+    "Space": {
+      "additionalProperties": false,
+      "properties": {
+        "initial": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            }
+          },
+          "title": "Initial",
+          "type": "object"
+        },
+        "paths": {
+          "items": {
+            "$ref": "#/$defs/Path"
+          },
+          "minItems": 1,
+          "title": "Paths",
+          "type": "array"
+        },
+        "places": {
+          "items": {
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Places",
+          "type": "array"
+        }
+      },
+      "required": [
+        "places",
+        "initial",
+        "paths"
+      ],
+      "title": "Space",
+      "type": "object"
+    },
     "Systems": {
       "additionalProperties": false,
       "properties": {
@@ -2025,6 +2375,86 @@
       ],
       "title": "Transfer",
       "type": "object"
+    },
+    "Variant": {
+      "additionalProperties": false,
+      "properties": {
+        "add": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Add",
+          "type": "object"
+        },
+        "audience": {
+          "anyOf": [
+            {
+              "items": {
+                "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Audience"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "patternProperties": {
+                "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost"
+        },
+        "id": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "require": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Require",
+          "type": "object"
+        },
+        "signal": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Signal"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "Variant",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -2044,6 +2474,42 @@
         }
       },
       "title": "Actors",
+      "type": "object"
+    },
+    "blueprint": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "$ref": "#/$defs/Family"
+            }
+          },
+          "title": "Actions",
+          "type": "object"
+        },
+        "pairs": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "$ref": "#/$defs/PairFamily"
+            }
+          },
+          "title": "Pairs",
+          "type": "object"
+        },
+        "space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Space"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Blueprint",
       "type": "object"
     },
     "check_cost": {

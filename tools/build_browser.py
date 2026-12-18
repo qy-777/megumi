@@ -42,6 +42,14 @@ def build(update=False):
         "player_view": PlayerView.model_json_schema(),
         "replay": replay_wire.json_schema(),
     }
+    # The normalized template omits authoring sugar after validation.
+    from megumi.schemas.structures import Blueprint
+    blueprint = Blueprint.model_json_schema()
+    definitions = schemas["world"]["$defs"]
+    for key, value in blueprint.pop("$defs").items():
+        if definitions.setdefault(key, value) != value:
+            raise ValueError(f"conflicting schema definition {key}")
+    schemas["world"]["properties"]["blueprint"] = blueprint
     outputs = [wheel, runtime, DIST / "action_menu.js"]
     for name, schema in schemas.items():
         contract = ROOT / "contracts" / f"{name}.schema.json"

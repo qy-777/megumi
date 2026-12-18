@@ -136,7 +136,25 @@ class WorldCompiler:
             for i,j in pairs:
                 if rule.matches(names[i],names[j]):
                     modifiers.setdefault((i,j,rule.layer),[]).append(rule)
-        return cls(names,{k:channel(s,e,controls or s.controls) for k,e in zip(pairs,s.edges)},
+        shared = {}
+        matrices = {}
+        for pair, edge in zip(pairs, s.edges):
+            key = edge.channel_key(s.actors)
+            if key not in shared:
+                shared[key] = channel(s, edge, controls or s.controls)
+            matrices[pair] = shared[key]
+        # A family reference promises unambiguous delivery. Discovery and
+        # erasure are safe, substitution could enable the wrong reverse ID.
+        # Never inspect the actual hidden submission to disambiguate a cue.
+        for sender,receiver in s._pair_receivers:
+            i,j = names.index(sender),names.index(receiver)
+            if (s.actors[sender].distortion or
+                    any(rule.fidelity_scale<1 for layer in ('out','base','in')
+                        for rule in modifiers.get((i,j,layer),())) or
+                    any(p for matrix in matrices[i,j] for k,row in enumerate(matrix)
+                        for col,p in enumerate(row[:-1]) if k!=col)):
+                raise ValueError('pair receipts require substitution-free channels')
+        return cls(names,matrices,
             {k:e.detection*s.actors[e.source].presence for k,e in zip(pairs,s.edges)},
             resource_layout(s)[1],
             {i:tuple(s.actor_actions(n)) for i,n in enumerate(names)},s,modifiers)
@@ -317,6 +335,19 @@ class WorldCompiler:
         meta.update(resource_names=resource_layout(s)[0],
                     idle_ids=tuple(a.id for a in s.action_pool() if a.silent),
                     phase_width=(len(options.phases) or 1) if options else 1)
+        if s._pair_receivers and {'channel','value','visibility'} & decl.keys():
+            raise ValueError('pair receipts require standard delivery')
+        if not decl:
+            # Keep canonical declaration order, regardless of the order of ownership lists.
+            order = {a:j for j,a in enumerate(b.actions)}
+            meta['menu_ids'] = {i:tuple(sorted(set(space), key=order.__getitem__))
+                                for i,space in self.spaces.items()}
+            if options and options.social:
+                social = options.social
+                meta['social_ids'] = {
+                    i:tuple(tuple(k for k in mapping if k in space)
+                            for mapping in (social.meetings, social.requests))
+                    for i,space in self.spaces.items()}
         return b.replace(**changes).replace_meta(**meta)
 
 
