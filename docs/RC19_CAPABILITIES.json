@@ -1,0 +1,97 @@
+{
+  "format": "megumi-worldkit/1",
+  "sdk": "2.0.0rc19",
+  "entry": "megumi.worldkit.authoring_spec",
+  "featureCheck": "authoring_spec().capabilities[key] === true for channels, evidence_for, peerBinding, routes, diagnostics, relations, utility. Inspect append for modules and extended for scale.",
+  "instructions": "MIGRATION.md",
+  "contract": "authoring_spec.json",
+  "topics": {
+    "modules": {
+      "api": [
+        "assemble_project",
+        "validate_project",
+        "source_for"
+      ],
+      "read": [
+        "append",
+        "references",
+        "minusOne",
+        "limits"
+      ],
+      "example": "project.files.json",
+      "verify": "project.vectors.json",
+      "negative": "missing"
+    },
+    "peerBinding": {
+      "read": [
+        "peerBinding",
+        "fields.rules"
+      ],
+      "verify": "project.vectors.json",
+      "negative": "stale"
+    },
+    "routes": {
+      "read": [
+        "fields.routes",
+        "counts.routes"
+      ],
+      "example": "project.json",
+      "verify": "project_probe.py"
+    },
+    "diagnostics": {
+      "api": [
+        "policies_for"
+      ],
+      "read": [
+        "fields.rules",
+        "fields.checks"
+      ],
+      "verify": "project.vectors.json",
+      "visibility": "authorized host only"
+    },
+    "channels": {
+      "read": [
+        "fields.channels",
+        "fields.shifts",
+        "channels"
+      ],
+      "example": "invitation.files.json",
+      "verify": "channels.vectors.json",
+      "negative": "rename",
+      "limits": "Directed task only for shifts. One target symbol per source. No cross-audience shift."
+    },
+    "evidence_for": {
+      "api": [
+        "evidence_for"
+      ],
+      "example": "funding.files.json",
+      "verify": "channels_probe.py",
+      "visibility": "One authorized info only. Contact excludes content. Silence is not evidence."
+    },
+    "scale": {
+      "read": [
+        "extended",
+        "counts"
+      ],
+      "example": "mixed.json",
+      "verify": "channels_probe.py",
+      "limits": "Movement plus expanded actions <=64 above base. Always compile in target sandbox."
+    },
+    "relations": {
+      "api": [
+        "relations_for",
+        "relation_events_for"
+      ],
+      "example": "relations.json",
+      "verify": "relations_probe.py"
+    },
+    "utility": {
+      "api": [
+        "utility_for",
+        "estimates_for"
+      ],
+      "example": "utility.json",
+      "verify": "utility_probe.py"
+    }
+  }
+}

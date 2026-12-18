@@ -162,9 +162,15 @@ class WorldCompiler:
             # A family reference promises unambiguous delivery. Discovery and
             # erasure are safe, substitution could enable the wrong reverse ID.
             # Never inspect the actual hidden submission to disambiguate a cue.
+            # Keep each protected cue isolated in both directions at every layer.
+            # An unrelated block may be noisy even on this same physical edge.
+            cues = set(s._pair_signals)
             protected = set(s._pair_receivers)
             if s.runtime and s.runtime.systems:
                 sys = s.runtime.systems
+                if sys.commitments:
+                    pool = {a.id:a for a in s.action_pool()}
+                    cues.update(pool[r.request].signal for r in sys.commitments.values())
                 protected.update((sys.accounts[r.target].owner,sys.accounts[r.source].owner)
                                  for r in sys.commitments.values())
             for sender,receiver in protected:
@@ -173,7 +179,7 @@ class WorldCompiler:
                         any(rule.fidelity_scale<1 for layer in ('out','base','in')
                             for rule in modifiers.get((i,j,layer),())) or
                         any(p for matrix in matrices[i,j] for k,row in enumerate(matrix)
-                            for col,p in enumerate(row[:-1]) if k!=col)):
+                            for col,p in enumerate(row[:-1]) if k!=col and (k in cues or col in cues))):
                     if (sender,receiver) not in s._pair_receivers:
                         raise ValueError(f'commitment requests require substitution-free channel {sender}->{receiver}')
                     raise ValueError('pair receipts require substitution-free channels')

@@ -2,16 +2,19 @@
 
 from copy import deepcopy
 
+from ._channels import LAYERS, MAX_CELLS, MAX_ROWS, MAX_SHIFTS
 from ._routes import MAX_ROUTES
-from ._validation import KINDS, OBJECTLESS, check
+from ._validation import BASE, BOUNDS, KINDS, OBJECTLESS, check
 
 sections = ("people", "places", "actions", "meters", "stock", "relations", "routes")
 # Required and optional keys. Display annotations are opaque to the simulation.
 _FIELDS = {
     "world": (
         "people places actions rounds travel",
-        "format title intro seat curtain resource unit slots detection completionLayout moveSpend cycle meters stock relations routes",
+        "format title intro seat curtain resource unit slots detection completionLayout moveSpend cycle meters stock relations routes channels",
     ),
+    "channels": ("source target", "detection disclosure shifts"),
+    "shifts": ("from to", "out base in"),
     "routes": ("id source target cost", "duration travelers"),
     "places": ("id", "name image"),
     "people": (
@@ -45,7 +48,8 @@ _FIELDS = {
     "pledge": ("from to asset amount wait reply term priority claim", ""),
 }
 _ARRAYS = {
-    "world": {k: k for k in sections},
+    "world": {k: k for k in (*sections, "channels")},
+    "channels": {"shifts": "shifts"},
     "cycle": {"phases": "phases"},
     "people": {"motives": "motives", "rules": "rules", "utility": "utility", "forecasts": "forecasts"},
     "actions": {"checks": "checks", "needs": "needs", "sellerNeeds": "needs", "changes": "changes"},
@@ -59,6 +63,8 @@ _OBJECTS = {
     "actions": {"process": "process", "offer": "offer", "pledge": "pledge"},
 }
 _REFS = {
+    "channels": {"source": "people", "target": "people"},
+    "shifts": {"from": "actions", "to": "actions"},
     "routes": {"source": "places", "target": "places", "travelers": "people"},
     "world": {"seat": "people"},
     "people": {"start": "places", "mission": "actions"},
@@ -95,6 +101,8 @@ _REFS = {
     "prediction": {"peer": "people"},
 }
 _WILD = {
+    "channels.source",
+    "channels.target",
     "people.mission",
     "actions.place",
     "actions.requires",
@@ -116,9 +124,7 @@ _REQUIRED = {
     "pledge": ["pledge", "reward"],
 }
 _COUNTS = {
-    "people": [2, 10],
-    "places": [1, 8],
-    "actions": [1, 16],
+    **{k: list(v) for k, v in BOUNDS.items()},
     "stock": [0, 6],
     "meters": [0, 16],
     "relations": [0, 16],
@@ -152,6 +158,49 @@ _FLAGS = {
 def spec():
     return deepcopy(
         {
+            "capabilities": {
+                "channels": True,
+                "evidence_for": True,
+                "peerBinding": True,
+                "routes": True,
+                "diagnostics": True,
+                "relations": True,
+                "utility": True,
+            },
+            "channels": {
+                "maxRows": MAX_ROWS,
+                "maxShiftsPerRow": MAX_SHIFTS,
+                "maxMatrixCells": MAX_CELLS,
+                "percent": [0, 100],
+                "defaults": {
+                    "detection": "world.detection or 100",
+                    "disclosure": 100,
+                    "out": 0,
+                    "base": 0,
+                    "in": 0,
+                },
+                "order": list(LAYERS),
+                "wildcard": -1,
+                "maxWildcards": 1,
+                "overlap": "reject",
+                "declaration": "single module",
+                "uniqueBy": "from",
+                "rates": "integer percent per layer on current symbol, one positive required",
+                "effect": "observation only",
+                "trace": "private directed task or private ask",
+                "shiftKind": "task",
+                "directed": True,
+                "sizes": False,
+                "same": ["owners", "targets", "public", "trace"],
+                "receiverBypass": {"identity": ["in"], "faithful": list(LAYERS)},
+            },
+            "extended": {
+                "base": BASE,
+                "kinds": list(KINDS),
+                "maxVariants": 64,
+                "sparseWithChannelsOrExtendedAboveSeats": 8,
+                "requiresSandboxCheck": True,
+            },
             "append": list(sections),
             "counts": _COUNTS,
             "id": [0, 999999],

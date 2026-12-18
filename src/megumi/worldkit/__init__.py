@@ -1,5 +1,6 @@
 """Optional, data-only authoring compiler and local policies for v2 worlds."""
 
+from ._channels import evidence_for
 from ._compile import compile_world
 from ._policy import Local, mission_id, objectives, policies_for, streams_for
 from ._project import (
@@ -22,6 +23,7 @@ __all__ = [
     "check",
     "compile_world",
     "estimates_for",
+    "evidence_for",
     "mission_id",
     "objectives",
     "policies_for",

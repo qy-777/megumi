@@ -18,6 +18,8 @@ def _checked(fn):
     return checked
 
 
+BASE = {"places": 8, "people": 10, "actions": 16}
+BOUNDS = {"places": (1, 15), "people": (2, 12), "actions": (1, 64)}
 KINDS = ("ask", "task", "deal", "pledge")
 PLEDGE = ("loan", "agree", "deny", "withdraw", "revoke", "pay", "claim")
 
@@ -53,7 +55,7 @@ def resolve(d):
     # An optional wire identifier never selects a different physics or policy path.
     if "format" in d:
         check(d["format"] == "megumi-lab-creator/2", "format", "expected version 2")
-    for key, low, high in [("places", 1, 8), ("people", 2, 10), ("actions", 1, 16)]:
+    for key, (low, high) in BOUNDS.items():
         check(low <= len(d[key]) <= high, key, f"需要 {low} 到 {high} 项")
     for i, a in enumerate(d["actions"]):
         for key in ("owners", "targets"):
@@ -368,9 +370,14 @@ def _validate(d):
             validate_costs(costs)
         if a.get("trace") or a.get("hold"):
             check(
-                a["kind"] == "ask" and (not a.get("trace") or not a["public"]),
+                (not a.get("hold") or a["kind"] == "ask")
+                and (
+                    not a.get("trace")
+                    or not a["public"]
+                    and (a["kind"] == "ask" or a["kind"] == "task" and a.get("directed"))
+                ),
                 "actions",
-                "只见往来限私下请求，待确认限请求",
+                "只见往来限私下请求或私下定向行动，待确认限请求",
             )
             number(a.get("holdSteps", 1), "actions", 1, 6)
     validate_rules(d, by_id)
@@ -606,6 +613,36 @@ def _validate(d):
                     at + "targets",
                     "每位发起人至少需要一位不同的对象",
                 )
+    if "channels" in d:
+        from ._channels import profiles
+
+        profiles(d)
+    if any(len(d[k]) > v for k, v in BASE.items()):
+        # Bound expansion before allocating menu/state rows. Route costs are
+        # charged per traveler even if origin conditions are mutually exclusive.
+        work = (
+            sum(len(r.get("travelers") or people) for r in d["routes"])
+            if "routes" in d
+            else len(people) * len(locations)
+        )
+        for a in d["actions"]:
+            if a["kind"] == "deal":
+                work += 1 + 2 * len(a["owners"])  # offer plus take/pass
+                continue
+            if a["kind"] == "pledge":
+                work += 6 + int(a["pledge"]["claim"])
+                continue
+            variants = max(1, len(a.get("checks", []))) if a.get("anyCheck") else 1
+            for owner in a["owners"] or people:
+                peers = len(set(a["targets"] or people) - {owner})
+                if a["kind"] == "ask":
+                    # Reverse yes/no, optional finish, hold and two delayed answers.
+                    work += peers * (variants + 2 + int(a["follow"]) + (3 if a.get("hold") else 0))
+                else:
+                    if a.get("process", {}).get("cancel"):
+                        work += 1
+                    work += variants * len(a.get("sizes", [1])) * (peers if a.get("directed") else 1)
+        check(work <= 64, "actions", f"extended profile: {work} movement and action variants exceed 64")
     return d
 
 

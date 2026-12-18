@@ -4,7 +4,7 @@ import json
 
 from megumi import World
 
-from ._validation import PLEDGE, Problem, _validate, check, leaves, resolve
+from ._validation import BASE, PLEDGE, Problem, _validate, check, leaves, resolve
 
 
 def costs_for(d, tag, idx):
@@ -644,6 +644,26 @@ def compile_world(d):
         for m in names
         if m != n
     ]
+    extended = any(len(d[k]) > v for k, v in BASE.items())
+    if len(names) > 8 and (d.get("channels") or extended):
+        # Iterate the full menu, including reverse answers and settlement.
+        # Pair families expand after this pass, so use their bound peer.
+        reachable = set()
+        for n in names:
+            for aid, desc in menu[n].items():
+                if desc["kind"] in ("move", "cancel"):
+                    continue
+                if aid in groups:
+                    audience = set(groups[aid]) | set(traces.get(aid, ()))
+                elif desc["peer"] and not d["actions"][desc["index"]]["public"]:
+                    audience = {desc["peer"]}
+                else:
+                    audience = names
+                reachable.update((n, m) for m in audience if m != n)
+        edges = [e for e in edges if (e["source"], e["target"]) in reachable]
+    from ._channels import configure
+
+    configure(d, edges, signals)
     # Preserve the v2 phase coordinates of short, unphased documents.
     short = "cycle" not in d and d["rounds"] <= 12
     runtime = {
@@ -716,6 +736,8 @@ def compile_world(d):
         from ._routes import lower_space
 
         raw = lower_space(raw, d, menu, locations)
+    if extended:
+        check(sum(map(len, menu.values())) <= 64, "actions", "expanded menu exceeds 64 variants")
     if pairs:
         raw["blueprint"] = {"pairs": pairs}
     for n, p in zip(names, roles):

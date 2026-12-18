@@ -132,6 +132,10 @@ else:
     raise AssertionError('external model in sandbox')
 `);
   console.log("PASS Pyodide atomic exchanges, receiver modes and network denial");
+  py.FS.writeFile("channels_probe.py", read("tests/channels_probe.py"));
+  const channelTrace = await py.runPythonAsync("await runpy.run_path('channels_probe.py')['verify']()");
+  assert.equal(channelTrace, "f0f5c7c02fdb5793a00cd3ef1f968c38 69fb8cde9b14a2bd8f837ad696e4842f");
+  console.log("PASS Pyodide channel evidence, receipts and replay", channelTrace);
   py.FS.writeFile("project_probe.py", read("tests/project_probe.py"));
   const projectTrace = await py.runPythonAsync("await runpy.run_path('project_probe.py')['verify']()");
   assert.equal(projectTrace, "7aa58929d5cae68684f17ca78397dafb");

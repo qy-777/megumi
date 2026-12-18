@@ -249,13 +249,17 @@ class RuntimeOptions(Model):
 
 
 class ScenarioTemplate(Model):
+    _pair_signals: frozenset = PrivateAttr(default_factory=frozenset)
     _pair_receivers: frozenset = PrivateAttr(default_factory=frozenset)
 
     @model_validator(mode='wrap')
     @classmethod
     def blueprint(cls,data,handler):
         protected = set()
-        result = handler(expand(data, protected))
+        signals = set()
+        result = handler(expand(data, protected, signals))
+        if signals:
+            result._pair_signals = frozenset(signals)
         if protected:
             result._pair_receivers = frozenset(protected)
         return result

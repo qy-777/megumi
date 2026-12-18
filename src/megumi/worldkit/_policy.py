@@ -416,5 +416,5 @@ def streams_for(d, seed):
         "policy": seed
         if any(p.get("rules") or p.get("strategy") == "utility" for p in d["people"])
         else 17,
-        "channel": seed if d.get("detection", 100) != 100 else 17,
+        "channel": seed if d.get("detection", 100) != 100 or d.get("channels") else 17,
     }

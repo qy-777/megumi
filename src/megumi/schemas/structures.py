@@ -376,7 +376,7 @@ class Blueprint(Spec):
     actions: dict[Name,Family]=Field(default_factory=dict)
     space: Space | None=None
 
-def expand(raw, protected=None):
+def expand(raw, protected=None, pair_signals=None):
     """Lower finite variants and directed travel to normal actions before validation."""
     if not isinstance(raw,dict) or 'blueprint' not in raw:
         return raw
@@ -483,4 +483,7 @@ def expand(raw, protected=None):
     if bp.pairs:
         from .pairs import lower_pairs
         lower_pairs(doc, bp.pairs, action, put, protected)
+        if pair_signals is not None:
+            for family in bp.pairs.values():
+                pair_signals.update(family.signal.values() if family.public else [family.signal])
     return doc
