@@ -14,6 +14,7 @@ ALLOWED = {
     "replay": {"replay", "kernel", "schemas", "interventions"},
     "runtime": {"runtime", "kernel", "schemas", "policies", "replay", "interventions"},
     "browser": set(),
+    "worldkit": {"worldkit", "World", "PlanSpace", "SeatPolicy"},
     "sdk": {"runtime", "kernel", "schemas", "policies", "replay"},
     "__init__": set(),
 }

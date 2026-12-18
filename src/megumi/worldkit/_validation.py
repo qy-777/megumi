@@ -1,0 +1,571 @@
+"""Structural checks for world rules, independent of presentation metadata."""
+
+from functools import wraps
+
+
+def _checked(fn):
+    """Translate malformed data into a field error before any policy runs."""
+
+    @wraps(fn)
+    def checked(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except KeyError as exc:
+            raise Problem(str(exc.args[0]), "missing field") from exc
+        except (AttributeError, TypeError, IndexError) as exc:
+            raise Problem("world", "invalid field structure") from exc
+
+    return checked
+
+
+KINDS = ("ask", "task", "deal", "pledge")
+PLEDGE = ("loan", "agree", "deny", "withdraw", "revoke", "pay", "claim")
+
+
+class Problem(ValueError):
+    def __init__(self, field, message):
+        self.field = field
+        super().__init__(message)
+
+
+def check(ok, field, why):
+    if not ok:
+        raise Problem(field, why)
+
+
+def members(d, a, key):
+    team = a.get(key + "Team", "")
+    if not team:
+        return a[key]
+    ids = [p["id"] for p in d["people"] if p.get("team", "").strip() == team]
+    check(ids, "actions", f"没有人属于「{team}」，请检查职责分组")
+    return sorted(set(ids + a[key]))
+
+
+@_checked
+def resolve(d):
+    """Expand team membership and trading partners without editing the input."""
+    check(
+        type(d) is dict and all(type(d.get(k)) is list for k in ("people", "places", "actions")),
+        "world",
+        "expected a world with people, places and actions",
+    )
+    # An optional wire identifier never selects a different physics or policy path.
+    if "format" in d:
+        check(d["format"] == "megumi-lab-creator/2", "format", "expected version 2")
+    for key, low, high in [("places", 1, 8), ("people", 2, 10), ("actions", 1, 16)]:
+        check(low <= len(d[key]) <= high, key, f"需要 {low} 到 {high} 项")
+    for i, a in enumerate(d["actions"]):
+        for key in ("owners", "targets"):
+            ids = a[key]
+            check(
+                type(ids) is list
+                and all(type(k) is int for k in ids)
+                and len(ids) == len(set(ids))
+                and set(ids) <= {p["id"] for p in d["people"]},
+                f"actions.{i}.{key}",
+                "invalid participant list",
+            )
+
+    # Resolve author-defined groups, leaving reusable source and old inputs intact.
+    actions = []
+    for i, a in enumerate(d["actions"]):
+        owners = members(d, a, "owners")
+        if a["kind"] == "deal":
+            owners = [
+                p["id"]
+                for p in d["people"]
+                if p["id"] != a["offer"]["seller"] and (not owners or p["id"] in owners)
+            ]
+            check(owners, f"actions.{i}.owners", "请选择至少一名不同于持有人的接收者")
+        actions.append(dict(a, owners=owners, targets=members(d, a, "targets")))
+    return dict(d, actions=actions)
+
+
+def predicates(d, clauses, at, policy=False, any_mode=False):
+    check(isinstance(clauses, list) and len(clauses) <= 12, at, "最多 12 项条件")
+    for row in clauses:
+        kind, ref, value = row["kind"], row["ref"], row["value"]
+        check(type(value) is int and 0 <= value <= 9999 and type(ref) is int, at, "请检查条件数量和对象")
+        if kind == "here":
+            ok = any(p["id"] == ref for p in d["people"])
+        elif kind == "at":
+            ok = any(p["id"] == ref for p in d["places"])
+        elif kind == "meter":
+            ok = any(x["id"] == ref for x in d.get("meters", []))
+        elif kind == "goods":
+            ok = any(p["id"] == ref and (policy or p["type"] == "goods") for p in d.get("stock", []))
+        elif kind == "done":
+            ok = any(a.get("id", i) == ref and a["kind"] != "pledge" for i, a in enumerate(d["actions"]))
+        elif kind == "inbox":
+            ok = (
+                any(
+                    a.get("id", i) == ref
+                    and (
+                        a["kind"] == "ask" or a["kind"] == "task" and (a["public"] or a.get("directed"))
+                    )
+                    for i, a in enumerate(d["actions"])
+                )
+                and any(p["id"] == row.get("sender") for p in d["people"])
+                and 1 <= value <= 9999
+            )
+        elif kind == "since":
+            ok = 1 <= value <= d["rounds"]
+        else:
+            ok = kind == "score" or (policy and kind == "energy")
+        check(ok, at, "组合条件的类型、范围或对象已失效，请检查")
+    if not policy and not any_mode:
+        check(sum(x["kind"] == "inbox" for x in clauses) <= 1, at, "行动门禁当前最多一条送达证据")
+
+
+def leaves(tree, depth=0):
+    if not tree and depth == 0:
+        return
+    check(type(tree) is dict and depth < 16, "actions", "条件分组不能超过 16 层")
+    if "kind" in tree:
+        check(not {"all", "any", "not"}.intersection(tree), "actions", "ambiguous condition")
+        yield tree
+        return
+    check(len(tree) == 1 and next(iter(tree)) in ("all", "any", "not"), "actions", "条件组结构无效")
+    op, items = next(iter(tree.items()))
+    if op == "not":
+        items = [items]
+    check(isinstance(items, list) and items, "actions", "条件组不可为空")
+    for node in items:
+        yield from leaves(node, depth + 1)
+
+
+def validate_rules(d, by_id):
+    people = {p["id"] for p in d["people"]}
+    for i, p in enumerate(d["people"]):
+        path = f"people.{i}.rules"
+        rules = p.get("rules", [])
+        check(type(rules) is list and len(rules) <= 20, path, "每个角色最多 20 条条件行为")
+        for j, r in enumerate(rules):
+
+            def valid(ok, why, path=path, j=j):
+                check(ok, path, f"第 {j + 1} 条行为 · " + why)
+
+            valid(type(r) is dict, "格式损坏")
+            if "motive" in r:
+                valid(
+                    type(r["motive"]) is int and r["motive"] in [x["id"] for x in p.get("motives", [])],
+                    "请重新选择本人的动机",
+                )
+            if "phase" in r:
+                valid(
+                    type(r["phase"]) is int
+                    and 0 <= r["phase"] < len(d.get("cycle", {}).get("phases", [])),
+                    "阶段已移除，请重新排期",
+                )
+            predicates(d, r.get("checks", []), path, True)
+            valid(
+                r.get("when")
+                in (
+                    "sentYes",
+                    "stock",
+                    "above",
+                    "below",
+                    "always",
+                    "ready",
+                    "busy",
+                    "low",
+                    "seen",
+                    "rejected",
+                    "accepted",
+                    "here",
+                    "done",
+                    "received",
+                ),
+                "请重新选择条件",
+            )
+            for key in ("peer", "action", "place", "value", "priority", "weight", "source", "event"):
+                valid(type(r.get(key)) is int, "请填写整数")
+            valid(
+                0 <= r["value"] <= 9999 and 1 <= r["priority"] <= 99 and 1 <= r["weight"] <= 99,
+                "优先级和权重须在 1 到 99 内",
+            )
+            if r["when"] in ("stock", "above", "below"):
+                valid(r.get("stock") in [x["id"] for x in d.get("stock", [])], "请指定资源")
+            kind = r.get("kind")
+            valid(
+                kind
+                in PLEDGE
+                + (
+                    "ask",
+                    "task",
+                    "cancel",
+                    "yes",
+                    "no",
+                    "hold",
+                    "finish",
+                    "move",
+                    "idle",
+                    "offer",
+                    "take",
+                    "pass",
+                ),
+                "请选择行动",
+            )
+            valid(
+                all(r[k] == -1 or r[k] in people - {p["id"]} for k in ("peer", "source")),
+                "指定的对象已删除或是自己",
+            )
+            valid(
+                r["action"] == -1
+                or r["action"] in by_id
+                and by_id[r["action"]]["kind"]
+                == (
+                    "pledge"
+                    if kind in PLEDGE
+                    else "task"
+                    if kind in ("task", "cancel")
+                    else "deal"
+                    if kind in ("take", "pass", "offer")
+                    else "ask"
+                ),
+                "行动已删除或类型已变",
+            )
+            if kind == "cancel" and r["action"] != -1:
+                valid(by_id[r["action"]].get("process", {}).get("cancel"), "该行动不允许取消")
+            if r["when"] == "done" or r["event"] != -1:
+                valid(r["event"] in by_id, "请选择要检查的行动")
+            if kind == "hold" and r["action"] != -1:
+                valid(by_id[r["action"]].get("hold"), "请先给该请求设置待确认回复")
+            if kind == "move":
+                valid(r["place"] in [x["id"] for x in d["places"]], "目的地已删除")
+            if kind == "finish" and r["action"] != -1:
+                valid(by_id[r["action"]]["follow"], "该请求没有交割步骤")
+
+
+def validate(d):
+    """Validate authoring rules, including ownership after group expansion."""
+    _validate(resolve(d))
+    return d
+
+
+@_checked
+def _validate(d):
+    def number(x, at, a=0, b=99):
+        check(type(x) is int and a <= x <= b, at, f"请填写 {a} 到 {b} 的整数")
+
+    number(d["rounds"], "rounds", 1, 2**31 - 1)
+
+    def catalog(rows, path, key):
+        check(type(rows) is list and len(rows) <= 16, path, "每组最多 16 项")
+        check(len({x["id"] for x in rows}) == len(rows), path, "编号不能重复")
+        for x in rows:
+            number(x["id"], path, 0, 999999)
+            number(x[key], path, 1 if key == "weight" else -9999, 9999)
+
+    catalog(d.get("meters", []), "people", "start")
+    number(d["travel"], "travel")
+    number(d.get("slots", 1), "slots", 1, 8)
+    number(d.get("detection", 100), "detection", 0, 100)
+    for key in ("places", "people"):
+        ids = [r["id"] for r in d[key]]
+        check(
+            len(ids) == len(set(ids)) and all(type(k) is int and 0 <= k < 1000000 for k in ids),
+            key,
+            "编号重复或损坏",
+        )
+    locations = {p["id"] for p in d["places"]}
+    people = {p["id"] for p in d["people"]}
+    if "cycle" in d:
+        cycle = d["cycle"]
+        check(type(cycle.get("refill", False)) is bool, "rounds", "请检查资源补满设置")
+        phases = cycle["phases"]
+        check(len(phases) > 0 and d["rounds"] % len(phases) == 0, "rounds", "周期须完整覆盖总步数")
+        for phase in phases:
+            check(
+                isinstance(phase["active"], list) and set(phase["active"]) <= people,
+                "rounds",
+                "阶段安排含已删除实体，请重新排期",
+            )
+    for i, r in enumerate(d["people"]):
+        at = f"people.{i}."
+        catalog(r.get("motives", []), at + "name", "weight")
+        check(type(r["start"]) is int and r["start"] in locations, at + "start", "请选择一个存在的起点")
+        check(type(r.get("strict", False)) is bool, at + "strict", "expected boolean")
+        check(r["mode"] in ("ask", "task", "wait"), at + "mode", "请选择自主策略")
+        number(r["energy"], at + "energy", 1)
+        number(r["goal"], at + "goal", 0)
+        number(r["chance"], at + "chance", 0, 100)
+    by_id = {a.get("id", i): a for i, a in enumerate(d["actions"])}
+    check(
+        len(by_id) == len(d["actions"]) and all(type(k) is int and 0 <= k < 1000000 for k in by_id),
+        "actions",
+        "行动编号重复或损坏",
+    )
+    stock = d.get("stock", [])
+    check(len(stock) <= 6 and len({x["id"] for x in stock}) == len(stock), "stock", "物品重复或超限")
+    for x in stock:
+        number(x["id"], "stock", 0, 999999)
+        check(x["type"] in ("supply", "goods"), "stock", "物品用途无效")
+        for amount in [*x["start"].values(), *x["target"].values()]:
+            number(amount, "stock", 0, 9999)
+
+    def validate_costs(costs):
+        for k, amount in costs.items():
+            check(
+                any(x["type"] == "supply" and "s" + str(x["id"]) == k for x in stock),
+                "stock",
+                "硬消耗已失效",
+            )
+            number(amount, "stock", 0, 9999)
+
+    validate_costs(d.get("moveSpend", {}))
+    for a in d["actions"]:
+        validate_costs(a.get("spend", {}))
+        for kind, costs in a.get("fees", {}).items():
+            check(
+                kind
+                in (
+                    ["yes", "no", "hold", "finish"]
+                    if a["kind"] == "ask"
+                    else ["take", "pass"]
+                    if a["kind"] == "deal"
+                    else []
+                ),
+                "actions",
+                "消耗阶段已失效",
+            )
+            validate_costs(costs)
+        if a.get("trace") or a.get("hold"):
+            check(
+                a["kind"] == "ask" and (not a.get("trace") or not a["public"]),
+                "actions",
+                "只见往来限私下请求，待确认限请求",
+            )
+            number(a.get("holdSteps", 1), "actions", 1, 6)
+    validate_rules(d, by_id)
+
+    def visit(key, stack, at):
+        check(key not in stack, at, "协作或个人前置形成循环，请解除其中一项")
+        if key not in by_id or key in visited:
+            return
+        row = by_id[key]
+        for parent in [
+            row.get("requires", -1),
+            *(x["action"] for x in row.get("needs", []) + row.get("sellerNeeds", [])),
+        ]:
+            if parent != -1:
+                visit(parent, stack | {key}, at)
+        visited.add(key)
+
+    for i, p in enumerate(d["people"]):
+        goal = p.get("mission", -1)
+        check(type(goal) is int, f"people.{i}.mission", "个人目标编号不是有效整数")
+        if goal != -1:
+            check(
+                goal in by_id
+                and by_id[goal]["kind"] != "pledge"
+                and p["id"] in (by_id[goal]["owners"] or people),
+                f"people.{i}.mission",
+                "本人无法发起目标行动，请修改目标或发起范围",
+            )
+
+    def require_owner(ref, owners, at):
+        src = by_id.get(ref)
+        check(
+            src and src["kind"] != "pledge" and set(owners).issubset(src["owners"] or people),
+            at,
+            "本人完成条件引用了无权发起的行动，请核对双方发起范围",
+        )
+
+    for i, p in enumerate(d["people"]):
+        for rule in p.get("rules", []):
+            if rule["when"] == "done":
+                require_owner(rule["event"], [p["id"]], f"people.{i}.rules")
+            for c in rule.get("checks", []):
+                if c["kind"] == "done":
+                    require_owner(c["ref"], [p["id"]], f"people.{i}.rules")
+    visited = set()
+    for i, a in enumerate(d["actions"]):
+        at = f"actions.{i}."
+        check(
+            type(a.get("anyCheck", False)) is bool and type(a.get("directed", False)) is bool,
+            at + "name",
+            "请检查条件模式",
+        )
+        if "sizes" in a or a.get("directed"):
+            sizes = a.get("sizes", [1])
+            check(
+                a["kind"] == "task"
+                and 1 <= len(sizes) <= 6
+                and all(type(q) is int and 1 <= q <= 99 for q in sizes)
+                and len(set(sizes)) == len(sizes),
+                at + "name",
+                "普通行动可选 1 至 6 个不同数量，每档 1 至 99",
+            )
+            if a.get("directed"):
+                check(
+                    all(set(a["targets"] or people) - {n} for n in a["owners"] or people),
+                    at + "name",
+                    "每位发起者需有一个本人以外的目标",
+                )
+        if "every" in a:
+            check(a["kind"] in ("task", "ask"), at + "name", "只有独立行动和求助可设置周期")
+            number(a["every"], at + "every", 1, 9999)
+        # Legacy "requires" may be attached to a shared action. The original
+        # target must exist, and at least one initiator must own both actions.
+        # visit() and the owner intersection below validate this separately.
+        for c in a.get("checks", []) + list(leaves(a.get("condition"))):
+            if c["kind"] == "done":
+                require_owner(c["ref"], a["owners"] or people, at + "name")
+        if "condition" in a:
+            check(
+                a["kind"] in ("task", "ask") and a["condition"] and not a.get("checks"),
+                at + "name",
+                "请选择一组行动条件",
+            )
+            for leaf in leaves(a["condition"]):
+                check(
+                    leaf["kind"] not in ("here", "energy"), at + "name", "同场和硬预算在行动卡单独设置"
+                )
+                predicates(d, [leaf], at + "name")
+        if "process" in a:
+            proc = a["process"]
+            check(
+                a["kind"] == "task" and not a.get("directed") and not a.get("sizes"),
+                at + "name",
+                "到期复查限非定向单份行动。请分开设置发送与后续处理。",
+            )
+            number(proc["duration"], at + "name", 1, 9999)
+            check(type(proc["cancel"]) is bool, at + "name", "请选择是否允许取消")
+            for field in ("failure", "cancelGain", "minimum"):
+                number(proc[field], at + "name", -9999, 9999)
+            check(
+                proc["meter"] == -1 or any(x["id"] == proc["meter"] for x in d.get("meters", [])),
+                at + "name",
+                "请重新选择复查数值",
+            )
+        if a.get("checks"):
+            check(a["kind"] in ("task", "ask"), at + "name", "此类行动不支持额外门禁")
+            predicates(d, a["checks"], at + "name", any_mode=a.get("anyCheck"))
+        if a.get("hiddenBy", -1) != -1:
+            check(
+                a["kind"] == "task" and a["hiddenBy"] in people, at + "name", "请重新选择决定结果的实体"
+            )
+        number(a.get("deadline", 0), at + "deadline", 0, d["rounds"])
+        for dep in a.get("needs", []) + a.get("sellerNeeds", []):
+            src = by_id.get(dep["action"])
+            check(src and src["public"], at + "needs", "协作只能引用公开行动，请移除缺失或私密的前置")
+            check(
+                dep["person"] in (src["owners"] or people),
+                at + "needs",
+                "负责前置的角色已不在发起范围，请重新选择",
+            )
+        visit(a.get("id", i), set(), at + "needs")
+        seen = {a.get("id", i)}
+        parent = a.get("requires", -1)
+        while parent != -1:
+            check(
+                parent in by_id and by_id[parent]["kind"] != "pledge" and parent not in seen,
+                at + "requires",
+                "前置行动不存在或形成了循环，请重新选择",
+            )
+            seen.add(parent)
+            check(
+                bool(set(a["owners"] or people) & set(by_id[parent]["owners"] or people)),
+                at + "requires",
+                "两项行动没有共同发起人，请调整角色范围",
+            )
+            parent = by_id[parent].get("requires", -1)
+        check(type(a.get("once", False)) is bool, at + "once", "请选择能否重复完成")
+        if a["kind"] in ("deal", "pledge"):
+            check("id" in a, at + "id", "missing action ID")
+        check(a["kind"] in KINDS, at + "kind", "未知行动类型")
+        check(a["place"] == -1 or a["place"] in locations, at + "place", "请重新选择地点")
+        for key in ("public", "near", "follow"):
+            check(type(a[key]) is bool, at + key, "请选择是否启用")
+        for change in a.get("changes", []):
+            tags = (
+                ["task"]
+                if a["kind"] == "task"
+                else ["ask", "yes", "no"] + (["finish"] if a["follow"] else [])
+                if a["kind"] == "ask"
+                else []
+            )
+            check(
+                change["on"] in tags
+                and change["who"]
+                in (["self", "peer"] if a.get("directed") or a["kind"] == "ask" else ["self"]),
+                at + "name",
+                "变化的时机或接收者无效，请检查行动方式",
+            )
+            check(
+                change["meter"] in [x["id"] for x in d.get("meters", [])],
+                at + "name",
+                "请重新选择个人数值",
+            )
+            number(change["delta"], at + "name", -9999, 9999)
+        number(a["cost"], at + "cost")
+        number(a["gain"], at + "gain")
+        if a["kind"] == "pledge":
+            o = a["pledge"]
+            check(
+                o["from"] in people and o["to"] in people and o["from"] != o["to"],
+                at + "pledge.from",
+                "请指定不同的申请方与提供方",
+            )
+            check(
+                o["asset"] in [x["id"] for x in stock if x["type"] == "goods"],
+                at + "pledge.asset",
+                "需要已配置的可转交物品",
+            )
+            check(
+                not (
+                    a["public"]
+                    or a.get("requires", -1) != -1
+                    or a.get("needs")
+                    or a.get("spend")
+                    or a["gain"]
+                    or a["reward"]
+                    or a["owners"]
+                    or a["targets"]
+                    or a["place"] != -1
+                    or a["near"]
+                    or a.get("deadline")
+                ),
+                at + "name",
+                "授权使用独立双方、金额和期限，请勿叠加普通行动条件",
+            )
+            for k in ("amount", "term", "reply", "wait"):
+                number(o[k], at + "pledge." + k, 1, 9999)
+            number(o["priority"], at + "pledge.priority")
+            check(o["wait"] <= o["reply"], at + "pledge.wait", "提醒时限不能晚于答复期限")
+        if a["kind"] == "deal":
+            o = a["offer"]
+            goods = [x["id"] for x in stock if x["type"] == "goods"]
+            check(
+                o.get("acceptPlace", -1) in locations | {-1},
+                at + "offer.acceptPlace",
+                "请重新选择接受地点",
+            )
+            check(o["seller"] in people, at + "offer.seller", "请指定持有人")
+            check(
+                o["preferred"] == -1 or o["preferred"] in a["owners"],
+                at + "offer.preferred",
+                "优先人须在接收范围内",
+            )
+            check(o["give"] in goods, at + "offer.give", "请指定交出的物品")
+            check(
+                o["get"] == -1 or (o["get"] in goods and o["get"] != o["give"]),
+                at + "offer.get",
+                "请选择另一种回报或无偿赠与",
+            )
+            number(o["amount"], at + "offer.amount", 1, 9999)
+            number(o["price"], at + "offer.price", 1, 9999)
+            number(a["price"], at + "price")
+            check(a["once"] and not a["public"], at + "name", "交易限各接收人一次，交割仅双方可见")
+        if a["kind"] == "ask":
+            for key in ("reward", "price"):
+                number(a[key], at + key)
+            for owner in a["owners"] or people:
+                check(
+                    set(a["targets"] or people) - {owner},
+                    at + "targets",
+                    "每位发起人至少需要一位不同的对象",
+                )
+    return d
