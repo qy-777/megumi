@@ -1,0 +1,237 @@
+{
+  "rounds": 1,
+  "signal_count": 4,
+  "actors": {
+    "tx": {
+      "stable_actor_id": "sensor",
+      "budget": {
+        "energy": 4,
+        "bandwidth": 2
+      },
+      "actions": [
+        "transmit",
+        "sample"
+      ]
+    },
+    "rx": {
+      "stable_actor_id": "gateway",
+      "budget": {
+        "energy": 3,
+        "bandwidth": 2
+      },
+      "actions": [
+        "beacon",
+        "ack",
+        "nack"
+      ]
+    }
+  },
+  "actions": [
+    {
+      "id": "transmit",
+      "signal": 1,
+      "cost": {
+        "energy": 2,
+        "bandwidth": 2
+      },
+      "max_per_step": 1
+    },
+    {
+      "id": "sample",
+      "cost": {
+        "energy": 1
+      },
+      "max_per_step": 1
+    },
+    {
+      "id": "beacon",
+      "signal": 0,
+      "cost": {
+        "energy": 1,
+        "bandwidth": 1
+      },
+      "max_per_step": 1
+    },
+    {
+      "id": "ack",
+      "signal": 2,
+      "cost": {
+        "energy": 1,
+        "bandwidth": 1
+      },
+      "max_per_step": 1
+    },
+    {
+      "id": "nack",
+      "signal": 3,
+      "cost": {
+        "energy": 1,
+        "bandwidth": 1
+      },
+      "max_per_step": 1
+    }
+  ],
+  "edges": [
+    {
+      "source": "rx",
+      "target": "tx",
+      "detection": 1,
+      "disclosure": 1
+    },
+    {
+      "source": "tx",
+      "target": "rx",
+      "detection": 1,
+      "disclosure": 1
+    }
+  ],
+  "runtime": {
+    "phases": [
+      {
+        "id": "sync",
+        "active": [
+          "tx",
+          "rx"
+        ]
+      },
+      {
+        "id": "send",
+        "active": [
+          "tx",
+          "rx"
+        ]
+      },
+      {
+        "id": "response",
+        "active": [
+          "tx",
+          "rx"
+        ]
+      },
+      {
+        "id": "read",
+        "active": [
+          "tx",
+          "rx"
+        ]
+      }
+    ],
+    "memory_window": 2,
+    "summary": "counts",
+    "initial_state": {
+      "dock": 2,
+      "port": 2,
+      "locked": 1,
+      "quality": 7,
+      "temp": 59,
+      "headroom": 4,
+      "outcome": 0,
+      "wear": 0
+    },
+    "visible_fields": {
+      "tx": [
+        "dock",
+        "locked",
+        "quality",
+        "temp"
+      ],
+      "rx": [
+        "port",
+        "headroom",
+        "outcome",
+        "wear"
+      ]
+    },
+    "social": {
+      "positions": {
+        "tx": "dock",
+        "rx": "port"
+      },
+      "meetings": {
+        "transmit": {
+          "require": [
+            "rx"
+          ]
+        }
+      }
+    },
+    "availability": {
+      "transmit": {
+        "at_least": {
+          "dock": 2,
+          "locked": 1,
+          "quality": 7
+        },
+        "below": {
+          "dock": 3,
+          "temp": 60
+        },
+        "remaining": 3,
+        "received": {
+          "sender": "rx",
+          "symbols": [
+            "0"
+          ],
+          "within": 1
+        }
+      },
+      "beacon": {
+        "remaining": 4
+      },
+      "ack": {
+        "at_least": {
+          "outcome": 1
+        },
+        "received": {
+          "sender": "tx",
+          "symbols": [
+            "1"
+          ],
+          "within": 1
+        }
+      },
+      "nack": {
+        "below": {
+          "outcome": 0
+        },
+        "received": {
+          "sender": "tx",
+          "symbols": [
+            "1"
+          ],
+          "within": 1
+        }
+      }
+    },
+    "effects": [
+      {
+        "actions": [
+          "transmit"
+        ],
+        "at_least": {
+          "headroom": 5
+        },
+        "set_state": {
+          "outcome": 1
+        },
+        "add": {
+          "wear": 1
+        }
+      },
+      {
+        "actions": [
+          "transmit"
+        ],
+        "below": {
+          "headroom": 5
+        },
+        "set_state": {
+          "outcome": -1
+        },
+        "add": {
+          "wear": 2
+        }
+      }
+    ]
+  }
+}

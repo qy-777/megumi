@@ -1,0 +1,188 @@
+{
+  "seed": 21,
+  "streams": {
+    "policy": 7
+  },
+  "compare_role": "tx",
+  "equal_before_steps": [
+    0,
+    1,
+    2
+  ],
+  "send_step": 1,
+  "send_plans": [
+    [
+      "idle"
+    ],
+    [
+      "transmit"
+    ],
+    [
+      "sample"
+    ],
+    [
+      "transmit",
+      "sample"
+    ]
+  ],
+  "after_attempt_budget": {
+    "energy": 2,
+    "bandwidth": 0
+  },
+  "runs": [
+    {
+      "name": "ok",
+      "world": "devices.ok.json",
+      "steps": [
+        {
+          "tx": [
+            "idle"
+          ],
+          "rx": [
+            "beacon"
+          ]
+        },
+        {
+          "tx": [
+            "transmit"
+          ],
+          "rx": [
+            "idle"
+          ]
+        },
+        {
+          "tx": [
+            "idle"
+          ],
+          "rx": [
+            "ack"
+          ]
+        },
+        {
+          "tx": [
+            "idle"
+          ],
+          "rx": [
+            "idle"
+          ]
+        }
+      ],
+      "rx_after_attempt": {
+        "outcome": 1,
+        "wear": 1
+      },
+      "tx_feedback": 2,
+      "fingerprint": "dbe5a6f073d38e85a38e12dda9f62166"
+    },
+    {
+      "name": "fail",
+      "world": "devices.fail.json",
+      "steps": [
+        {
+          "tx": [
+            "idle"
+          ],
+          "rx": [
+            "beacon"
+          ]
+        },
+        {
+          "tx": [
+            "transmit"
+          ],
+          "rx": [
+            "idle"
+          ]
+        },
+        {
+          "tx": [
+            "idle"
+          ],
+          "rx": [
+            "nack"
+          ]
+        },
+        {
+          "tx": [
+            "idle"
+          ],
+          "rx": [
+            "idle"
+          ]
+        }
+      ],
+      "rx_after_attempt": {
+        "outcome": -1,
+        "wear": 2
+      },
+      "tx_feedback": 3,
+      "fingerprint": "94cf1f184d3d565e8028ae95a51372eb"
+    }
+  ],
+  "reject": {
+    "world": "devices.invalid.json",
+    "message": "availability cannot reveal a hidden field through the menu"
+  },
+  "blocked": [
+    {
+      "name": "other_location",
+      "path": "/runtime/initial_state/port",
+      "value": 3
+    },
+    {
+      "name": "wrong_site",
+      "path": "/runtime/initial_state/dock",
+      "value": 3
+    },
+    {
+      "name": "low_quality",
+      "path": "/runtime/initial_state/quality",
+      "value": 6
+    },
+    {
+      "name": "not_locked",
+      "path": "/runtime/initial_state/locked",
+      "value": 0
+    },
+    {
+      "name": "hot",
+      "path": "/runtime/initial_state/temp",
+      "value": 60
+    },
+    {
+      "name": "too_late",
+      "path": "/runtime/availability/transmit/remaining",
+      "value": 4
+    },
+    {
+      "name": "no_bandwidth",
+      "path": "/actors/tx/budget/bandwidth",
+      "value": 1
+    },
+    {
+      "name": "no_energy",
+      "path": "/actors/tx/budget/energy",
+      "value": 1
+    },
+    {
+      "name": "contact_only",
+      "path": "/edges/0/disclosure",
+      "value": 0
+    },
+    {
+      "name": "unnoticed",
+      "path": "/edges/0/detection",
+      "value": 0
+    },
+    {
+      "name": "wrong_symbol",
+      "path": "/actions/2/signal",
+      "value": 2
+    },
+    {
+      "name": "wrong_sender",
+      "path": "/runtime/availability/transmit/received/sender",
+      "value": "tx"
+    }
+  ]
+}

@@ -1,0 +1,223 @@
+{
+  "protocol": "megumi-capabilities/1",
+  "revision": 1,
+  "scope": "device-attempt",
+  "sdk": {
+    "package": "megumi-engine",
+    "version": "2.0.0rc11",
+    "source": "7091318d8e8a85b9906a36c942d5f6dd145ea2f0",
+    "wheel_sha256": "9af6d8b76ef3d6b979a5935921495d496359ef19af90b1e986f6225d33e53749",
+    "browser_sha256": "7d853dbeaa957f75bcfbee2a8884d7d50bef736882e6a9687c956c71f6191d36",
+    "runtime_sha256": "16fa13f738ada562889acef7df6eafc5610854504841ce9e779034bcfdc5b5ba"
+  },
+  "cases": "cases.json",
+  "expected": "tx.expected.json",
+  "runner": "verify.py",
+  "browser_runner": "verify_browser.cjs",
+  "consumer_checker": "check_consumer.py",
+  "mock_only": [
+    "mock_inputs",
+    "mock_compact_inputs",
+    "mock_withheld"
+  ],
+  "capabilities": {
+    "actor.devices": {
+      "entrypoints": [
+        "World.from_yaml",
+        "actors.*.actions",
+        "actors.*.stable_actor_id"
+      ],
+      "positive": [
+        "paired_views"
+      ],
+      "negative": [
+        "visible_conditions"
+      ],
+      "semantics": "设备是独立决策席。只有 tx 能尝试 transmit，rx 选择是否回执。",
+      "limits": [
+        "systems.entities 只声明非席位实体，不能代替主动决策席。"
+      ]
+    },
+    "eligibility.place": {
+      "entrypoints": [
+        "runtime.social.positions",
+        "runtime.social.meetings",
+        "runtime.availability.*.at_least",
+        "runtime.availability.*.below"
+      ],
+      "positive": [
+        "paired_views"
+      ],
+      "negative": [
+        "visible_conditions",
+        "projection_boundary"
+      ],
+      "semantics": "本机位置区间与对端在场同时成立。",
+      "limits": [
+        "同地是显式披露。禁止把私有余量当作位置。private 会面仍依据在场关系。"
+      ]
+    },
+    "eligibility.time": {
+      "entrypoints": [
+        "runtime.phases",
+        "runtime.availability.*.remaining"
+      ],
+      "positive": [
+        "paired_views"
+      ],
+      "negative": [
+        "visible_conditions",
+        "stale_evidence"
+      ],
+      "semantics": "剩余引擎步数含当前步。",
+      "limits": [
+        "phase.active 选择活跃席位，remaining 是截止窗口，不能单独表示任意时间区间。"
+      ]
+    },
+    "eligibility.thresholds": {
+      "entrypoints": [
+        "runtime.visible_fields",
+        "runtime.availability.*.at_least",
+        "runtime.availability.*.below"
+      ],
+      "positive": [
+        "paired_views"
+      ],
+      "negative": [
+        "visible_conditions",
+        "hidden_gate_rejected"
+      ],
+      "semantics": "全部下界含等号，全部上界不含等号，各项取交集。",
+      "limits": [
+        "所有可能执行者必须可见。同一项无任意 OR 与表达式求值器。"
+      ]
+    },
+    "eligibility.received": {
+      "entrypoints": [
+        "runtime.availability.*.received",
+        "World.observe"
+      ],
+      "positive": [
+        "paired_views"
+      ],
+      "negative": [
+        "visible_conditions",
+        "stale_evidence"
+      ],
+      "semantics": "明确的来源、已见符号集合和最近步数。",
+      "limits": [
+        "每个动作一个 received 条件，集合内任选。零是内容，接触不等于零。观察不是对真实意图的认证。"
+      ]
+    },
+    "budget.vector": {
+      "entrypoints": [
+        "actors.*.budget",
+        "actions[].cost",
+        "World.observe",
+        "PlanSpace.restore"
+      ],
+      "positive": [
+        "paired_views",
+        "compact_views"
+      ],
+      "negative": [
+        "visible_conditions",
+        "hidden_gate_rejected"
+      ],
+      "semantics": "按 resource_names 匹配各轴，枚举或紧凑计划判断整组是否合法。",
+      "limits": [
+        "硬成本按已执行动作扣除，不能以隐藏阈值改写预算或动态成本。"
+      ]
+    },
+    "attempt.effects": {
+      "entrypoints": [
+        "runtime.effects",
+        "runtime.initial_state",
+        "runtime.visible_fields"
+      ],
+      "positive": [
+        "paired_views"
+      ],
+      "negative": [
+        "attempt_without_delivery",
+        "stale_evidence"
+      ],
+      "semantics": "从同一结算前状态判定成功或失败并更新接收端状态与额外损耗。",
+      "limits": [
+        "效果读取实际动作，不证明送达。wear 是普通状态量，没有预算约束。"
+      ]
+    },
+    "feedback.authorized": {
+      "entrypoints": [
+        "runtime.availability.*.received",
+        "edges[].disclosure",
+        "World.observe"
+      ],
+      "positive": [
+        "paired_views"
+      ],
+      "negative": [
+        "withheld_feedback",
+        "attempt_without_delivery"
+      ],
+      "semantics": "rx 在收到内容后可根据本人结果选择 ack、nack 或沉默。",
+      "limits": [
+        "tx 仅凭已见反馈判断。未收到反馈不能推断成功或失败。"
+      ]
+    },
+    "privacy.projection": {
+      "entrypoints": [
+        "World.observe",
+        "PlayerView",
+        "Session.stream"
+      ],
+      "positive": [
+        "paired_views",
+        "compact_views"
+      ],
+      "negative": [
+        "projection_boundary",
+        "hidden_gate_rejected",
+        "withheld_feedback"
+      ],
+      "semantics": "两世界回执前比较整个授权投影和示例提示，沉默时持续相等。",
+      "limits": [
+        "显式披露与派生字段仍需审核。模型或客户端不能接收作者世界、原始错误、宿主流或回放。"
+      ]
+    },
+    "privacy.model_input": {
+      "entrypoints": [
+        "LLMSeat",
+        "Session.stream"
+      ],
+      "positive": [
+        "mock_inputs",
+        "mock_compact_inputs"
+      ],
+      "negative": [
+        "mock_withheld"
+      ],
+      "semantics": "对照实际发往 MockTransport 的整个请求体。",
+      "limits": [
+        "仅 CPython 离线模拟，浏览器禁网。Lab 自建提示需自行比较。"
+      ]
+    },
+    "replay.physical": {
+      "entrypoints": [
+        "World.export",
+        "World.replay",
+        "history_fingerprint"
+      ],
+      "positive": [
+        "paired_views"
+      ],
+      "negative": [
+        "withheld_feedback"
+      ],
+      "semantics": "核对 V4 重放指纹。",
+      "limits": [
+        "即使视图相同，宿主回放仍含不同初始值，不能公开。"
+      ]
+    }
+  }
+}

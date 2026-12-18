@@ -1,0 +1,412 @@
+{
+  "role": "tx",
+  "common": [
+    {
+      "view": {
+        "view": "seat",
+        "step": 0,
+        "active": true,
+        "info": {
+          "actor": 0,
+          "turn": 0,
+          "observations": [],
+          "budget": [
+            2.0,
+            4.0
+          ],
+          "resource_names": [
+            "bandwidth",
+            "energy"
+          ],
+          "events": [],
+          "visible": {
+            "dock": 2.0,
+            "locked": 1.0,
+            "quality": 7.0,
+            "temp": 59.0
+          },
+          "receipts": null,
+          "messages": null,
+          "speech_actions": null,
+          "routes": null,
+          "requests": null,
+          "commitments": null,
+          "commitment_receipts": null,
+          "exchange_receipts": null,
+          "blocked_meetings": null,
+          "present": [
+            "rx"
+          ],
+          "previous": null,
+          "labels": null,
+          "estimates": null,
+          "summary": {},
+          "probes": null,
+          "logical_round": 0,
+          "phase": "sync",
+          "private_goal": null,
+          "channel": null,
+          "objective": null
+        },
+        "legal": [
+          "sample",
+          "idle"
+        ],
+        "plans": [
+          [
+            "idle"
+          ],
+          [
+            "sample"
+          ]
+        ],
+        "space": null
+      },
+      "hint": "attempt_unavailable"
+    },
+    {
+      "view": {
+        "view": "seat",
+        "step": 1,
+        "active": true,
+        "info": {
+          "actor": 0,
+          "turn": 1,
+          "observations": [
+            [
+              0,
+              1,
+              0
+            ]
+          ],
+          "budget": [
+            2.0,
+            4.0
+          ],
+          "resource_names": [
+            "bandwidth",
+            "energy"
+          ],
+          "events": [
+            {
+              "id": "0/gateway/0",
+              "turn": 0,
+              "sender": 1,
+              "symbol": 0
+            }
+          ],
+          "visible": {
+            "dock": 2.0,
+            "locked": 1.0,
+            "quality": 7.0,
+            "temp": 59.0
+          },
+          "receipts": null,
+          "messages": null,
+          "speech_actions": null,
+          "routes": null,
+          "requests": null,
+          "commitments": null,
+          "commitment_receipts": null,
+          "exchange_receipts": null,
+          "blocked_meetings": null,
+          "present": [
+            "rx"
+          ],
+          "previous": [
+            "idle"
+          ],
+          "labels": null,
+          "estimates": null,
+          "summary": {},
+          "probes": null,
+          "logical_round": 0,
+          "phase": "send",
+          "private_goal": null,
+          "channel": null,
+          "objective": null
+        },
+        "legal": [
+          "transmit",
+          "sample",
+          "idle"
+        ],
+        "plans": [
+          [
+            "idle"
+          ],
+          [
+            "transmit"
+          ],
+          [
+            "sample"
+          ],
+          [
+            "transmit",
+            "sample"
+          ]
+        ],
+        "space": null
+      },
+      "hint": "attempt_available"
+    },
+    {
+      "view": {
+        "view": "seat",
+        "step": 2,
+        "active": true,
+        "info": {
+          "actor": 0,
+          "turn": 2,
+          "observations": [
+            [
+              0,
+              1,
+              0
+            ]
+          ],
+          "budget": [
+            0.0,
+            2.0
+          ],
+          "resource_names": [
+            "bandwidth",
+            "energy"
+          ],
+          "events": [
+            {
+              "id": "0/gateway/0",
+              "turn": 0,
+              "sender": 1,
+              "symbol": 0
+            }
+          ],
+          "visible": {
+            "dock": 2.0,
+            "locked": 1.0,
+            "quality": 7.0,
+            "temp": 59.0
+          },
+          "receipts": null,
+          "messages": null,
+          "speech_actions": null,
+          "routes": null,
+          "requests": null,
+          "commitments": null,
+          "commitment_receipts": null,
+          "exchange_receipts": null,
+          "blocked_meetings": null,
+          "present": [
+            "rx"
+          ],
+          "previous": [
+            "transmit"
+          ],
+          "labels": null,
+          "estimates": null,
+          "summary": {},
+          "probes": null,
+          "logical_round": 0,
+          "phase": "response",
+          "private_goal": null,
+          "channel": null,
+          "objective": null
+        },
+        "legal": [
+          "sample",
+          "idle"
+        ],
+        "plans": [
+          [
+            "idle"
+          ],
+          [
+            "sample"
+          ]
+        ],
+        "space": null
+      },
+      "hint": "attempt_unavailable"
+    }
+  ],
+  "feedback": {
+    "ok": {
+      "view": {
+        "view": "seat",
+        "step": 3,
+        "active": true,
+        "info": {
+          "actor": 0,
+          "turn": 3,
+          "observations": [
+            [
+              0,
+              1,
+              0
+            ],
+            [
+              2,
+              1,
+              2
+            ]
+          ],
+          "budget": [
+            0.0,
+            2.0
+          ],
+          "resource_names": [
+            "bandwidth",
+            "energy"
+          ],
+          "events": [
+            {
+              "id": "0/gateway/0",
+              "turn": 0,
+              "sender": 1,
+              "symbol": 0
+            },
+            {
+              "id": "2/gateway/0",
+              "turn": 2,
+              "sender": 1,
+              "symbol": 2
+            }
+          ],
+          "visible": {
+            "dock": 2.0,
+            "locked": 1.0,
+            "quality": 7.0,
+            "temp": 59.0
+          },
+          "receipts": null,
+          "messages": null,
+          "speech_actions": null,
+          "routes": null,
+          "requests": null,
+          "commitments": null,
+          "commitment_receipts": null,
+          "exchange_receipts": null,
+          "blocked_meetings": null,
+          "present": [
+            "rx"
+          ],
+          "previous": [
+            "idle"
+          ],
+          "labels": null,
+          "estimates": null,
+          "summary": {},
+          "probes": null,
+          "logical_round": 0,
+          "phase": "read",
+          "private_goal": null,
+          "channel": null,
+          "objective": null
+        },
+        "legal": [
+          "sample",
+          "idle"
+        ],
+        "plans": [
+          [
+            "idle"
+          ],
+          [
+            "sample"
+          ]
+        ],
+        "space": null
+      },
+      "hint": "attempt_unavailable"
+    },
+    "fail": {
+      "view": {
+        "view": "seat",
+        "step": 3,
+        "active": true,
+        "info": {
+          "actor": 0,
+          "turn": 3,
+          "observations": [
+            [
+              0,
+              1,
+              0
+            ],
+            [
+              2,
+              1,
+              3
+            ]
+          ],
+          "budget": [
+            0.0,
+            2.0
+          ],
+          "resource_names": [
+            "bandwidth",
+            "energy"
+          ],
+          "events": [
+            {
+              "id": "0/gateway/0",
+              "turn": 0,
+              "sender": 1,
+              "symbol": 0
+            },
+            {
+              "id": "2/gateway/0",
+              "turn": 2,
+              "sender": 1,
+              "symbol": 3
+            }
+          ],
+          "visible": {
+            "dock": 2.0,
+            "locked": 1.0,
+            "quality": 7.0,
+            "temp": 59.0
+          },
+          "receipts": null,
+          "messages": null,
+          "speech_actions": null,
+          "routes": null,
+          "requests": null,
+          "commitments": null,
+          "commitment_receipts": null,
+          "exchange_receipts": null,
+          "blocked_meetings": null,
+          "present": [
+            "rx"
+          ],
+          "previous": [
+            "idle"
+          ],
+          "labels": null,
+          "estimates": null,
+          "summary": {},
+          "probes": null,
+          "logical_round": 0,
+          "phase": "read",
+          "private_goal": null,
+          "channel": null,
+          "objective": null
+        },
+        "legal": [
+          "sample",
+          "idle"
+        ],
+        "plans": [
+          [
+            "idle"
+          ],
+          [
+            "sample"
+          ]
+        ],
+        "space": null
+      },
+      "hint": "attempt_unavailable"
+    }
+  }
+}
