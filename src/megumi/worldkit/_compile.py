@@ -218,6 +218,8 @@ def compile_world(d):
         for k in locations:
             initial[f"at{n}_{k}"] = int(p["start"] == k)
             visible[n].append(f"at{n}_{k}")
+            if "routes" in d:
+                continue
             put(
                 n,
                 "move",
@@ -710,6 +712,10 @@ def compile_world(d):
         runtime.setdefault("systems", {})["processes"] = processes
     if pledges:
         runtime["systems"]["commitments"] = pledges
+    if "routes" in d:
+        from ._routes import lower_space
+
+        raw = lower_space(raw, d, menu, locations)
     if pairs:
         raw["blueprint"] = {"pairs": pairs}
     for n, p in zip(names, roles):

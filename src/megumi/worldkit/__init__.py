@@ -2,6 +2,13 @@
 
 from ._compile import compile_world
 from ._policy import Local, mission_id, objectives, policies_for, streams_for
+from ._project import (
+    ProjectProblem,
+    assemble_project,
+    authoring_spec,
+    source_for,
+    validate_project,
+)
 from ._relations import relation_events_for, relations_for
 from ._utility import estimates_for, utility_for
 from ._validation import Problem, check, resolve, validate
@@ -9,6 +16,9 @@ from ._validation import Problem, check, resolve, validate
 __all__ = [
     "Local",
     "Problem",
+    "ProjectProblem",
+    "assemble_project",
+    "authoring_spec",
     "check",
     "compile_world",
     "estimates_for",
@@ -18,7 +28,9 @@ __all__ = [
     "relation_events_for",
     "relations_for",
     "resolve",
+    "source_for",
     "streams_for",
     "utility_for",
     "validate",
+    "validate_project",
 ]

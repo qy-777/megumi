@@ -1,5 +1,6 @@
 """Data-only world documents and trusted local extensions."""
 import json
+from megumi._sources import MAX_MODULES, PART_STEM, nearest, register_part
 from .documents import DOCUMENT_LIMIT, PART_LIMIT, decode
 import yaml
 import hashlib
@@ -65,11 +66,8 @@ def single_document(raw,name,origin='mod',*,local=None):
 
 
 def source_of(sources,path,label):
-    while path:
-        if path in sources:
-            return sources[path]
-        path=path[:-1]
-    return label
+    key=nearest(sources,path)
+    return sources[key] if key is not None else label
 
 
 def assemble(raw, label, reader, used, sources=None):
@@ -78,7 +76,7 @@ def assemble(raw, label, reader, used, sources=None):
     if 'modules' not in root and 'definitions' not in root and '$ref' not in raw:
         return raw
     paths=root.pop('modules',[])
-    if not isinstance(paths,list) or len(paths)>64:
+    if not isinstance(paths,list) or len(paths)>MAX_MODULES:
         raise ValueError(f'{label}: modules must be a list of at most 64 paths')
     merged,owners={},{}
     def merge(dst,src,path,source):
@@ -93,11 +91,11 @@ def assemble(raw, label, reader, used, sources=None):
                 merge(dst[key],value,field,source)
     total=len(raw)
     for name in paths:
-        if not isinstance(name,str) or not re.fullmatch(r'parts/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.ya?ml',name):
+        error=register_part(name,PART_STEM+'ya?ml',used)
+        if error=='invalid':
             raise ValueError(f'{label}: expected parts/<name>.yaml')
-        if name.casefold() in used:
+        if error=='duplicate':
             raise ValueError(f'{label}: duplicate module {name}')
-        used.add(name.casefold())
         try:
             text=reader(name)
         except (KeyError,OSError) as e:

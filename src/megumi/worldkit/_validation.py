@@ -274,6 +274,9 @@ def _validate(d):
         )
     locations = {p["id"] for p in d["places"]}
     people = {p["id"] for p in d["people"]}
+    from ._routes import validate_routes
+
+    validate_routes(d, people, locations, check)
     if "cycle" in d:
         cycle = d["cycle"]
         check(type(cycle.get("refill", False)) is bool, "rounds", "请检查资源补满设置")

@@ -12,9 +12,10 @@ ALLOWED = {
     "policies": {"policies", "kernel", "schemas"},
     "interventions": {"kernel"},
     "replay": {"replay", "kernel", "schemas", "interventions"},
-    "runtime": {"runtime", "kernel", "schemas", "policies", "replay", "interventions"},
+    "runtime": {"_sources", "runtime", "kernel", "schemas", "policies", "replay", "interventions"},
     "browser": set(),
-    "worldkit": {"worldkit", "World", "PlanSpace", "SeatPolicy"},
+    "_sources": set(),
+    "worldkit": {"schemas", "_sources", "worldkit", "World", "PlanSpace", "SeatPolicy"},
     "sdk": {"runtime", "kernel", "schemas", "policies", "replay"},
     "__init__": set(),
 }

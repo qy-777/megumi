@@ -1,0 +1,288 @@
+"""Structural vocabulary for explicit-ID authoring fragments. Execution uses the regular compiler."""
+
+from copy import deepcopy
+
+from ._routes import MAX_ROUTES
+from ._validation import KINDS, check
+
+sections = ("people", "places", "actions", "meters", "stock", "relations", "routes")
+# Required and optional keys. Display annotations are opaque to the simulation.
+_FIELDS = {
+    "world": (
+        "people places actions rounds travel",
+        "format title intro seat curtain resource unit slots detection completionLayout moveSpend cycle meters stock relations routes",
+    ),
+    "routes": ("id source target cost", "duration travelers"),
+    "places": ("id", "name image"),
+    "people": (
+        "id start energy goal chance",
+        "name team mode strict mission motives reception rules strategy utility forecasts opening normal other endings estimates image art cues",
+    ),
+    "actions": (
+        "id kind owners targets cost gain place public near follow",
+        "name ownersTeam targetsTeam directed once price reward yes no say finish fees deadline every requires needs sellerNeeds sizes changes process hiddenBy trace hold holdSteps spend checks condition anyCheck offer pledge",
+    ),
+    "meters": ("id start", "name"),
+    "stock": ("id type start target", "name"),
+    "relations": ("id events", "name start"),
+    "cycle": ("phases", "name refill"),
+    "phases": ("active", "name"),
+    "motives": ("id weight", "name"),
+    "events": ("action kind delta", "scope"),
+    "rules": (
+        "kind when action peer event source place priority weight value",
+        "motive phase checks anyCheck stock rank",
+    ),
+    "checks": ("kind ref value", "sender"),
+    "rank": ("relation order", "at_least below"),
+    "utility": ("kind weight", "ref peer"),
+    "forecasts": ("action kind changes", "peer"),
+    "prediction": ("kind delta", "ref peer"),
+    "needs": ("person action", ""),
+    "changes": ("meter who on delta", ""),
+    "process": ("duration meter minimum cancel failure cancelGain", ""),
+    "offer": ("seller give get preferred amount price", "acceptPlace"),
+    "pledge": ("from to asset amount wait reply term priority claim", ""),
+}
+_ARRAYS = {
+    "world": {k: k for k in sections},
+    "cycle": {"phases": "phases"},
+    "people": {"motives": "motives", "rules": "rules", "utility": "utility", "forecasts": "forecasts"},
+    "actions": {"checks": "checks", "needs": "needs", "sellerNeeds": "needs", "changes": "changes"},
+    "rules": {"checks": "checks"},
+    "relations": {"events": "events"},
+    "forecasts": {"changes": "prediction"},
+}
+_OBJECTS = {
+    "world": {"cycle": "cycle"},
+    "rules": {"rank": "rank"},
+    "actions": {"process": "process", "offer": "offer", "pledge": "pledge"},
+}
+_REFS = {
+    "routes": {"source": "places", "target": "places", "travelers": "people"},
+    "world": {"seat": "people"},
+    "people": {"start": "places", "mission": "actions"},
+    "actions": {
+        "owners": "people",
+        "targets": "people",
+        "place": "places",
+        "requires": "actions",
+        "hiddenBy": "people",
+    },
+    "needs": {"person": "people", "action": "actions"},
+    "phases": {"active": "people"},
+    "rules": {
+        "action": "actions",
+        "peer": "people",
+        "source": "people",
+        "event": "actions",
+        "stock": "stock",
+    },
+    "events": {"action": "actions"},
+    "rank": {"relation": "relations"},
+    "changes": {"meter": "meters"},
+    "offer": {
+        "seller": "people",
+        "preferred": "people",
+        "give": "stock",
+        "get": "stock",
+        "acceptPlace": "places",
+    },
+    "pledge": {"from": "people", "to": "people", "asset": "stock"},
+    "process": {"meter": "meters"},
+    "forecasts": {"peer": "people"},
+    "utility": {"peer": "people"},
+    "prediction": {"peer": "people"},
+}
+_WILD = {
+    "people.mission",
+    "actions.place",
+    "actions.requires",
+    "actions.hiddenBy",
+    "rules.action",
+    "rules.peer",
+    "rules.source",
+    "rules.event",
+    "rules.stock",
+    "offer.preferred",
+    "offer.get",
+    "offer.acceptPlace",
+    "process.meter",
+    "forecasts.peer",
+}
+_REQUIRED = {
+    "ask": ["reward", "price"],
+    "deal": ["offer", "once", "price"],
+    "pledge": ["pledge", "reward"],
+}
+_COUNTS = {
+    "people": [2, 10],
+    "places": [1, 8],
+    "actions": [1, 16],
+    "stock": [0, 6],
+    "meters": [0, 16],
+    "relations": [0, 16],
+    "routes": [1, MAX_ROUTES],
+}
+_DYNAMIC = {
+    "here": "people",
+    "at": "places",
+    "meter": "meters",
+    "done": "actions",
+    "goods": "stock",
+    "inbox": "actions",
+    "supply": "stock",
+    "relation": "relations",
+}
+_FLAGS = {
+    "public",
+    "near",
+    "follow",
+    "directed",
+    "once",
+    "trace",
+    "anyCheck",
+    "strict",
+    "cancel",
+    "claim",
+    "refill",
+}
+
+
+def spec():
+    return deepcopy(
+        {
+            "append": list(sections),
+            "counts": _COUNTS,
+            "id": [0, 999999],
+            "fields": {
+                k: {"required": req.split(), "optional": opt.split()}
+                for k, (req, opt) in _FIELDS.items()
+            },
+            "arrays": _ARRAYS,
+            "objects": _OBJECTS,
+            "references": _REFS,
+            "minusOne": sorted(_WILD),
+            "actionKinds": list(KINDS),
+            "requiredByAction": _REQUIRED,
+            "refByKind": _DYNAMIC,
+            "booleans": sorted(_FLAGS),
+            "strategies": ["rules", "utility"],
+            "requiredOneOf": {"people": ["mode", "strategy"]},
+            "forecastAction": {"move": "places", "otherwise": "actions"},
+            "condition": {"operators": ["all", "any", "not"], "leaf": "checks", "depth": 16},
+            "indexBase": 0,
+            "stockOwner": "r<people.id>",
+            "supplyCost": "s<stock.id>",
+        }
+    )
+
+
+def validate_structure(d):
+    ids = {k: set() for k in sections}
+    for k in sections:
+        if k == "routes" and k not in d:
+            continue
+        rows = d.get(k, [])
+        low, high = _COUNTS[k]
+        check(type(rows) is list and len(rows) >= low, k, "missing or insufficient rows")
+        check(len(rows) <= high, f"{k}.{high}", f"at most {high} rows")
+        for i, row in enumerate(rows):
+            path = f"{k}.{i}.id"
+            check(
+                type(row) is dict and type(row.get("id")) is int and 0 <= row["id"] <= 999999,
+                path,
+                "explicit integer id required (0..999999)",
+            )
+            check(row["id"] not in ids[k], path, "duplicate id")
+            ids[k].add(row["id"])
+
+    def ref(value, section, path, wild=False):
+        check(
+            type(value) is int and (value in ids[section] or wild and value == -1),
+            path,
+            f"unknown {section} id",
+        )
+
+    def condition(tree, path, depth=1):
+        check(depth <= 16 and type(tree) is dict, path, "invalid condition")
+        if "kind" in tree:
+            visit(tree, "checks", path)
+            return
+        check(len(tree) == 1 and next(iter(tree)) in ("not", "all", "any"), path, "expected all/any/not")
+        op, child = next(iter(tree.items()))
+        if op == "not":
+            condition(child, path + ".not", depth + 1)
+        else:
+            check(type(child) is list and child, path + "." + op, "expected nonempty array")
+            for j, c in enumerate(child):
+                condition(c, f"{path}.{op}.{j}", depth + 1)
+
+    def visit(row, kind, path):
+        check(type(row) is dict, path, "expected object")
+        required, optional = _FIELDS[kind]
+        fields = set(required.split() + optional.split())
+
+        def loc(k):
+            return f"{path}.{k}" if path else k
+
+        for key in row:
+            check(key in fields, loc(key), "unknown field")
+            if key in _FLAGS:
+                check(type(row[key]) is bool, loc(key), "expected boolean")
+        needed = required.split()
+        if kind == "actions":
+            check(row.get("kind") in KINDS, loc("kind"), "unknown action kind")
+            needed += _REQUIRED.get(row["kind"], [])
+            for key, tag in (("offer", "deal"), ("pledge", "pledge")):
+                check(key not in row or row["kind"] == tag, loc(key), "incompatible action kind")
+            if "condition" in row:
+                condition(row["condition"], loc("condition"))
+        for key in needed:
+            check(key in row, loc(key), "missing field")
+        for key, section in _REFS.get(kind, {}).items():
+            if key not in row:
+                continue
+            value = row[key]
+            if key in ("owners", "targets", "active", "travelers"):
+                check(type(value) is list, loc(key), "expected array")
+                seen = set()
+                for i, item in enumerate(value):
+                    ref(item, section, loc(f"{key}.{i}"))
+                    check(item not in seen, loc(f"{key}.{i}"), "duplicate reference")
+                    seen.add(item)
+            else:
+                ref(value, section, loc(key), kind + "." + key in _WILD)
+        if kind == "people":
+            check("mode" in row or "strategy" in row, loc("mode"), "mode or strategy required")
+        if kind == "rules" and (row["place"] != -1 or row["kind"] == "move"):
+            ref(row["place"], "places", loc("place"))
+        if kind == "forecasts":
+            ref(row["action"], "places" if row["kind"] == "move" else "actions", loc("action"))
+        if kind in ("checks", "utility", "prediction"):
+            tag = row["kind"]
+            check(type(tag) is str, loc("kind"), "expected kind")
+            if tag in _DYNAMIC:
+                ref(row.get("ref"), _DYNAMIC[tag], loc("ref"))
+            if tag == "inbox":
+                ref(row.get("sender"), "people", loc("sender"))
+        if kind == "stock":
+            for k in ("start", "target"):
+                check(type(row[k]) is dict, loc(k), "expected stock mapping")
+                for name in row[k]:
+                    check(
+                        name in {f"r{x}" for x in ids["people"]},
+                        loc(k + "." + name),
+                        "unknown stock owner",
+                    )
+        for key, sub in _ARRAYS.get(kind, {}).items():
+            if key not in row:
+                continue
+            check(type(row[key]) is list, loc(key), "expected array")
+            for i, item in enumerate(row[key]):
+                visit(item, sub, loc(f"{key}.{i}"))
+        for key, sub in _OBJECTS.get(kind, {}).items():
+            if key in row:
+                visit(row[key], sub, loc(key))
+
+    visit(d, "world", "")

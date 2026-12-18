@@ -30,6 +30,7 @@ class Local(SeatPolicy):
     def __init__(self, name, mode, menu, places, ids, rules, names, signals):
         self.rules, self.names, self.signals = rules, names, signals
         self.trace = {}
+        self.diagnostics = None
         self.ids = ids
         self.name, self.mode, self.menu, self.places = name, mode, menu, places
         self.last = None
@@ -44,11 +45,17 @@ class Local(SeatPolicy):
         v = info["visible"]
         n = self.name
 
+        failure = "when"
+
         def applies(r):
+            nonlocal failure
+            failure = "motive"
             if "motive" in r and v["motive" + n] != r["motive"]:
                 return False
+            failure = "phase"
             if "phase" in r and info["turn"] % self.width != r["phase"]:
                 return False
+            failure = "when"
             when = r["when"]
             source = "r" + str(r["source"])
             if when == "always":
@@ -128,12 +135,53 @@ class Local(SeatPolicy):
                 v[key + n] if key + n in v else info["budget"][info["resource_names"].index(key)]
             ) >= num
 
+        def matches_rule(r, key):
+            a = self.menu[key]
+            if r["kind"] != a["kind"]:
+                return False
+            if a["kind"] == "move":
+                if a["index"] != r["place"]:
+                    return False
+            elif r["action"] != -1 and self.ids[a["index"]] != r["action"]:
+                return False
+            return r["peer"] == -1 or a["peer"] == "r" + str(r["peer"])
+
         matches = []
+        audit = [] if self.diagnostics is not None else None
+        if audit is not None:
+            self.diagnostics[info["turn"]]["passes"].append({"legal": list(allowed), "rules": audit})
         for j, r in enumerate(self.rules):
-            if not applies(r) or not (any if r.get("anyCheck") and r.get("checks") else all)(
-                extra(c) for c in r.get("checks", [])
-            ):
+            if audit is not None:
+                candidates = (
+                    ["idle"] if r["kind"] == "idle" else [key for key in allowed if matches_rule(r, key)]
+                )
+                row = {
+                    "rule": j,
+                    "when": r["when"],
+                    "priority": r["priority"],
+                    "weight": r["weight"],
+                    "legal": candidates,
+                    "status": "condition_missed",
+                }
+                audit.append(row)
+            if not applies(r):
+                if audit is not None:
+                    row["failed"] = failure
                 continue
+
+            def checks(r=r, row=row if audit is not None else None):
+                for idx, c in enumerate(r.get("checks", ())):
+                    passed = extra(c)
+                    if audit is not None:
+                        row.setdefault("checks", []).append({"index": idx, "passed": passed})
+                    yield passed
+
+            if not (any if r.get("anyCheck") and r.get("checks") else all)(checks()):
+                if audit is not None:
+                    row["failed"] = "checks"
+                continue
+            if audit is not None:
+                row["status"] = "rank_filtered" if candidates else "no_legal_candidate"
             if r["kind"] == "idle":
                 matches.append((j, r, "idle"))
                 continue
@@ -141,16 +189,9 @@ class Local(SeatPolicy):
             selected = best_value = None
             tied = []
             for key in allowed:
+                if not matches_rule(r, key):
+                    continue
                 a = self.menu[key]
-                if r["kind"] != a["kind"]:
-                    continue
-                if a["kind"] == "move":
-                    if a["index"] != r["place"]:
-                        continue
-                elif r["action"] != -1 and self.ids[a["index"]] != r["action"]:
-                    continue
-                if r["peer"] != -1 and a["peer"] != "r" + str(r["peer"]):
-                    continue
                 if not rank:
                     if self.strategy == "rules":
                         tied.append(key)
@@ -161,6 +202,8 @@ class Local(SeatPolicy):
                     continue
                 check(relations is not None, "rank", "use policies_for for ranked rules")
                 value = relations[a["peer"]][str(rank["relation"])]
+                if audit is not None:
+                    row.setdefault("rankValues", {})[key] = value
                 if ("at_least" in rank and value < rank["at_least"]) or (
                     "below" in rank and value >= rank["below"]
                 ):
@@ -202,13 +245,50 @@ class Local(SeatPolicy):
             # Reuse only the residual coordinate inside the winning rule's interval.
             fraction = 1 + point / r["weight"]
             key = key[min(len(key) - 1, int(fraction * len(key)))]
+        if audit is not None:
+            for index, rule, _ in matches:
+                audit[index]["status"] = (
+                    "selected"
+                    if index == j
+                    else "lower_priority"
+                    if rule["priority"] < best
+                    else "weighted_out"
+                )
+                audit[index]["winner"] = j
+            audit[j]["id"] = key
         self.trace[info["turn"]] = {"rule": j, "weight": r["weight"], "total": total, "id": key}
         return key
 
     async def decide(self, info, legal, **kwargs):
+        if self.diagnostics is None:
+            return self._choose(info, legal, **kwargs)
+        turn = info["turn"]
+        record = {"turn": turn, "seat": self.name, "strategy": self.strategy or "legacy", "passes": []}
+        self.diagnostics[turn] = record
+        plan, meta = self._choose(info, legal, **kwargs)
+        record["intent"] = list(plan)
+        record["reason"] = (
+            "utility"
+            if self.strategy == "utility"
+            else "rule"
+            if "rule" in self.trace.get(turn, {})
+            else "strict_idle"
+            if self.strict
+            else "fallback"
+        )
+        if self.strategy == "utility":
+            record["utility"] = self.trace[turn]
+        return plan, meta
+
+    def _choose(self, info, legal, **kwargs):
         n = self.name
         v = info["visible"]
         allowed = [k for k in self.menu if (k,) in legal]
+        if self.diagnostics is not None:
+            self.diagnostics[info["turn"]]["legal"] = [
+                *allowed,
+                *(["idle"] if ("idle",) in legal else []),
+            ]
         if self.strategy == "utility":
             plan, record = self.evaluation.choose(
                 self.names, self.signals, info, allowed, legal, kwargs["draw"]
@@ -295,8 +375,9 @@ class Local(SeatPolicy):
         return (action or "idle",), {}
 
 
-def policies_for(d, names, menu, signals):
+def policies_for(d, names, menu, signals, *, diagnostics=False):
     """Create fresh, session-local policies. Replace controlled seats before starting."""
+    check(type(diagnostics) is bool, "diagnostics", "expected explicit boolean")
     expected = ["r" + str(person["id"]) for person in d["people"]]
     check(names == expected and set(menu) == set(expected), "people", "seat mapping mismatch")
     places = [a["place"] for a in d["actions"]]
@@ -318,6 +399,7 @@ def policies_for(d, names, menu, signals):
             policy.records = records
         policy.width = len(d.get("cycle", {}).get("phases", [])) or 1
         policy.combo = d.get("slots", 1) > 1
+        policy.diagnostics = {} if diagnostics else None
         policy.strategy = person.get("strategy")
         if policy.strategy == "utility":
             policy.evaluation = Evaluation(d, len(result), menu[n])
