@@ -158,7 +158,6 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
     if sb:
         _sandbox.enforce_shape(scenario, standard=not decl and not manifest.get('events'))
     _sandbox.assert_no_external_code(folder, sandbox_mode=sb)
-    _sandbox.enforce_limits(sandbox_mode=sb, turns=scenario.rounds)
     opts=getattr(scenario,'runtime',None)
     needs_hooks=opts and (opts.parser=='hook' or 'objective' in opts.observation)
     hooks=load_hooks(folder,sandbox=sb,expected_sha256=manifest.get('hook_sha256')) if decl or needs_hooks else None
@@ -222,7 +221,8 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
     from megumi.schemas import ScenarioTemplate
     if isinstance(scenario,ScenarioTemplate):
         b=WorldCompiler.compile(scenario).bind(b,scenario,decl,hooks)
-    _sandbox.enforce_limits(sandbox_mode=sb,turns=b.rounds)
+    if sb and b.rounds!=scenario.rounds*max(1,len(opts.phases) if opts else 1):
+        _sandbox.enforce_limits(sandbox_mode=True,turns=b.rounds)
     if sb:
         b = b.replace_meta(sandbox_menu=True)
     return b, interventions

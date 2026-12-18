@@ -466,6 +466,17 @@
           "title": "Below",
           "type": "object"
         },
+        "condition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Condition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "received": {
           "anyOf": [
             {
@@ -733,6 +744,116 @@
         "term"
       ],
       "title": "Commitment",
+      "type": "object"
+    },
+    "Condition": {
+      "additionalProperties": false,
+      "properties": {
+        "all": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Condition"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "All"
+        },
+        "any": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Condition"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Any"
+        },
+        "at_least": {
+          "anyOf": [
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At Least"
+        },
+        "below": {
+          "anyOf": [
+            {
+              "minProperties": 1,
+              "patternProperties": {
+                "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Below"
+        },
+        "not": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Condition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "received": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Observed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "remaining": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remaining"
+        }
+      },
+      "title": "Condition",
       "type": "object"
     },
     "ContinuationLink": {
@@ -1482,7 +1603,7 @@
         },
         "delay": {
           "default": 0,
-          "maximum": 24,
+          "maximum": 9007199254740991,
           "minimum": 0,
           "title": "Delay",
           "type": "integer"
@@ -1555,6 +1676,17 @@
           "default": false,
           "title": "Colocated",
           "type": "boolean"
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Condition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "cost": {
           "maxProperties": 8,
@@ -1813,6 +1945,24 @@
     "Process": {
       "additionalProperties": false,
       "properties": {
+        "at_least": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "At Least",
+          "type": "object"
+        },
+        "below": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Below",
+          "type": "object"
+        },
         "cancel": {
           "anyOf": [
             {
@@ -1826,6 +1976,15 @@
           "default": null,
           "title": "Cancel"
         },
+        "cancel_add": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Cancel Add",
+          "type": "object"
+        },
         "duration": {
           "minimum": 1,
           "title": "Duration",
@@ -1838,6 +1997,15 @@
             }
           },
           "title": "Failure",
+          "type": "object"
+        },
+        "failure_add": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Failure Add",
           "type": "object"
         },
         "require": {
@@ -1855,13 +2023,21 @@
           "type": "string"
         },
         "success": {
-          "minProperties": 1,
           "patternProperties": {
             "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
               "type": "number"
             }
           },
           "title": "Success",
+          "type": "object"
+        },
+        "success_add": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "type": "number"
+            }
+          },
+          "title": "Success Add",
           "type": "object"
         },
         "timer": {
@@ -1873,8 +2049,7 @@
       "required": [
         "start",
         "timer",
-        "duration",
-        "success"
+        "duration"
       ],
       "title": "Process",
       "type": "object"
@@ -2211,7 +2386,6 @@
           "items": {
             "$ref": "#/$defs/Phase"
           },
-          "maxItems": 12,
           "title": "Phases",
           "type": "array"
         },

@@ -43,7 +43,7 @@ def engine_summary(s, manifest, folder=None, *, seed: int = 20261215,
     """
     validate_seed(seed)
     from megumi.kernel.sandbox import enforce_limits
-    enforce_limits(sandbox_mode=sandbox, turns=s.rounds, episodes=paths)
+    enforce_limits(sandbox_mode=sandbox, turns=s.rounds*max(1,len(s.runtime.phases) if s.runtime else 1), episodes=paths)
     b, seq = build_runtime(s, manifest, folder, sandbox=sandbox)
     g = RuntimeGuard() if guard else None
     sfn = _step_fn(b)
@@ -131,7 +131,7 @@ def engine_contract(s, manifest, folder=None, *, seed: int = 20261215,
     """
     validate_seed(seed)
     from megumi.kernel.sandbox import enforce_limits
-    enforce_limits(sandbox_mode=sandbox, turns=s.rounds, episodes=1)
+    enforce_limits(sandbox_mode=sandbox, turns=s.rounds*max(1,len(s.runtime.phases) if s.runtime else 1), episodes=1)
     b, seq = build_runtime(s, manifest, folder, sandbox=sandbox)
     sfn = _step_fn(b)
     try:
@@ -170,7 +170,7 @@ def engine_counterfactual(s, manifest, folder=None, *, seed: int = 20261215,
     from .adapter import load_hooks
     validate_seed(seed)
     from megumi.kernel.sandbox import enforce_limits
-    enforce_limits(sandbox_mode=sandbox, turns=s.rounds, episodes=1)
+    enforce_limits(sandbox_mode=sandbox, turns=s.rounds*max(1,len(s.runtime.phases) if s.runtime else 1), episodes=1)
     b, seq = build_runtime(s, manifest, folder, sandbox=sandbox)
     sfn = _step_fn(b)
     if interventions and isinstance(next(iter(interventions)), dict):

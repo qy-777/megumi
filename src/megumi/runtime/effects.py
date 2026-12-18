@@ -2,8 +2,38 @@
 from dataclasses import dataclass, replace
 from math import isfinite
 
+from megumi.schemas.conditions import Condition
 from megumi.kernel.defaults import StandardResolver
 from megumi.kernel.protocols import ResourceVec, ScheduleEffect, StatePatch
+
+
+def accepts(node,ctx,i):
+    if isinstance(node,Condition):
+        if node.all:
+            return all(accepts(child,ctx,i) for child in node.all)
+        if node.any:
+            return any(accepts(child,ctx,i) for child in node.any)
+        if node.negated:
+            return not accepts(node.negated,ctx,i)
+    elif node.condition and not accepts(node.condition,ctx,i):
+        return False
+    state=ctx.world_state.state
+    if (ctx.bindings.rounds-ctx.t < (node.remaining or 1)
+            or any(state[k]<x for k,x in (node.at_least or {}).items())
+            or any(state[k]>=x for k,x in (node.below or {}).items())):
+        return False
+    if not node.received:
+        return True
+    meta=ctx.bindings.meta
+    window=meta['options'].memory_window
+    width=meta['phase_width']
+    cue=node.received
+    start=ctx.t-cue.within
+    if window is not None:
+        start=max(start,(ctx.t//width-window)*width)
+    src=meta['compiler'].names.index(cue.sender)
+    return any(t>=start and sender==src and str(y) in cue.symbols
+               for t,sender,y in ctx.info_sets[i].observations)
 
 
 @dataclass(frozen=True)
@@ -14,27 +44,12 @@ class AvailabilityMask:
 
     def __call__(self,ctx,i):
         mask=dict(self.base(ctx,i))
-        state=ctx.world_state.state
         b=ctx.bindings
         for action in mask:
             gate = self.gates.get(action)
             if not gate or not mask[action]:
                 continue
-            if gate.received:
-                opts=b.meta['options']
-                cue=gate.received
-                width=b.meta['phase_width']
-                start=ctx.t-cue.within
-                if opts.memory_window is not None:
-                    start=max(start,(ctx.t//width-opts.memory_window)*width)
-                src=b.meta['compiler'].names.index(cue.sender)
-                if not any(t>=start and sender==src and str(y) in cue.symbols
-                           for t,sender,y in ctx.info_sets[i].observations):
-                    mask[action]=False
-                    continue
-            if (ctx.bindings.rounds-ctx.t < gate.remaining
-                    or any(state[k]<x for k,x in gate.at_least.items())
-                    or any(state[k]>=x for k,x in gate.below.items())):
+            if not accepts(gate,ctx,i):
                 mask[action]=False
         if self.social:
             from .social import project_social
@@ -81,6 +96,7 @@ class Ledger:
         counts=Counter(e.action_id for e in events)
         ids=set(counts)
         updates={}
+        assignments=set()
         for rule in self.rules:
             if not ids.issuperset(rule.actions) or any(before[k]<x for k,x in rule.at_least.items()) or any(
                     before[k]>=x for k,x in rule.below.items()):
@@ -88,6 +104,7 @@ class Ledger:
             if rule.delay:
                 effects.append(ScheduleEffect(ctx.t+rule.delay,StatePatch(dict(rule.set_state))))
                 continue
+            assignments.update(rule.set_state)
             updates.update(rule.set_state)
             for k,v in rule.add.items():
                 updates[k]=updates.get(k,before[k])+v*(counts[rule.actions[0]] if rule.per_event else 1)
@@ -96,7 +113,7 @@ class Ledger:
         sys=ctx.bindings.meta['options'].systems
         if sys:
             from .settlement import resolve_systems
-            patch=resolve_systems(sys,ctx,events,updates)
+            patch=resolve_systems(sys,ctx,events,updates,assignments)
             if updates or patch.entries:
                 effects.append(patch)
         elif updates:

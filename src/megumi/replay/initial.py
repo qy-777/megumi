@@ -78,7 +78,7 @@ def verify_initial(b, bundle):
     if given != expected or (expected and ext.get('initial') != resolved.meta['initial_state']):
         raise ValueError('initial sampling provenance mismatch')
     opts = resolved.meta.get('options')
-    if opts and opts.systems and opts.systems.accounts:
+    if opts and opts.systems and opts.systems.protected_fields():
         initial = ext.get('initial',resolved.meta['initial_state'])
         if any(initial.get(k)!=resolved.meta['initial_state'][k] for k in opts.systems.protected_fields()):
             raise ValueError('exchange account initialization mismatch')

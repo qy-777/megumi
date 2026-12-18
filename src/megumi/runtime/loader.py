@@ -119,7 +119,14 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
                 physical['runtime']['systems'].pop(key)
         if scenario.runtime.systems is None:
             physical['runtime'].pop('systems')
+        else:
+            for process in physical['runtime']['systems']['processes']:
+                for key in ('at_least','below','success_add','failure_add','cancel_add'):
+                    if not process[key]:
+                        process.pop(key)
         for gate in physical['runtime']['availability'].values():
+            if gate['condition'] is None:
+                gate.pop('condition')
             if gate['received'] is None:
                 gate.pop('received')
         for rule in physical['runtime']['effects']:

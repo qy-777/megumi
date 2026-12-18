@@ -108,7 +108,12 @@ class Process(Spec):
     timer: Name
     duration: int=Field(ge=1,strict=True)
     require: dict[Name,float]=Field(default_factory=dict)
-    success: dict[Name,float]=Field(min_length=1)
+    at_least: dict[Name,float]=Field(default_factory=dict)
+    below: dict[Name,float]=Field(default_factory=dict)
+    success_add: dict[Name,float]=Field(default_factory=dict)
+    failure_add: dict[Name,float]=Field(default_factory=dict)
+    cancel_add: dict[Name,float]=Field(default_factory=dict)
+    success: dict[Name,float]=Field(default_factory=dict)
     failure: dict[Name,float]=Field(default_factory=dict)
 
 
@@ -138,7 +143,8 @@ class Systems(Spec):
     transit: dict[Name,float]=Field(default_factory=dict)
 
     def protected_fields(self):
-        return self.accounts.keys() | {r.completed for r in self.exchanges.values() if r.completed}
+        return (self.accounts.keys() | {r.completed for r in self.exchanges.values() if r.completed}
+                | {p.timer for p in self.processes})
 
     def check_account(self, key, value):
         if key in self.accounts and not 0<=value<=2**53-1:
@@ -253,6 +259,14 @@ class Systems(Spec):
         if self.commitments:
             self.check_commitments(s,actions,{aid for _,aid in used})
         for p in self.processes:
+            adds=p.success_add.keys() | p.failure_add.keys() | p.cancel_add.keys()
+            if not (p.success or p.success_add) or (p.cancel_add and not p.cancel):
+                raise ValueError('process needs a success effect and an action for cancellation')
+            if (adds & (p.success.keys() | p.failure.keys()) or
+                    p.timer in rt.continuation.values() or
+                    (adds | p.at_least.keys() | p.below.keys())-state.keys()):
+                raise ValueError('invalid process fields or conflicting assignments')
+            writes.update(adds)
             if (p.start not in actions or p.cancel and (p.cancel not in actions or p.cancel==p.start)
                     or state.get(p.timer)!=0 or p.timer in reserved
                     or (p.require.keys()|p.success.keys()|p.failure.keys())-state.keys()):
@@ -331,7 +345,11 @@ FieldPattern = Annotated[str, Field(max_length=256)]
 Signal = Annotated[int, Field(ge=0, strict=True)]
 
 
+from .conditions import Condition
+
+
 class PairFamily(Spec):
+    condition: Condition | None = None
     owners: list[Name] = Field(min_length=1)
     targets: list[Name] = Field(min_length=1)
     cost: dict[Name, Positive] = Field(min_length=1, max_length=8)

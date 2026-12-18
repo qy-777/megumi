@@ -78,7 +78,7 @@ def validate_factors(world):
                 if rt.systems:
                     for field, value in item.state.items():
                         if field not in rt.systems.accounts and field in rt.systems.protected_fields():
-                            raise ValueError('cannot sample an exchange completion')
+                            raise ValueError('cannot sample an exchange completion or process timer')
                         rt.systems.check_account(field, value)
                         if field in rt.systems.fields:
                             rt.systems.fields[field].check(field, value)

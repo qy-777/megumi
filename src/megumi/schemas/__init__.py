@@ -26,7 +26,7 @@ class Model(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
 
 
-Symbol = Annotated[str, Field(pattern=r'^(∅|⊥|0|[1-9][0-9]*)$')]
+from .conditions import Condition, Observed, Symbol
 Amount = Annotated[int, Field(ge=0, le=200)]
 
 
@@ -159,16 +159,11 @@ class OutcomeRule(Model):
     below: dict[Key,float] = Field(default_factory=dict)
     add: dict[Key,float] = Field(default_factory=dict,max_length=16)
     set_state: dict[Key,float] = Field(default_factory=dict,max_length=16)
-    delay: int = Field(default=0,ge=0,le=24,strict=True)
-
-
-class Observed(Model):
-    sender: Key
-    symbols: list[Symbol] = Field(min_length=1)
-    within: int = Field(ge=1,strict=True)
+    delay: int = Field(default=0,ge=0,le=2**53-1,strict=True)
 
 
 class Availability(Model):
+    condition: Condition | None = None
     received: Observed | None = None
     at_least: dict[Key,float] = Field(default_factory=dict)
     below: dict[Key,float] = Field(default_factory=dict)
@@ -238,7 +233,7 @@ class RuntimeOptions(Model):
     memory_window: int | None = Field(default=None,ge=0,le=24)
     summary: Literal['counts'] | None = None
     execution_noise: Prob = 0
-    phases: list[Phase] = Field(default_factory=list,max_length=12)
+    phases: list[Phase] = Field(default_factory=list)
     belief_probe: dict[Key,Probe] = Field(default_factory=dict,max_length=16)
     dialogue: bool = False
     speech_actions: list[Key] | None = Field(default=None, min_length=1)
@@ -449,14 +444,18 @@ class ScenarioTemplate(Model):
             for action,gate in rt.availability.items():
                 if action not in work_ids:
                     raise ValueError('availability requires a known non-idle action')
-                if gate.received:
-                    cue=gate.received
-                    if (cue.sender not in self.actors or any(x=='∅' or
-                            x.isdecimal() and int(x)>=self.signal_count for x in cue.symbols)):
-                        raise ValueError('received requires an observed sender and delivered symbol')
-                for name in self.actors:
-                    if action in owned[name] and (
-                            gate.at_least.keys() | gate.below.keys()) - set(rt.visible_fields.get(name,())):
+                nodes=list(gate.condition.nodes()) if gate.condition else []
+                if len(nodes)>128:
+                    raise ValueError('condition exceeds 128 nodes')
+                for node in [gate,*nodes]:
+                    if node.received:
+                        cue=node.received
+                        if (cue.sender not in self.actors or any(x=='∅' or
+                                x.isdecimal() and int(x)>=self.signal_count for x in cue.symbols)):
+                            raise ValueError('received requires an observed sender and delivered symbol')
+                    keys=set(node.at_least or ()) | set(node.below or ())
+                    if any(action in owned[name] and keys-set(rt.visible_fields.get(name,()))
+                           for name in self.actors):
                         raise ValueError('availability cannot reveal a hidden field through the menu')
             for rule in rt.effects:
                 if rule.per_event and (len(rule.actions)!=1 or rule.set_state or rule.delay):

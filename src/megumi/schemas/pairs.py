@@ -30,10 +30,15 @@ def lower_pairs(doc, pairs, action, put, protected):
         rt.pop('social', None)
     for key in ('meetings','requests'):
         reserved.update(rt.get('social', {}).get(key, {}))
-    size = 0
+    size = expanded_bytes = 0
     for name, f in pairs.items():
         owners, targets = set(f.owners), set(f.targets)
-        size += len(owners)*len(targets)-len(owners & targets)
+        count = len(owners)*len(targets)-len(owners & targets)
+        size += count
+        if f.condition:
+            expanded_bytes += count*len(f.condition.model_dump_json(exclude_none=True).encode())
+            if expanded_bytes>262144 or sum(1 for _ in f.condition.nodes())>128:
+                raise ValueError('pair condition expansion exceeds workspace')
         if size > 64*12:
             raise ValueError('pair expansion exceeds workspace')
         if (len(owners)!=len(f.owners) or len(targets)!=len(f.targets)
@@ -81,9 +86,11 @@ def lower_pairs(doc, pairs, action, put, protected):
                 if f.answers:
                     put(rt.setdefault('social',{}).setdefault('requests',{}), aid,
                         dict(sender=b, within=f.within, answers=[reverse(x) for x in f.answers]))
-                if f.received or f.at_least or f.below or f.remaining!=1:
+                if f.condition or f.received or f.at_least or f.below or f.remaining!=1:
                     gate = dict(at_least=_fields(f.at_least,a,b), below=_fields(f.below,a,b),
                                 remaining=f.remaining)
+                    if f.condition:
+                        gate['condition']=f.condition.model_dump(by_alias=True,exclude_none=True)
                     if f.received:
                         gate['received'] = dict(sender=b, symbols=[str(reverse(f.received))], within=1)
                     put(rt.setdefault('availability',{}), aid, gate)

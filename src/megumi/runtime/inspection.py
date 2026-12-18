@@ -7,6 +7,10 @@ from megumi.kernel.telemetry import extract_misreading_chains
 from megumi.runtime.dialogue import player_view
 
 
+from megumi.kernel.sandbox import request_budget
+
+
+@request_budget()
 def projection(game, actor):
     line=game.line
     b=apply_interventions(line.bindings,game.ops,line.history,line.t)

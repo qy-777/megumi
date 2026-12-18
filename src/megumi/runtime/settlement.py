@@ -75,7 +75,7 @@ def settle_exchanges(sys, ctx, events, before, updates, rows, names):
     updates.update({k:float(v) for k,v in balances.items() if v!=opening[k]})
 
 
-def resolve_systems(sys,ctx,events,updates):
+def resolve_systems(sys,ctx,events,updates,assignments):
     before=ctx.world_state.state
     sys.check_state(before)
     names=ctx.bindings.meta['compiler'].names
@@ -108,18 +108,20 @@ def resolve_systems(sys,ctx,events,updates):
     for k,x in changes.items():
         updates[k]=float(Fraction(str(before[k]))+x)
     ids={e.action_id for e in events}
-    writes=set()
+    increments=defaultdict(Fraction)
     for p in sys.processes:
         due=before[p.timer]
         if due and p.cancel in ids:
             status='cancel'
             updates[p.timer]=0
         elif due and ctx.t>=due:
-            ok=all(before[k]==x for k,x in p.require.items())
+            ok=(all(before[k]==x for k,x in p.require.items())
+                and all(before[k]>=x for k,x in p.at_least.items())
+                and all(before[k]<x for k,x in p.below.items()))
             result=p.success if ok else p.failure
-            if result.keys() & (writes | updates.keys()):
+            if result.keys() & updates.keys():
                 raise ValueError(f'conflicting process writes at {p.timer}')
-            writes.update(result)
+            assignments.update(result)
             updates.update(result)
             updates[p.timer]=0
             status='success' if ok else 'failure'
@@ -128,7 +130,17 @@ def resolve_systems(sys,ctx,events,updates):
             status='start'
         else:
             continue
+        if status!='start':
+            for key,value in getattr(p,status+'_add').items():
+                increments[key]+=Fraction(str(value))
         rows.append(('process',p.timer,status,ctx.t,due or updates[p.timer]))
+    for key,value in increments.items():
+        if key in assignments:
+            raise ValueError(f'conflicting process writes at {key}')
+        try:
+            updates[key]=float(Fraction(str(updates.get(key,before[key])))+value)
+        except OverflowError as exc:
+            raise ValueError('nonfinite settlement') from exc
     sys.check_state({**before,**updates})
     if not all(isfinite(x) for x in updates.values()):
         raise ValueError('nonfinite settlement')

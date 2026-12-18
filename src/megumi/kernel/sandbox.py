@@ -115,6 +115,7 @@ def assert_builtin_declaration(value: Any, slot: str, *, sandbox_mode: bool) -> 
 
 
 from contextvars import ContextVar, copy_context
+from contextlib import contextmanager
 
 deadline = ContextVar("deadline", default=float("inf"))
 
@@ -122,6 +123,21 @@ deadline = ContextVar("deadline", default=float("inf"))
 def check_deadline():
     if time.monotonic() >= deadline.get():
         raise SandboxLimitError("sandbox_request_timeout", "request deadline exceeded", status=400)
+
+
+@contextmanager
+def request_budget(seconds=None):
+    """Cooperative deadline for synchronous SDK entrypoints, including WASM."""
+    if not effective(False):
+        yield
+        return
+    seconds=LIMITS.request_timeout_s if seconds is None else seconds
+    token=deadline.set(min(deadline.get(),time.monotonic()+seconds))
+    try:
+        check_deadline()
+        yield
+    finally:
+        deadline.reset(token)
 
 
 def call_with_timeout(fn: Callable, *args, sandbox_mode: bool,
@@ -198,7 +214,7 @@ def _received_bound(actions, gates):
 def _bounded_phases(s, pool, steps):
     """Extra sandbox envelope for declarative, single-choice phased worlds."""
     rt = s.runtime
-    if not rt or len(rt.phases) < 2 or steps > LIMITS.max_turns:
+    if not rt or len(rt.phases) < 2:
         return False
     if len(pool) > 128 or s.signal_count > 96 or len(s.edges) > 32:
         return False
@@ -255,7 +271,7 @@ def _bounded_phases(s, pool, steps):
 def _factored(s, pool, steps):
     """Bound the actual per-seat scans, shared matrices and possible event work."""
     rt = s.runtime
-    if (not rt or not rt.systems or not rt.systems.families or steps>LIMITS.max_turns
+    if (not rt or not rt.systems or not rt.systems.families
             or len(pool)>64*12 or len(s.edges)>64):
         return False
     if len(s.edges)*steps>512:
@@ -322,6 +338,80 @@ def _factored(s, pool, steps):
     return deliveries*steps<=512
 
 
+def _long_work(s,pool,steps,standard):
+    """Bound complete replay as well as one interactive slice. No reachability guesses."""
+    from fractions import Fraction
+    from math import comb
+
+    def bound(key,value,cap):
+        if value>cap:
+            raise SandboxLimitError('sandbox_limit_exceeded',
+                f'sandbox long-session {key} exceeds {cap}',field_path='runtime.'+key,
+                requested=min(value,2**53-1),limit=cap)
+
+    seats=len(s.actors)
+    # Replay's existing coordinate envelope includes inactive seats.
+    bound('action_rows',steps*seats,24*12*12)
+    if not standard:
+        raise SandboxLimitError('sandbox_limit_exceeded','long sessions require standard bindings')
+    rt=s.runtime
+    active={n:steps for n in s.actors}
+    if rt and rt.phases:
+        active={n:s.rounds*sum(n in phase.active for phase in rt.phases) for n in s.actors}
+    bound('matrix_cells',max(1,len(s.edges))*(s.signal_count+1)**2*steps,524288)
+    bound('menu_scans',len(pool)*sum(active.values()),131072)
+    scans=events=deliveries=0
+    single=(not any(isinstance(a.budget,dict) for a in s.actors.values())
+            and not any(isinstance(a.cost,dict) or a.max_per_step for a in pool)
+            and not (rt and (rt.channels or rt.mutex or rt.compact_plans
+                             or (rt.systems and rt.systems.commitments))))
+    actions={a.id:a for a in pool if not a.silent}
+    for name,actor in s.actors.items():
+        if not active[name]:
+            continue
+        own=[actions[k] for k in set(s.actor_actions(name)) if k in actions]
+        budget=actor.budget if isinstance(actor.budget,dict) else dict(
+            time=actor.budget,attention=actor.attention if actor.attention is not None else 3*s.rounds)
+        costs=[a.cost if isinstance(a.cost,dict) else dict(zip(('time','attention'),a.cost)) for a in own]
+        # Sum individual multiplicities, tightened by every common resource.
+        copies=0
+        for a,c in zip(own,costs):
+            limits=[Fraction(str(budget.get(k,0)))//Fraction(str(v)) for k,v in c.items() if v]
+            if a.max_per_step:
+                limits.append(a.max_per_step)
+            copies+=min(limits)
+        for k,v in budget.items():
+            least=min((c.get(k,0) for c in costs),default=0)
+            if least:
+                copies=min(copies,Fraction(str(v))//Fraction(str(least)))
+        if single:
+            copies=1
+        bound('bundle_width',copies,512)
+        n=len(own)
+        if not (rt and rt.compact_plans):
+            # With a single option, enumerating prefixes also copies tuples.
+            scans+=active[name]*comb(n+copies,copies)*max(1,n,copies)
+        count=max(1,copies)*active[name]
+        events+=count
+        deliveries+=count*sum(e.source==name for e in s.edges)
+    bound('plan_search',scans,500000)
+    bound('event_records',events,16384)
+    bound('delivery_records',deliveries,8192)
+    # Every seat projection may scan all earlier records, including lost events.
+    bound('history_work',steps*seats*(steps+deliveries),4194304)
+    if rt:
+        sys=rt.systems
+        rules=len(rt.effects)+len(rt.initial_state)+len(rt.mutex)
+        if sys:
+            rules+=len(sys.exchanges)+len(sys.processes)+len(sys.commitments)+len(sys.transfers)
+            bound('transfer_scans',events*len(sys.transfers),500000)
+        bound('rule_steps',steps*rules,131072)
+        cues=sum((1 if g.received else 0)+sum(bool(n.received) for n in
+                 (g.condition.nodes() if g.condition else ())) for g in rt.availability.values())
+        bound('evidence_scans',cues*steps*max(1,deliveries),8388608)
+        bound('scheduled_work',sum(bool(r.delay) for r in rt.effects)*steps**2,2097152)
+
+
 def enforce_shape(s, *, standard=True):
     # Keep the original envelope for small graphs. Bound dense worlds by
     # physical edge-steps and matrix cells as well as absolute fan-out.
@@ -330,6 +420,8 @@ def enforce_shape(s, *, standard=True):
     pool = s.action_pool()
     if len(s.actors)>12:
         raise SandboxLimitError('sandbox_limit_exceeded','sandbox world size exceeded',status=400)
+    if steps>LIMITS.max_turns:
+        _long_work(s,pool,steps,standard)
     if standard and (len(pool)>64 or edges>32 or s.signal_count>32) and _factored(s, pool, steps):
         return
     if edges>32 and (edges>64 or edges*steps>512 or edges*s.signal_count**2>32*32**2):

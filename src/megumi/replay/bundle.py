@@ -294,6 +294,10 @@ def replay_bundle(bundle: ReplayBundle, bindings, *, config_hash: str | None = N
                        interventions=interventions,guard=guard).history
 
 
+from megumi.kernel.sandbox import request_budget
+
+
+@request_budget()
 def replay_line(bundle,bindings,*,config_hash,interventions=(),guard=None,prefix_steps=None):
     if config_hash is not None and not bundle.verify(config_hash):
         raise ValueError(f"config hash mismatch for world {bundle.world_id!r}")

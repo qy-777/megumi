@@ -160,8 +160,8 @@ class Session:
                 self.text.clear()
                 self.estimates.clear()
 
-    def events(self, actions=None, credentials=None, auto=False, texts=None, beliefs=None):
-        stream=self.stream(actions,credentials,auto,texts,beliefs)
+    def events(self, actions=None, credentials=None, auto=False, texts=None, beliefs=None, *, max_steps=None):
+        stream=self.stream(actions,credentials,auto,texts,beliefs,max_steps=max_steps)
         with asyncio.Runner() as runner:
             while True:
                 try:
@@ -169,7 +169,29 @@ class Session:
                 except StopAsyncIteration:
                     return
 
-    async def stream(self, actions=None, credentials=None, auto=False, texts=None, beliefs=None, *, delegated=None):
+    async def stream(self, actions=None, credentials=None, auto=False, texts=None, beliefs=None, *,
+                     delegated=None, max_steps=None):
+        """Run at most max_steps settled steps. Missing input always takes precedence."""
+        from megumi.kernel.sandbox import LIMITS, request_budget
+        from time import monotonic
+        if max_steps is not None and (type(max_steps) is not int or max_steps<1):
+            raise ValueError('max_steps must be a positive integer')
+        stream=self._stream(actions,credentials,auto,texts,beliefs,delegated,max_steps)
+        remaining=LIMITS.request_timeout_s
+        try:
+            while True:
+                start=monotonic()
+                # Never carry this request's context into host UI or another session.
+                with request_budget(remaining):
+                    row=await anext(stream,None)
+                remaining-=monotonic()-start
+                if row is None:
+                    return
+                yield row
+        finally:
+            await stream.aclose()
+
+    async def _stream(self,actions,credentials,auto,texts,beliefs,delegated,max_steps):
         if texts and getattr(self.line.bindings.meta.get('options'),'speech_actions',None):
             raise ValueError('use indexed utterances on an external seat')
         external = {i for i,seat in self.seats.items() if isinstance(seat,ExternalSeat)}
@@ -186,6 +208,7 @@ class Session:
             for i,submission in tuple(self.pending.items()):
                 if submission and isinstance(submission[0],ExternalSeat) and submission[0] is not self.seats[i]:
                     del self.pending[i]
+            stop=None if max_steps is None else self.line.t+max_steps
             self._allocate(credentials or {})
             self.state='RUNNING'
             while self.state=='RUNNING':
@@ -400,7 +423,7 @@ class Session:
                 self.pending.clear()
                 if new.world_state.terminated or new.t==b.rounds:
                     self.state='FINISHED'
-                elif not auto:
+                elif not auto or new.t==stop:
                     self.state='PAUSED'
                 for i,act,record,text in decisions:
                     public={k:v for k,v in record.items() if k!='belief'}

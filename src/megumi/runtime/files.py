@@ -33,7 +33,6 @@ def single_document(raw,name,origin='mod',*,local=None):
     scenario = yaml.safe_dump(world, allow_unicode=True, sort_keys=False) if inline else raw
     public=sandbox.effective(None)
     opts=s.runtime
-    sandbox.enforce_limits(sandbox_mode=public,turns=s.rounds*(len(opts.phases) or 1) if opts else s.rounds)
     needs=bool(opts and opts.parser=='hook')
     companion=local.with_suffix('.py') if local else None
     if companion and not (companion.exists() or companion.is_symlink()):

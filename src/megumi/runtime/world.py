@@ -269,7 +269,7 @@ class WorldCompiler:
             groups={k:tuple(self.names.index(n) for n in members) for k,members in options.groups.items()}
             if options.social and 'info' in decl:
                 raise ValueError('social rules require the standard private filter')
-            if 'info' in decl and any(gate.received for gate in options.availability.values()):
+            if 'info' in decl and any(gate.received or gate.condition for gate in options.availability.values()):
                 raise ValueError('received gates require the standard private projection')
             if options.availability or options.social or grants:
                 from .effects import AvailabilityMask
