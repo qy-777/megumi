@@ -19,6 +19,12 @@ def encode(obj):
                        allow_nan=False) + "\n").encode()
 
 
+def add_file(archive, name, content):
+    entry = ZipInfo(name)
+    entry.create_system = 0  # Same ZIP header on Linux and Windows.
+    archive.writestr(entry, content, compress_type=ZIP_DEFLATED)
+
+
 def build(update=False):
     release = version("megumi-engine")
     wheel = DIST / f"megumi_engine-{release}-py3-none-any.whl"
@@ -50,8 +56,12 @@ def build(update=False):
     with ZipFile(runtime, "w") as overlay:
         for name in sorted(entries):
             if name.endswith(".py"):
-                overlay.writestr(ZipInfo(name), entries[name], compress_type=ZIP_DEFLATED)
+                add_file(overlay, name, entries[name])
     (DIST / "action_menu.js").write_bytes(entries["megumi/browser/action_menu.js"])
+    # The public browser bundle never includes the native wheel or a product checkout.
+    with ZipFile(DIST / "browser-sdk.zip", "w") as bundle:
+        for file in sorted((p for p in outputs if p != wheel), key=lambda p: p.name):
+            add_file(bundle, file.name, file.read_bytes())
     manifest = {"package": "megumi-engine", "version": release,
                 "requires": ["numpy", "pyyaml", "pydantic"],
                 "sha256": {p.name: sha256(p.read_bytes()).hexdigest() for p in outputs}}

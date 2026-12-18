@@ -37,7 +37,7 @@ python -m build --wheel --no-isolation
 python -m tools.build_browser
 ~~~
 
-`dist/manifest.json` lists the wheel, Pyodide overlay, action-menu helper and four schema artifacts with SHA-256 hashes. The browser host supplies Pyodide, NumPy, PyYAML and Pydantic. Set `PYODIDE_DIR` to an unpacked local Pyodide distribution with its package wheels, then run `node tools/check_browser.cjs` to verify the manifest and replay the same regression vectors under WebAssembly.
+`dist/manifest.json` lists the wheel, Pyodide overlay, action-menu helper and four schema artifacts with SHA-256 hashes. Publish the wheel, manifest and `dist/browser-sdk.zip` together under a new version. [Release 1.0.0](https://github.com/qy-777/megumi/releases/tag/engine-v1.0.0) also hosts the frozen reference inputs. The browser host supplies Pyodide, NumPy, PyYAML and Pydantic. Set `PYODIDE_DIR` to an unpacked local Pyodide distribution with its package wheels, then run `node tools/check_browser.cjs` to verify the manifest and replay the same regression vectors under WebAssembly.
 
 ## Research
 
