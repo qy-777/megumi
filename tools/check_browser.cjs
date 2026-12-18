@@ -132,6 +132,10 @@ else:
     raise AssertionError('external model in sandbox')
 `);
   console.log("PASS Pyodide atomic exchanges, receiver modes and network denial");
+  py.FS.writeFile("relations_probe.py", read("tests/relations_probe.py"));
+  const relations = await py.runPythonAsync("await runpy.run_path('relations_probe.py')['verify']()");
+  assert.equal(relations, "9f8e4f411ebb10b0c4ea97116a0d2f4d");
+  console.log("PASS Pyodide private directional records, selection and restore", relations);
   py.FS.writeFile("worldkit_probe.py", read("tests/worldkit_probe.py"));
   const kit = await py.runPythonAsync("await runpy.run_path('worldkit_probe.py')['verify']()");
   assert.equal(kit, "cf7248217da0ce6036b029086346cad8");

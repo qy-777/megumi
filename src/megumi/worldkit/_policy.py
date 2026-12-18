@@ -2,6 +2,7 @@
 
 from megumi import PlanSpace, SeatPolicy
 
+from ._relations import Records
 from ._validation import Problem, check
 
 
@@ -31,11 +32,12 @@ class Local(SeatPolicy):
         self.ids = ids
         self.name, self.mode, self.menu, self.places = name, mode, menu, places
         self.last = None
+        self.records = None
         self.width = 1
         self.combo = False
         self.strict = False
 
-    def custom(self, info, allowed, draw):
+    def custom(self, info, allowed, draw, relations=None):
         v = info["visible"]
         n = self.name
 
@@ -132,6 +134,8 @@ class Local(SeatPolicy):
             if r["kind"] == "idle":
                 matches.append((j, r, "idle"))
                 continue
+            rank = r.get("rank")
+            selected = best_value = None
             for key in allowed:
                 a = self.menu[key]
                 if r["kind"] != a["kind"]:
@@ -143,8 +147,23 @@ class Local(SeatPolicy):
                     continue
                 if r["peer"] != -1 and a["peer"] != "r" + str(r["peer"]):
                     continue
-                matches.append((j, r, key))
-                break
+                if not rank:
+                    selected = key
+                    break
+                if a["peer"] is None:
+                    continue
+                check(relations is not None, "rank", "use policies_for for ranked rules")
+                value = relations[a["peer"]][str(rank["relation"])]
+                if ("at_least" in rank and value < rank["at_least"]) or (
+                    "below" in rank and value >= rank["below"]
+                ):
+                    continue
+                if best_value is None or (
+                    value > best_value if rank["order"] == "max" else value < best_value
+                ):
+                    selected, best_value = key, value
+            if selected is not None:
+                matches.append((j, r, selected))
         if not matches:
             return None
         best = max(r["priority"] for _, r, _ in matches)
@@ -162,6 +181,7 @@ class Local(SeatPolicy):
         n = self.name
         v = info["visible"]
         allowed = [k for k in self.menu if (k,) in legal]
+        relations = self.records.values(self.names, self.signals, info) if self.records else None
         if self.rules and isinstance(legal, PlanSpace) and self.combo:
             picks = []
             reasons = []
@@ -170,7 +190,7 @@ class Local(SeatPolicy):
                 if not more:
                     break
                 options = [key for key in self.menu if key in more]
-                chosen = self.custom(info, options, kwargs["draw"])
+                chosen = self.custom(info, options, kwargs["draw"], relations)
                 if not chosen or chosen == "idle" and picks:
                     break
                 if chosen not in more:
@@ -181,7 +201,7 @@ class Local(SeatPolicy):
                 self.trace[info["turn"]] = dict(reasons[0], parts=reasons)
                 return legal.canonical(picks), {}
         if self.rules:
-            chosen = self.custom(info, allowed, kwargs["draw"])
+            chosen = self.custom(info, allowed, kwargs["draw"], relations)
             if chosen:
                 if (chosen,) not in legal:
                     raise ValueError("规则选择不合法")
@@ -248,10 +268,13 @@ def policies_for(d, names, menu, signals):
     places = [a["place"] for a in d["actions"]]
     ids = [a.get("id", i) for i, a in enumerate(d["actions"])]
     result = {}
+    records = Records(d) if d.get("relations") else None
     for n, person in zip(expected, d["people"]):
         policy = Local(
             n, person["mode"], menu[n], places, ids, person.get("rules", []), expected, signals
         )
+        if any("rank" in rule for rule in policy.rules):
+            policy.records = records
         policy.width = len(d.get("cycle", {}).get("phases", [])) or 1
         policy.combo = d.get("slots", 1) > 1
         policy.strict = person.get("strict", False)

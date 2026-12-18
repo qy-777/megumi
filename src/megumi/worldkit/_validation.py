@@ -136,6 +136,7 @@ def leaves(tree, depth=0):
 
 
 def validate_rules(d, by_id):
+    known = _relations(d, by_id)
     people = {p["id"] for p in d["people"]}
     for i, p in enumerate(d["people"]):
         path = f"people.{i}.rules"
@@ -226,6 +227,8 @@ def validate_rules(d, by_id):
                 ),
                 "行动已删除或类型已变",
             )
+            if "rank" in r:
+                _rank(r, by_id, known, valid)
             if kind == "cancel" and r["action"] != -1:
                 valid(by_id[r["action"]].get("process", {}).get("cancel"), "该行动不允许取消")
             if r["when"] == "done" or r["event"] != -1:
@@ -569,3 +572,88 @@ def _validate(d):
                     "每位发起人至少需要一位不同的对象",
                 )
     return d
+
+
+def _relations(d, by_id):
+    axes = d.get("relations", [])
+    check(type(axes) is list and len(axes) <= 16, "relations", "最多 16 项关系记录")
+    known = set()
+    for i, axis in enumerate(axes):
+        path = f"relations.{i}"
+        check(
+            type(axis) is dict and axis.keys() <= {"id", "name", "start", "events"}, path, "关系字段无效"
+        )
+        rid = axis.get("id")
+        check(type(rid) is int and 0 <= rid < 1000000 and rid not in known, path, "关系编号无效或重复")
+        known.add(rid)
+        start = axis.get("start", 0)
+        check(type(start) is int and -9999 <= start <= 9999, path, "关系初值无效")
+        events = axis.get("events")
+        check(type(events) is list and 1 <= len(events) <= 32, path, "请定义 1 到 32 条可见事件")
+        seen = set()
+        for j, e in enumerate(events):
+            at = f"{path}.events.{j}"
+            check(
+                type(e) is dict and e.keys() <= {"action", "kind", "delta", "scope"}, at, "事件字段无效"
+            )
+            ref, kind, delta, scope = (
+                e.get("action"),
+                e.get("kind"),
+                e.get("delta"),
+                e.get("scope", "direct"),
+            )
+            check(type(ref) is int and ref in by_id and type(kind) is str, at, "来源行动无效")
+            a = by_id[ref]
+            possible = {
+                "ask": {"ask", "yes", "no"},
+                "task": {"task"},
+                "deal": {"offer", "take", "pass"},
+                "pledge": {"loan"},
+            }.get(a["kind"], set())
+            if a["kind"] == "ask":
+                if a.get("follow"):
+                    possible.add("finish")
+                if a.get("hold"):
+                    possible.add("hold")
+            check(kind in possible and scope in ("direct", "seen"), at, "须引用可送达的信号及有效范围")
+            if kind == "task" and not a.get("directed"):
+                check(a.get("public") and scope == "seen", at, "非定向行动须公开且按已见事件记录")
+            if kind == "offer":
+                check(scope == "seen", at, "群体报价须按已见事件记录")
+            check(type(delta) is int and -9999 <= delta <= 9999, at, "关系增量无效")
+            check((ref, kind) not in seen, at, "同一关系不可重复计算同一事件")
+            seen.add((ref, kind))
+    return known
+
+
+def _rank(r, by_id, known, valid):
+    rank = r["rank"]
+    valid(
+        type(rank) is dict
+        and {"relation", "order"} <= rank.keys() <= {"relation", "order", "at_least", "below"}
+        and type(rank["relation"]) is int
+        and rank["relation"] in known
+        and rank["order"] in ("min", "max"),
+        "关系排序无效",
+    )
+    valid(
+        all(
+            type(rank[k]) is int and abs(rank[k]) <= 2**53 - 1
+            for k in ("at_least", "below")
+            if k in rank
+        )
+        and not ("at_least" in rank and "below" in rank and rank["at_least"] >= rank["below"]),
+        "关系筛选需要有效整数区间",
+    )
+    valid(
+        r["peer"] == -1 and r["kind"] not in ("move", "idle", "offer", "cancel"),
+        "关系排序须选择可变对象",
+    )
+    if r["kind"] == "task":
+        valid(
+            any(
+                a.get("directed") and a["kind"] == "task" and r["action"] in (-1, key)
+                for key, a in by_id.items()
+            ),
+            "按关系选择的行动须定向",
+        )
