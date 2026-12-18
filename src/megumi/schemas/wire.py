@@ -47,11 +47,14 @@ class PlayerView(Contract):
     space: dict | None = None
 
 
+Seed = Annotated[int, Field(strict=True, ge=0, lt=2**64)]
+
+
 class ReplayV1(Contract):
     world_id: str = Field(pattern="^[a-zA-Z][a-zA-Z0-9_]{0,31}$")
     config_hash: Digest
-    master_seed: int = Field(ge=0, lt=2**64)
-    episode_id: Index = 0
+    master_seed: Seed
+    episode_id: int = Field(default=0, strict=True, ge=0, lt=2**32)
     actions: list[tuple[Index, Index, list[str | int]]]
     interventions: list[dict] = Field(max_length=64)
 
@@ -73,9 +76,6 @@ class ReplayV3(ReplayV2):
     transfers: list[Transfer] = Field(min_length=1, max_length=128)
     final_state_hash: str = Field(pattern="^[a-f0-9]{64}$")
     chain_hash: str = Field(pattern="^[a-f0-9]{64}$")
-
-
-Seed = Annotated[int, Field(strict=True, ge=0, lt=2**64)]
 
 
 class Streams(Contract):

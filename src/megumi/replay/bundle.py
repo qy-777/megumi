@@ -16,7 +16,7 @@ from dataclasses import dataclass, replace as _dc_replace
 from typing import Any, Dict, Hashable, Iterable, Mapping, Sequence, Tuple
 
 from megumi.kernel.protocols import ABSENT, ActionModel, History, InfoSet
-from megumi.kernel.rng import CoordinateRNG
+from megumi.kernel.rng import validate_episode, validate_seed
 
 FIELDS = ("world_id", "config_hash", "master_seed", "interventions", "actions")
 
@@ -87,6 +87,10 @@ class ReplayBundle:
     episode_id: int = 0
     extension: dict | None = None
 
+    def __post_init__(self):
+        validate_seed(self.master_seed)
+        validate_episode(self.episode_id)
+
     def action_map(self) -> Dict[Tuple[int, int], Tuple[Hashable, ...]]:
         return {(int(t), int(actor)): tuple(ids) for t, actor, ids in self.actions}
 
@@ -111,6 +115,10 @@ class ReplayBundle:
         missing = [k for k in FIELDS if k not in raw]
         if missing:
             raise ValueError(f"ReplayBundle missing field(s): {missing}")
+        seed = raw["master_seed"]
+        eid = raw.get("episode_id", 0)
+        validate_seed(seed)
+        validate_episode(eid)
         extension=None
         if raw.get('version') in (2,3,4):
             fields=('version','initial','settings','overrides','fingerprint')
@@ -122,7 +130,7 @@ class ReplayBundle:
             if raw['version'] == 4:
                 from megumi.schemas.wire import Sampling
                 from megumi.schemas.continuation import digest
-                if (extension.get('rng_version') != 2 or type(raw.get('episode_id')) is not int
+                if (extension.get('rng_version') != 2 or 'episode_id' not in raw
                         or raw.get('integrity') != digest({k:v for k,v in raw.items() if k!='integrity'})):
                     raise ValueError('invalid sampling integrity')
                 sampling = Sampling.model_validate(raw.get('sampling')).model_dump()
@@ -166,9 +174,6 @@ class ReplayBundle:
             raise ValueError(f"ReplayBundle has unknown field(s): {unknown}")
         if not isinstance(raw["world_id"], str) or not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_]{0,31}", raw["world_id"]):
             raise ValueError("invalid world_id")
-        seed = raw["master_seed"]
-        if not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed < 2**64:
-            raise ValueError("ReplayBundle.master_seed must be a 64-bit integer")
         cfg = str(raw["config_hash"])
         if len(cfg) != 32 or any(c not in "0123456789abcdef" for c in cfg):
             raise ValueError("ReplayBundle.config_hash must be a blake2b-16 hex digest")
@@ -203,9 +208,6 @@ class ReplayBundle:
         tagged={tuple(x) for x in markers}
         if len(tagged)!=len(markers) or not tagged.issubset(coords):
             raise ValueError('invalid delegation coordinates')
-        eid = int(raw.get("episode_id", 0))
-        if not 0 <= eid < 2**32:
-            raise ValueError("ReplayBundle.episode_id out of range")
         return cls(world_id=str(raw["world_id"]), config_hash=cfg,
                    master_seed=seed, interventions=tuple(dict(x) for x in inter),
                    actions=tuple(parsed), episode_id=eid, extension=extension)

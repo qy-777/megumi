@@ -44,6 +44,16 @@ def stable_id(name):
     return int.from_bytes(blake2b(name.encode(),digest_size=8,person=b"studio-id").digest(),"big")
 
 
+def validate_seed(seed):
+    if type(seed) is not int or not 0 <= seed < 2**64:
+        raise ValueError('expected unsigned 64-bit integer seed')
+
+
+def validate_episode(episode):
+    if type(episode) is not int or not 0 <= episode < 2**32:
+        raise ValueError('expected unsigned 32-bit integer episode_id')
+
+
 def for_world(b,seed,episode=0):
     if (b.meta.get('requires_initialization') or 'sample_coordinate' in b.meta) and (
             b.meta.get('sample_coordinate') != (seed, episode)):
@@ -83,10 +93,12 @@ class CoordinateRNG:
     streams: tuple = ()  # initial, policy, channel
 
     def __post_init__(self) -> None:
-        if not (0 <= self.master_seed < 2**64):
-            raise ValueError("master_seed out of range")
-        if not (0 <= self.episode_id < 2**32):
-            raise ValueError("episode_id out of range")
+        validate_seed(self.master_seed)
+        validate_episode(self.episode_id)
+        if type(self.streams) is not tuple or len(self.streams) not in (0, 3):
+            raise ValueError('expected zero or three stream seeds')
+        for seed in self.streams:
+            validate_seed(seed)
 
     def seed_for(self, t: int, stage: int, actor_i: int = -1, target_j: int = -1,
                  event_idx: int = -1) -> int:

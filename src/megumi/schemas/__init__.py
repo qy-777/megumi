@@ -559,7 +559,7 @@ class Dial(Model):
 
 
 class Tuning(Model):
-    master_seed: int = Field(default=20261215,ge=0,lt=2**32)
+    master_seed: int = Field(default=20261215,strict=True,ge=0,lt=2**64)
     controls: dict[Key,Dial]
     presets: dict[str,dict[Key,float]] = Field(default_factory=dict)
 
@@ -795,7 +795,7 @@ class SimulationBundle(Model):
     action_specs: list[Action] = Field(default_factory=list)
     topology: ScenarioTemplate
     ui: UITemplate
-    seed: int
+    seed: int = Field(strict=True,ge=0,lt=2**64)
     paths: int
     device: str
     sample_traces: list[list[Record]] = Field(min_length=5,max_length=5)

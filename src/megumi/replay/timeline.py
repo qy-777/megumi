@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Mapping, Tuple
 from megumi.kernel.bindings import Bindings
 from megumi.kernel.kernel import advance_record, initial_budgets, step
 from megumi.kernel.protocols import History, ResourceVec, StepRecord, WorldState
-from megumi.kernel.rng import CoordinateRNG, for_world
+from megumi.kernel.rng import CoordinateRNG, for_world, validate_episode
 
 
 @dataclass(frozen=True)
@@ -56,6 +56,8 @@ class Timeline:
     def advance(self, *, interventions=(), guard=None,
                 episode_id: int | None = None) -> "Timeline":
         """Append one step; returns a NEW timeline. Original is untouched."""
+        if episode_id is not None:
+            validate_episode(episode_id)
         t = self.t
         b = self.bindings
         if 'sample_coordinate' in b.meta and episode_id not in (None, self.rng.episode_id):
@@ -78,6 +80,8 @@ class Timeline:
 
     def run(self, steps: int, *, interventions=(), guard=None,
             episode_id: int | None = None) -> "Timeline":
+        if episode_id is not None:
+            validate_episode(episode_id)
         out = self
         for _ in range(steps):
             nxt = out.advance(interventions=interventions, guard=guard,
@@ -108,6 +112,8 @@ class Timeline:
         if not 0 <= at_step <= len(self.history):
             raise ValueError(f"at_step {at_step} outside [0, {len(self.history)}]")
         prefix = self.history[:at_step]
+        if episode_id is not None:
+            validate_episode(episode_id)
         base_b = bindings or self.bindings
         if 'sample_coordinate' in self.bindings.meta and (
                 base_b.meta.get('sample_coordinate') != self.bindings.meta['sample_coordinate']

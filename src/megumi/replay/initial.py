@@ -2,6 +2,7 @@
 from dataclasses import replace
 from hashlib import shake_256
 
+from megumi.kernel.rng import validate_episode, validate_seed
 from megumi.schemas.initial import integer_weights, ordered
 from megumi.schemas.continuation import digest
 
@@ -32,6 +33,8 @@ def pick(row, seed, episode, key):
 
 
 def initialize(b, seed, episode, streams):
+    validate_seed(seed)
+    validate_episode(episode)
     opts = b.meta.get('options')
     factors = opts.initial_distribution if opts else {}
     if streams is None:
@@ -44,10 +47,8 @@ def initialize(b, seed, episode, streams):
         return b, None
     if not b.meta.get('compiler') or b.meta.get('declared_slots') or b.meta.get('parser') or b.meta.get('observe_objective'):
         raise ValueError('sampled sessions require standard compiled bindings')
-    if any(type(x) is not int or not 0 <= x < 2**64 for x in (seed, *streams.values())):
-        raise ValueError('expected unsigned 64-bit stream seed')
-    if type(episode) is not int or not 0 <= episode < 2**32:
-        raise ValueError('invalid sampling episode')
+    for value in streams.values():
+        validate_seed(value)
     seeds = {name: streams.get(name, seed) for name in SOURCES}
     state = dict(opts.initial_state) if opts else {}
     outcomes, goals = {}, {}

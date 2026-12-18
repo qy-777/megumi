@@ -12,7 +12,7 @@ from megumi.kernel.kernel import action_menu
 from megumi.kernel.kernel import prepare_step, apply_interventions, terminal_preference
 from megumi.replay.bundle import scripted_bindings, export_bundle
 from megumi.replay.timeline import Timeline
-from megumi.kernel.rng import for_world, STAGE_ACTION, STAGE_VERIFY
+from megumi.kernel.rng import for_world, STAGE_ACTION, STAGE_VERIFY, validate_seed
 from megumi.runtime.contracts import assign_goals, execute, score_beliefs
 from megumi.policies.seats import HumanSeat, SolverSeat, LLMSeat
 from megumi.kernel.telemetry import telemetry_report
@@ -370,6 +370,9 @@ class BatchRunner:
         b,seats,ops,tags=self.args
         if b.preference is None:
             raise ValueError('solver comparison requires an explicit preference')
+        seeds = tuple(seeds)
+        for seed in seeds:
+            validate_seed(seed)
         effort,retries,gaps=[],[],[]
         for seed in seeds:
             game=Session(b,seats,seed,ops,tags)

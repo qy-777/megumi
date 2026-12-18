@@ -1571,7 +1571,7 @@
         },
         "master_seed": {
           "default": 20261215,
-          "exclusiveMaximum": 4294967296,
+          "exclusiveMaximum": 18446744073709551616,
           "minimum": 0,
           "title": "Master Seed",
           "type": "integer"

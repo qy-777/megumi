@@ -17,7 +17,7 @@ from megumi.kernel.bindings import Bindings
 from megumi.kernel.kernel import terminal_objective, terminal_preference
 from megumi.kernel.protocols import History, WorldState
 from megumi.replay.bundle import scripted_bindings
-from megumi.kernel.rng import for_world
+from megumi.kernel.rng import for_world, validate_episode, validate_seed
 from megumi.replay.timeline import Timeline
 
 
@@ -90,6 +90,8 @@ class CounterfactualRunner:
                  override_actions_or_interventions=None, *, bindings: Bindings,
                  seed: int = 20261215, episode_id: int = 0,
                  sandbox: bool | None = None, base_ops=()):
+        validate_seed(seed)
+        validate_episode(episode_id)
         if not 0 <= at_step <= len(base_history):
             raise ValueError(f"at_step {at_step} outside [0, {len(base_history)}]")
         self.base_history = base_history

@@ -54,6 +54,21 @@ json.dumps(await cases['wire']())
 `);
   assert.deepEqual(JSON.parse(wire), initial.wire);
   console.log("PASS Pyodide cross-runtime replay");
+  await py.runPythonAsync(`
+for source in (cases['WIRE'].split('runtime:')[0], cases['WIRE']):
+    world = World.from_yaml(source)
+    for streams in (None, {'policy': 2**64-1}):
+        for seed, episode in ((True, 0), (1.0, 0), (1, False), (2**64, 0), (0, 2**32)):
+            try:
+                world.session(seed, episode=episode, streams=streams)
+            except ValueError:
+                continue
+            raise AssertionError('invalid coordinates accepted')
+        s = world.session(2**64-1, episode=2**32-1, streams=streams)
+        result = await cases['finish'](world, s)
+        assert result['master_seed'] == 2**64-1 and result['episode_id'] == 2**32-1
+`);
+  console.log("PASS Pyodide strict coordinates");
   for (const name of ["lab", "benchmark", "encounters"]) {
     const actual = await py.runPythonAsync(`
 import json, runpy

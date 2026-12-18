@@ -10,7 +10,7 @@ from megumi.kernel.guards import ContractViolation, RuntimeGuard, audit_bindings
 from megumi.kernel.interventions import do
 from megumi.kernel.kernel import run as engine_run, replay as engine_replay, terminal_preference
 from megumi.kernel.multiaction import action_model
-from megumi.kernel.rng import CoordinateRNG
+from megumi.kernel.rng import validate_seed
 from megumi.kernel.events import describe_events
 
 
@@ -41,6 +41,7 @@ def engine_summary(s, manifest, folder=None, *, seed: int = 20261215,
     aggregate reflects the custom hooks / interventions deterministically for a
     fixed seed. The returned dict is JSON-safe and self-describing.
     """
+    validate_seed(seed)
     from megumi.kernel.sandbox import enforce_limits
     enforce_limits(sandbox_mode=sandbox, turns=s.rounds, episodes=paths)
     b, seq = build_runtime(s, manifest, folder, sandbox=sandbox)
@@ -128,6 +129,7 @@ def engine_contract(s, manifest, folder=None, *, seed: int = 20261215,
     Complements ``audit_bindings`` (which probes shapes) by actually executing
     the kernel with a RuntimeGuard, locating violations at module/function/t.
     """
+    validate_seed(seed)
     from megumi.kernel.sandbox import enforce_limits
     enforce_limits(sandbox_mode=sandbox, turns=s.rounds, episodes=1)
     b, seq = build_runtime(s, manifest, folder, sandbox=sandbox)
@@ -166,6 +168,7 @@ def engine_counterfactual(s, manifest, folder=None, *, seed: int = 20261215,
     """
     from megumi.interventions import parse_interventions
     from .adapter import load_hooks
+    validate_seed(seed)
     from megumi.kernel.sandbox import enforce_limits
     enforce_limits(sandbox_mode=sandbox, turns=s.rounds, episodes=1)
     b, seq = build_runtime(s, manifest, folder, sandbox=sandbox)
