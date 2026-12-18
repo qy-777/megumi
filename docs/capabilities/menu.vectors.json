@@ -1,0 +1,440 @@
+[
+  {
+    "step": 0,
+    "space": {
+      "budget": [
+        "7.0",
+        "3.0"
+      ],
+      "idle": [
+        "idle"
+      ],
+      "mutex": [],
+      "costs": {
+        "calibrate": [
+          "1.0",
+          "1.0"
+        ],
+        "sample": [
+          "1.0",
+          "1.0"
+        ],
+        "isolate": [
+          "1.0",
+          "1.0"
+        ]
+      },
+      "order": [
+        "calibrate",
+        "sample",
+        "isolate"
+      ],
+      "limits": {
+        "calibrate": 1,
+        "sample": 1,
+        "isolate": 1
+      }
+    },
+    "checks": [
+      {
+        "picks": [],
+        "next": [
+          "calibrate",
+          "idle",
+          "isolate",
+          "sample"
+        ],
+        "exact": null
+      },
+      {
+        "picks": [
+          "calibrate"
+        ],
+        "next": [
+          "isolate",
+          "sample"
+        ],
+        "exact": [
+          "calibrate"
+        ]
+      }
+    ]
+  },
+  {
+    "step": 1,
+    "space": {
+      "budget": [
+        "6.0",
+        "3.0"
+      ],
+      "idle": [
+        "idle"
+      ],
+      "mutex": [
+        [
+          "isolate",
+          "poll_hub_a"
+        ],
+        [
+          "isolate",
+          "poll_hub_b"
+        ]
+      ],
+      "costs": {
+        "calibrate": [
+          "1.0",
+          "1.0"
+        ],
+        "sample": [
+          "1.0",
+          "1.0"
+        ],
+        "isolate": [
+          "1.0",
+          "1.0"
+        ],
+        "poll_hub_a": [
+          "1.0",
+          "1.0"
+        ],
+        "poll_hub_b": [
+          "1.0",
+          "1.0"
+        ]
+      },
+      "order": [
+        "calibrate",
+        "sample",
+        "isolate",
+        "poll_hub_a",
+        "poll_hub_b"
+      ],
+      "limits": {
+        "calibrate": 1,
+        "sample": 1,
+        "isolate": 1,
+        "poll_hub_a": 1,
+        "poll_hub_b": 1
+      }
+    },
+    "checks": [
+      {
+        "picks": [],
+        "next": [
+          "calibrate",
+          "idle",
+          "isolate",
+          "poll_hub_a",
+          "poll_hub_b",
+          "sample"
+        ],
+        "exact": null
+      },
+      {
+        "picks": [
+          "poll_hub_b"
+        ],
+        "next": [
+          "calibrate",
+          "poll_hub_a",
+          "sample"
+        ],
+        "exact": [
+          "poll_hub_b"
+        ]
+      },
+      {
+        "picks": [
+          "poll_hub_b",
+          "sample"
+        ],
+        "next": [
+          "calibrate",
+          "poll_hub_a"
+        ],
+        "exact": [
+          "sample",
+          "poll_hub_b"
+        ]
+      },
+      {
+        "picks": [
+          "poll_hub_b",
+          "sample",
+          "poll_hub_a"
+        ],
+        "next": [],
+        "exact": [
+          "sample",
+          "poll_hub_a",
+          "poll_hub_b"
+        ]
+      },
+      {
+        "picks": [
+          "isolate"
+        ],
+        "next": [
+          "calibrate",
+          "sample"
+        ],
+        "exact": [
+          "isolate"
+        ]
+      },
+      {
+        "picks": [
+          "poll_hub_a",
+          "isolate"
+        ],
+        "next": [],
+        "exact": null
+      },
+      {
+        "picks": [
+          "poll_hub_c"
+        ],
+        "next": [],
+        "exact": null
+      },
+      {
+        "picks": [
+          "poll_hub_a",
+          "poll_hub_a"
+        ],
+        "next": [],
+        "exact": null
+      },
+      {
+        "picks": [
+          "sample",
+          "poll_hub_a",
+          "poll_hub_b"
+        ],
+        "next": [],
+        "exact": [
+          "sample",
+          "poll_hub_a",
+          "poll_hub_b"
+        ]
+      },
+      {
+        "picks": [
+          "idle",
+          "sample"
+        ],
+        "next": [],
+        "exact": null
+      }
+    ]
+  },
+  {
+    "step": 5,
+    "space": {
+      "budget": [
+        "3.0",
+        "3.0"
+      ],
+      "idle": [
+        "idle"
+      ],
+      "mutex": [],
+      "costs": {
+        "calibrate": [
+          "1.0",
+          "1.0"
+        ],
+        "sample": [
+          "1.0",
+          "1.0"
+        ],
+        "isolate": [
+          "1.0",
+          "1.0"
+        ]
+      },
+      "order": [
+        "calibrate",
+        "sample",
+        "isolate"
+      ],
+      "limits": {
+        "calibrate": 1,
+        "sample": 1,
+        "isolate": 1
+      }
+    },
+    "checks": [
+      {
+        "picks": [],
+        "next": [
+          "calibrate",
+          "idle",
+          "isolate",
+          "sample"
+        ],
+        "exact": null
+      },
+      {
+        "picks": [
+          "calibrate"
+        ],
+        "next": [
+          "isolate",
+          "sample"
+        ],
+        "exact": [
+          "calibrate"
+        ]
+      }
+    ]
+  },
+  {
+    "step": 6,
+    "space": {
+      "budget": [
+        "2.0",
+        "3.0"
+      ],
+      "idle": [
+        "idle"
+      ],
+      "mutex": [
+        [
+          "isolate",
+          "poll_hub_a"
+        ],
+        [
+          "isolate",
+          "poll_hub_b"
+        ]
+      ],
+      "costs": {
+        "calibrate": [
+          "1.0",
+          "1.0"
+        ],
+        "sample": [
+          "1.0",
+          "1.0"
+        ],
+        "isolate": [
+          "1.0",
+          "1.0"
+        ],
+        "poll_hub_a": [
+          "1.0",
+          "1.0"
+        ],
+        "poll_hub_b": [
+          "1.0",
+          "1.0"
+        ]
+      },
+      "order": [
+        "calibrate",
+        "sample",
+        "isolate",
+        "poll_hub_a",
+        "poll_hub_b"
+      ],
+      "limits": {
+        "calibrate": 1,
+        "sample": 1,
+        "isolate": 1,
+        "poll_hub_a": 1,
+        "poll_hub_b": 1
+      }
+    },
+    "checks": [
+      {
+        "picks": [],
+        "next": [
+          "calibrate",
+          "idle",
+          "isolate",
+          "poll_hub_a",
+          "poll_hub_b",
+          "sample"
+        ],
+        "exact": null
+      },
+      {
+        "picks": [
+          "poll_hub_b"
+        ],
+        "next": [
+          "calibrate",
+          "poll_hub_a",
+          "sample"
+        ],
+        "exact": [
+          "poll_hub_b"
+        ]
+      },
+      {
+        "picks": [
+          "poll_hub_b",
+          "poll_hub_a"
+        ],
+        "next": [],
+        "exact": [
+          "poll_hub_a",
+          "poll_hub_b"
+        ]
+      },
+      {
+        "picks": [
+          "isolate"
+        ],
+        "next": [
+          "calibrate",
+          "sample"
+        ],
+        "exact": [
+          "isolate"
+        ]
+      },
+      {
+        "picks": [
+          "poll_hub_a",
+          "isolate"
+        ],
+        "next": [],
+        "exact": null
+      },
+      {
+        "picks": [
+          "poll_hub_c"
+        ],
+        "next": [],
+        "exact": null
+      },
+      {
+        "picks": [
+          "poll_hub_a",
+          "poll_hub_a"
+        ],
+        "next": [],
+        "exact": null
+      },
+      {
+        "picks": [
+          "sample",
+          "poll_hub_a",
+          "poll_hub_b"
+        ],
+        "next": [],
+        "exact": null
+      },
+      {
+        "picks": [
+          "idle",
+          "sample"
+        ],
+        "next": [],
+        "exact": null
+      }
+    ]
+  }
+]

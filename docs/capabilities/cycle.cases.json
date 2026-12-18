@@ -1,0 +1,68 @@
+{
+  "world": "cycle.json",
+  "seed": 21,
+  "streams": {
+    "policy": 7
+  },
+  "role": "hub",
+  "phase_order": [
+    "sense",
+    "dispatch",
+    "early",
+    "later",
+    "settle"
+  ],
+  "cycles": 2,
+  "targets": {
+    "poll_hub_a": "a",
+    "poll_hub_b": "b",
+    "poll_hub_c": "c"
+  },
+  "choices": [
+    {
+      "step": 0,
+      "picks": [
+        "calibrate"
+      ]
+    },
+    {
+      "step": 1,
+      "picks": [
+        "poll_hub_b",
+        "sample",
+        "poll_hub_a"
+      ]
+    },
+    {
+      "step": 5,
+      "picks": [
+        "calibrate"
+      ]
+    },
+    {
+      "step": 6,
+      "picks": [
+        "poll_hub_b",
+        "poll_hub_a"
+      ]
+    }
+  ],
+  "expected": {
+    "energy": [
+      7,
+      6,
+      3,
+      3,
+      3,
+      3,
+      2,
+      0,
+      0,
+      0
+    ],
+    "slot": 3,
+    "result_due": 4,
+    "steps": 10,
+    "fingerprint": "85c79d9dc826d5cc10ac99d5a432a933"
+  }
+}

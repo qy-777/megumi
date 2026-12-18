@@ -1,7 +1,7 @@
 {
   "protocol": "megumi-capabilities/1",
-  "revision": 1,
-  "scope": "device-attempt",
+  "revision": 2,
+  "scope": "device-attempt-and-cycle",
   "sdk": {
     "package": "megumi-engine",
     "version": "2.0.0rc11",
@@ -218,6 +218,148 @@
       "limits": [
         "即使视图相同，宿主回放仍含不同初始值，不能公开。"
       ]
+    },
+    "action.target": {
+      "entrypoints": [
+        "blueprint.pairs",
+        "World.observe",
+        "Session.stream"
+      ],
+      "positive": [
+        "target_isolation",
+        "cycle_clocks"
+      ],
+      "negative": [
+        "invalid_plan",
+        "pending_is_private"
+      ],
+      "semantics": "按所有者和合法目标生成有向动作。授权目标按当前席位的合法动作筛选，设备可作主动对象。",
+      "limits": [
+        "端点必须是不同 actors 且有方向边。systems.entities 不能直接接收。families 是等待事件的筛选提示，不能静态预览其他席。"
+      ]
+    },
+    "plan.compose": {
+      "entrypoints": [
+        "PlanSpace.restore",
+        "PlanSpace.extend",
+        "PlanSpace.canonical",
+        "action_menu.js#planMenu"
+      ],
+      "positive": [
+        "menu_vectors"
+      ],
+      "negative": [
+        "invalid_plan"
+      ],
+      "semantics": "在当前视图本地增量组装，按规范顺序一次提交。",
+      "limits": [
+        "选择顺序不构成串行执行。计划只在该席位当前决策时点有效。"
+      ]
+    },
+    "plan.mutex": {
+      "entrypoints": [
+        "runtime.mutex",
+        "blueprint.pairs.*.mutex",
+        "actions[].max_per_step"
+      ],
+      "positive": [
+        "menu_vectors",
+        "target_isolation"
+      ],
+      "negative": [
+        "invalid_plan"
+      ],
+      "semantics": "互斥组限制同一席同一步的不同选项，重复次数另行限制。",
+      "limits": [
+        "跨席资源竞争需结算机制。max_per_step 作用于具体动作 ID。"
+      ]
+    },
+    "time.phase": {
+      "entrypoints": [
+        "rounds",
+        "runtime.phases",
+        "World.observe"
+      ],
+      "positive": [
+        "cycle_clocks"
+      ],
+      "negative": [
+        "pending_is_private"
+      ],
+      "semantics": "引擎步等于逻辑周期编号乘阶段数加阶段下标。先感知再决策需跨步。",
+      "limits": [
+        "同一步先选不产生可见结果。空阶段仍推进时间。"
+      ]
+    },
+    "time.reply": {
+      "entrypoints": [
+        "blueprint.pairs.*.received",
+        "runtime.availability.*.received.within"
+      ],
+      "positive": [
+        "cycle_clocks"
+      ],
+      "negative": [
+        "target_isolation"
+      ],
+      "semantics": "早答用反向配对动作，晚答用显式双步接收证据门槛。",
+      "limits": [
+        "配对族 received 固定上一步。普通证据门槛不消费授权，没有请求实例身份。"
+      ]
+    },
+    "budget.clock": {
+      "entrypoints": [
+        "runtime.renewable",
+        "actors.*.budget",
+        "runtime.effects[].delay"
+      ],
+      "positive": [
+        "cycle_clocks"
+      ],
+      "negative": [
+        "due_clock",
+        "invalid_plan"
+      ],
+      "semantics": "非再生预算跨阶段与周期累计。renewable 每步恢复可用额度。可见冷却标志可延迟归零。",
+      "limits": [
+        "没有通用的按逻辑周期开头重置硬预算开关。延迟写状态不能凭空补硬预算。"
+      ]
+    },
+    "time.due": {
+      "entrypoints": [
+        "runtime.effects[].delay",
+        "World.restore"
+      ],
+      "positive": [
+        "cycle_clocks"
+      ],
+      "negative": [
+        "due_clock"
+      ],
+      "semantics": "从动作实际执行步起算，t 加 delay 的步首应用，早于该步决策。",
+      "limits": [
+        "只允许延迟 set_state。超过局长不会自动追加引擎步。"
+      ]
+    },
+    "session.fast_forward": {
+      "entrypoints": [
+        "Session.stream",
+        "World.export",
+        "World.replay"
+      ],
+      "positive": [
+        "cycle_clocks"
+      ],
+      "negative": [
+        "pending_is_private",
+        "invalid_plan"
+      ],
+      "semantics": "auto 逐步运行到缺少席位输入或终局。已实际比较完整 V4 导出。",
+      "limits": [
+        "不会替需要输入的席位擅选 idle，不会自动判断哪些界面应该显示。"
+      ]
     }
-  }
+  },
+  "cycle_cases": "cycle.cases.json",
+  "plan_vectors": "menu.vectors.json"
 }

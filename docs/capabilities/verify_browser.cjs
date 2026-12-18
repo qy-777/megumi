@@ -11,6 +11,18 @@ async function main(){
   const dir = process.env.PYODIDE_DIR;
   if (!dir || !archive) throw Error("Set PYODIDE_DIR and supply browser-sdk.zip");
   assert.equal(hash(fs.readFileSync(archive)),index.sdk.browser_sha256);
+  const menuSource = execFileSync(process.env.PYTHON || "python",
+    ["-I","-c","import zipfile,sys;sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read('action_menu.js'))",archive]);
+  const {planMenu} = await import("data:text/javascript;base64,"+menuSource.toString("base64"));
+  const vectors=require("./menu.vectors.json");
+  for (const {space,checks} of vectors) {
+    for (const {picks,next,exact} of checks) {
+      const result=planMenu(null,picks,space);
+      assert.deepEqual([...result.next].sort(),next);
+      assert.deepEqual(result.exact,exact);
+    }
+  }
+  console.log("PASS browser planMenu",vectors.flatMap(v=>v.checks).length);
   const runtime = execFileSync(process.env.PYTHON || "python",
     ["-I","-c","import zipfile,sys;sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read('megumi_browser_runtime.zip'))",archive],
     {maxBuffer:16*1024*1024});

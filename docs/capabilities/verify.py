@@ -200,13 +200,190 @@ async def projection_boundary():
     assert leaked==[['rx'],[]]
 
 
+CYCLE=read('cycle.cases.json')
+
+
+def cycle(doc=None,extra=None):
+    w=compile_world(doc or read(CYCLE['world']))
+    return w,w.session(CYCLE['seed'],streams=CYCLE['streams'],seats={'hub':HumanSeat(),**(extra or {})})
+
+
+async def submit(session,actions=None,auto=False):
+    return [event async for event in session.stream(actions=actions,auto=auto)]
+
+
+def build(view):
+    # Only this seat's legal space is used during selection. A click is never a step.
+    order=next(row['picks'] for row in CYCLE['choices'] if row['step']==view.step)
+    space=PlanSpace.restore(view.space)
+    picks=[]
+    for aid in order:
+        assert aid in space.extend(picks)
+        picks.append(aid)
+    exact=space.canonical(picks)
+    assert exact and exact in space
+    return {view.info.actor:list(exact)}
+
+
+async def cycle_run(fast):
+    w,s=cycle()
+    expected=CYCLE['expected']
+    turns=[]
+    waits=[]
+    if fast:
+        initial,=await submit(s,auto=True)
+        assert initial['event']=='waiting'
+        waits.append(initial['info']['turn'])
+    while True:
+        view=w.observe(s,'hub')
+        t=view.step
+        assert t<expected['steps']
+        assert (view.info.logical_round,view.info.phase)==(t//5,CYCLE['phase_order'][t%5])
+        budget=dict(zip(view.info.resource_names,view.info.budget))
+        assert budget==dict(slot=expected['slot'],energy=expected['energy'][t])
+        assert view.info.visible['result']==int(t>=expected['result_due'])
+        assert view.active==(t%5 in (0,1))
+        if t%5==0:
+            assert not set(CYCLE['targets']).intersection(view.legal)
+            assert w.observe(s,'a').info.visible['busy_a']==0
+        if t%5==1:
+            assert set(CYCLE['targets']).intersection(view.legal)=={'poll_hub_a','poll_hub_b'}
+            assert w.observe(s,'a').info.visible['busy_a']==1
+        if t%5==2:
+            assert 'reply_a_hub' in w.observe(s,'a').legal and not w.observe(s,'b').active
+        if t%5==3:
+            assert 'reply_b_hub' not in w.observe(s,'b').legal
+            assert 'late' in w.observe(s,'b').legal and not w.observe(s,'a').active
+        if t%5==4:
+            assert all(not w.observe(s,k).active for k in ('hub','a','b','c'))
+            assert (t-2,1,2) in view.info.observations and (t-1,2,4) in view.info.observations
+        actions=build(view) if view.active else None
+        assert w.observe(s,'hub')==view
+        events=await submit(s,actions,fast)
+        turns.extend(e['turn'] for e in events if e['event']=='step_settled')
+        waits.extend(e['info']['turn'] for e in events if e['event']=='waiting')
+        if s.state=='FINISHED':
+            break
+        assert w.observe(s,'hub').step>t
+    assert turns==list(range(1,11)) and waits==([0,1,5,6] if fast else [])
+    wire=w.export(s).to_dict()
+    assert wire['version']==4 and wire['fingerprint']==expected['fingerprint']
+    assert history_fingerprint(w.replay(wire))==wire['fingerprint']
+    return wire
+
+
+async def cycle_clocks():
+    assert await cycle_run(False)==await cycle_run(True)
+
+
+async def menu_vectors():
+    w,s=cycle()
+    for vector in read('menu.vectors.json'):
+        view=w.observe(s,'hub')
+        assert view.step==vector['step'] and view.model_dump(mode='json')['space']==vector['space']
+        space=PlanSpace.restore(view.space)
+        for row in vector['checks']:
+            picks=row['picks']
+            assert sorted(space.extend(picks))==row['next']
+            assert space.canonical(picks)==(tuple(row['exact']) if row['exact'] else None)
+        await submit(s,build(view),True)
+
+
+async def target_isolation():
+    for target in ('a','b'):
+        w,s=cycle()
+        await submit(s,{0:['calibrate']})
+        event,=await submit(s)
+        assert event['event']=='waiting'
+        assert set(event['families']['poll'])=={'poll_hub_a','poll_hub_b'}
+        assert w.observe(s,'hub').step==1
+        await submit(s,{0:['poll_hub_'+target]})
+        for peer in ('a','b','c'):
+            items=w.observe(s,peer).info.observations
+            assert ((1,0,1) in items)==(peer==target)
+        assert ('reply_a_hub' in w.observe(s,'a').legal)==(target=='a')
+        await submit(s)
+        assert ('late' in w.observe(s,'b').legal)==(target=='b')
+    d=read('cycle.json')
+    d['blueprint']['pairs']['poll']['mutex']=True
+    w,s=cycle(d)
+    await submit(s,{0:['calibrate']})
+    space=PlanSpace.restore(w.observe(s,'hub').space)
+    assert 'poll_hub_b' in space.extend() and 'poll_hub_b' not in space.extend(['poll_hub_a'])
+    d=read('cycle.json')
+    d['runtime']['systems']={'entities':{'ghost':'device'}}
+    d['blueprint']['pairs']['poll']['targets'].append('ghost')
+    reject(d,'invalid pair endpoints')
+
+
+async def invalid_plan():
+    for picks in (['isolate','poll_hub_a'],['poll_hub_a','poll_hub_a'],['poll_hub_c'],
+                  ['sample','calibrate','poll_hub_a','poll_hub_b']):
+        w,s=cycle()
+        await submit(s,{0:['calibrate']})
+        before=w.observe(s,'hub')
+        try:
+            await submit(s,{0:picks})
+        except ValueError as exc:
+            assert 'illegal' in str(exc)
+        else:
+            raise AssertionError(picks)
+        assert w.observe(s,'hub')==before
+
+
+async def pending_is_private():
+    from megumi import ExternalSeat
+    async def staged(actor,aid):
+        w,s=cycle(extra={'hub':ExternalSeat(),'a':ExternalSeat()})
+        await submit(s,{0:{'actions':['calibrate']},1:{'actions':['pulse_a_hub']}})
+        peer=('a','hub')[actor]
+        before=w.observe(s,peer)
+        events=await submit(s,{actor:{'actions':[aid]}},True)
+        assert len(events)==1 and events[0]['event']=='waiting'
+        assert events[0]['info']['actor']==before.info.actor
+        assert w.observe(s,peer)==before and before.step==1
+        await submit(s,{1-actor:{'actions':['idle']}})
+        assert w.observe(s,peer).step==2
+        return events[0]
+    assert await staged(0,'poll_hub_a')==await staged(0,'poll_hub_b')
+    assert await staged(1,'tap')==await staged(1,'idle')
+
+
+async def due_clock():
+    w,s=cycle()
+    await submit(s,{0:['calibrate']})
+    await submit(s,{0:['sample']})
+    assert w.observe(s,'a').info.visible['busy_a']==1
+    restored=w.restore(s.checkpoint(w.id,w.config_hash).model_dump(),seats={'hub':HumanSeat()})
+    for game in (s,restored):
+        for t in (2,3,4):
+            v=w.observe(game,'hub')
+            assert v.step==t and v.info.visible['result']==int(t==4)
+            assert w.observe(game,'a').info.visible['busy_a']==1
+            await submit(game)
+        assert w.observe(game,'a').info.visible['busy_a']==0
+    # A five-step delay from dispatch 1 is due on dispatch 6, not on cycle start 5.
+    d=read('cycle.json')
+    d['runtime']['effects'][0]['delay']=5
+    w,s=cycle(d)
+    await submit(s,{0:['calibrate']})
+    await submit(s,{0:['sample']},True)
+    assert w.observe(s,'hub').step==5 and w.observe(s,'hub').info.visible['result']==0
+    await submit(s,{0:['calibrate']})
+    assert w.observe(s,'hub').step==6 and w.observe(s,'hub').info.visible['result']==1
+    d['runtime']['effects'][0].update(add={'result':1})
+    reject(d,'delay requires set_state only')
+
+
 async def verify(mock=False):
     if not __debug__:
         raise RuntimeError('checks require assertions enabled')
     checks=dict(paired_views=paired, compact_views=lambda:paired(True),
                 withheld_feedback=lambda:paired(silent=True), visible_conditions=visible_conditions,
                 stale_evidence=stale_evidence, attempt_without_delivery=attempt_without_delivery,
-                hidden_gate_rejected=hidden_gate_rejected, projection_boundary=projection_boundary)
+                hidden_gate_rejected=hidden_gate_rejected, projection_boundary=projection_boundary,
+                cycle_clocks=cycle_clocks,menu_vectors=menu_vectors,target_isolation=target_isolation,
+                invalid_plan=invalid_plan,pending_is_private=pending_is_private,due_clock=due_clock)
     if mock:
         checks.update(mock_inputs=lambda:paired(model=True),
                       mock_compact_inputs=lambda:paired(True,True),

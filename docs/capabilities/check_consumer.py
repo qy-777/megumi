@@ -48,7 +48,37 @@ def check(data):
                     f'noninterference.{i}.{k}')
 
 
+def cycle_expected():
+    c=json.loads((root/index['cycle_cases']).read_text(encoding='utf8'))
+    vectors=json.loads((root/index['plan_vectors']).read_text(encoding='utf8'))
+    return dict(protocol=index['protocol'],revision=index['revision'],sdk=index['sdk']['version'],
+                steps=list(range(1,c['expected']['steps']+1)),
+                waits=[r['step'] for r in c['choices']],
+                energy=c['expected']['energy'],slots=[c['expected']['slot']]*c['expected']['steps'],
+                result_due=c['expected']['result_due'],
+                slow=c['expected']['fingerprint'],fast=c['expected']['fingerprint'],
+                dispatch_targets=['a','b'],menu=vectors)
+
+
+def check_cycle(data):
+    for k,v in cycle_expected().items():
+        require(equal(data[k],v),'cycle.'+k)
+    for k in ('pending_a','pending_hub'):
+        pair=data[k]
+        require(isinstance(pair,list) and len(pair)==2 and pair[0]==pair[1]
+                and re.fullmatch('[0-9a-f]{64}',pair[0]),k)
+
+
 def self_test():
+    cycle=dict(cycle_expected(),pending_a=['a'*64]*2,pending_hub=['b'*64]*2)
+    check_cycle(cycle)
+    for key,value in [('pending_a',['a'*64,'b'*64]),('fast','wrong'),('steps',[1,5,6,10]),
+                      ('dispatch_targets',['a','b','c']),('result_due',5)]:
+        try:
+            check_cycle(dict(cycle,**{key:value}))
+        except ValueError:
+            continue
+        raise AssertionError(key)
     data=dict(protocol=index['protocol'],revision=index['revision'],sdk=index['sdk']['version'],
               role='tx',invalid_gate='rejected',runs={})
     for c in cases['runs']:
@@ -69,6 +99,10 @@ def self_test():
 
 
 if __name__=='__main__':
+    if len(sys.argv)==3 and sys.argv[1]=='--cycle':
+        check_cycle(json.loads(Path(sys.argv[2]).read_text(encoding='utf8')))
+        print('PASS cycle consumer fixture')
+        raise SystemExit(0)
     if len(sys.argv)!=2:
         raise SystemExit('supply --self-test or a synthetic results JSON file')
     if sys.argv[1]=='--self-test':

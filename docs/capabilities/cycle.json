@@ -1,0 +1,367 @@
+{
+  "rounds": 2,
+  "signal_count": 5,
+  "actors": {
+    "hub": {
+      "actions": [
+        "calibrate",
+        "sample",
+        "isolate"
+      ],
+      "budget": {
+        "energy": 7,
+        "slot": 3
+      }
+    },
+    "a": {
+      "actions": [
+        "tap"
+      ],
+      "budget": {
+        "energy": 10,
+        "slot": 1
+      },
+      "reactions": [
+        {
+          "choose": {
+            "reply_a_hub": 1
+          }
+        },
+        {
+          "choose": {
+            "pulse_a_hub": 1
+          }
+        },
+        {
+          "choose": {
+            "tap": 1
+          }
+        }
+      ]
+    },
+    "b": {
+      "actions": [
+        "late"
+      ],
+      "budget": {
+        "energy": 10,
+        "slot": 1
+      },
+      "reactions": [
+        {
+          "choose": {
+            "late": 1
+          }
+        },
+        {
+          "choose": {
+            "pulse_b_hub": 1
+          }
+        },
+        {
+          "choose": {
+            "idle": 1
+          }
+        }
+      ]
+    },
+    "c": {
+      "actions": [],
+      "budget": {
+        "energy": 10,
+        "slot": 1
+      },
+      "reactions": [
+        {
+          "choose": {
+            "pulse_c_hub": 1
+          }
+        },
+        {
+          "choose": {
+            "idle": 1
+          }
+        }
+      ]
+    }
+  },
+  "actions": [
+    {
+      "id": "calibrate",
+      "max_per_step": 1,
+      "cost": {
+        "energy": 1,
+        "slot": 1
+      }
+    },
+    {
+      "id": "sample",
+      "max_per_step": 1,
+      "cost": {
+        "energy": 1,
+        "slot": 1
+      }
+    },
+    {
+      "id": "isolate",
+      "max_per_step": 1,
+      "cost": {
+        "energy": 1,
+        "slot": 1
+      }
+    },
+    {
+      "id": "tap",
+      "max_per_step": 1,
+      "cost": {
+        "energy": 1,
+        "slot": 1
+      },
+      "signal": 3
+    },
+    {
+      "id": "late",
+      "max_per_step": 1,
+      "cost": {
+        "energy": 1,
+        "slot": 1
+      },
+      "signal": 4
+    }
+  ],
+  "edges": [
+    {
+      "source": "hub",
+      "target": "a",
+      "detection": 1
+    },
+    {
+      "source": "a",
+      "target": "hub",
+      "detection": 1
+    },
+    {
+      "source": "hub",
+      "target": "b",
+      "detection": 1
+    },
+    {
+      "source": "b",
+      "target": "hub",
+      "detection": 1
+    },
+    {
+      "source": "hub",
+      "target": "c",
+      "detection": 1
+    },
+    {
+      "source": "c",
+      "target": "hub",
+      "detection": 1
+    }
+  ],
+  "runtime": {
+    "compact_plans": true,
+    "phases": [
+      {
+        "id": "sense",
+        "active": [
+          "hub",
+          "a",
+          "b",
+          "c"
+        ]
+      },
+      {
+        "id": "dispatch",
+        "active": [
+          "hub",
+          "a"
+        ]
+      },
+      {
+        "id": "early",
+        "active": [
+          "a"
+        ]
+      },
+      {
+        "id": "later",
+        "active": [
+          "b"
+        ]
+      },
+      {
+        "id": "settle",
+        "active": []
+      }
+    ],
+    "renewable": [
+      "slot"
+    ],
+    "initial_state": {
+      "site_hub": 1,
+      "site_a": 1,
+      "site_b": 1,
+      "site_c": 2,
+      "busy_a": 0,
+      "busy_b": 0,
+      "busy_c": 0,
+      "result": 0
+    },
+    "visible_fields": {
+      "hub": [
+        "site_hub",
+        "result"
+      ],
+      "a": [
+        "site_a",
+        "busy_a"
+      ],
+      "b": [
+        "site_b",
+        "busy_b"
+      ],
+      "c": [
+        "site_c",
+        "busy_c"
+      ]
+    },
+    "social": {
+      "positions": {
+        "hub": "site_hub",
+        "a": "site_a",
+        "b": "site_b",
+        "c": "site_c"
+      }
+    },
+    "availability": {
+      "late": {
+        "received": {
+          "sender": "hub",
+          "symbols": [
+            "1"
+          ],
+          "within": 2
+        }
+      },
+      "sample": {
+        "remaining": 4
+      }
+    },
+    "mutex": [
+      [
+        "isolate",
+        "poll_hub_a"
+      ],
+      [
+        "isolate",
+        "poll_hub_b"
+      ],
+      [
+        "isolate",
+        "poll_hub_c"
+      ]
+    ],
+    "effects": [
+      {
+        "actions": [
+          "sample"
+        ],
+        "delay": 3,
+        "set_state": {
+          "result": 1
+        }
+      },
+      {
+        "actions": [
+          "pulse_a_hub"
+        ],
+        "delay": 5,
+        "set_state": {
+          "busy_a": 0
+        }
+      },
+      {
+        "actions": [
+          "pulse_b_hub"
+        ],
+        "delay": 5,
+        "set_state": {
+          "busy_b": 0
+        }
+      },
+      {
+        "actions": [
+          "pulse_c_hub"
+        ],
+        "delay": 5,
+        "set_state": {
+          "busy_c": 0
+        }
+      }
+    ]
+  },
+  "blueprint": {
+    "pairs": {
+      "pulse": {
+        "owners": [
+          "a",
+          "b",
+          "c"
+        ],
+        "targets": [
+          "hub"
+        ],
+        "signal": 0,
+        "cost": {
+          "energy": 1,
+          "slot": 1
+        },
+        "below": {
+          "busy_{owner}": 1
+        },
+        "set_state": {
+          "busy_{owner}": 1
+        },
+        "max_per_step": 1
+      },
+      "poll": {
+        "owners": [
+          "hub"
+        ],
+        "targets": [
+          "a",
+          "b",
+          "c"
+        ],
+        "signal": 1,
+        "cost": {
+          "energy": 1,
+          "slot": 1
+        },
+        "received": "pulse",
+        "colocated": true,
+        "max_per_step": 1
+      },
+      "reply": {
+        "owners": [
+          "a",
+          "b",
+          "c"
+        ],
+        "targets": [
+          "hub"
+        ],
+        "signal": 2,
+        "cost": {
+          "energy": 1,
+          "slot": 1
+        },
+        "received": "poll",
+        "max_per_step": 1
+      }
+    }
+  }
+}
