@@ -221,3 +221,46 @@ def test_concurrent_exchange_only_one_winner():
     list(s.events(actions={0: ["idle"], **both}))
     assert [w.observe(s, k).info.visible["s0" + k] for k in n] == [0, 0, 1]
     assert [w.observe(s, k).info.exchange_receipts[0]["settled"] for k in n[1:]] == [False, True]
+
+
+def test_objectless_rule_identifies_local_peer_field():
+    data = parts()
+    rule = data["parts/worker.json"]["people"][0]["rules"][2]
+    rule["peer"] = 8
+    e = error(files(data))
+    assert (e["file"], e["field"]) == ("parts/worker.json", "people.0.rules.2.peer")
+    assert "20" in e["message"] and "8" in e["message"]
+    with pytest.raises(ProjectProblem) as exc:
+        assemble_project(files(data))
+    assert exc.value.field == e["field"]
+
+
+def test_peer_wildcard_preserves_conditions_and_team_membership():
+    data = parts()
+    worker = data["parts/worker.json"]["people"][0]
+    worker["team"] = "operators"
+    rule = worker["rules"][2]
+    rule.update(action=-1, peer=8)
+    assert error(files(data))["field"] == "people.0.rules.2.peer"
+    task = data["parts/end.json"]["actions"][0]
+    task.update(owners=[], ownersTeam="operators", directed=True, targets=[8], near=True)
+    # Currently unreachable from the opening place, but the binding exists.
+    assert validate_project(files(data))["ok"]
+    rule["action"] = 21
+    assert validate_project(files(data))["ok"]
+    rule.update(action=20, peer=-1, when="seen", source=8)
+    assert validate_project(files(data))["ok"]
+
+
+@pytest.mark.parametrize("kind", ["idle", "move", "offer", "cancel"])
+def test_no_individual_peer(kind):
+    d = parts()
+    rule = d["parts/worker.json"]["people"][0]["rules"][2]
+    rule.update(kind=kind, peer=8, action=-1, place=30)
+    assert error(files(d))["field"] == "people.0.rules.2.peer"
+
+
+def test_explicit_rule_peer_does_not_change_receipt_binding():
+    d = runpy.run_path("tests/worldkit_probe.py")["document"]()
+    assert validate_project(files({"parts/one.json": d}))["ok"]
+    assert d["people"][1]["rules"][0]["peer"] == 4

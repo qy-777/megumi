@@ -135,6 +135,25 @@ def leaves(tree, depth=0):
         yield from leaves(node, depth + 1)
 
 
+OBJECTLESS = ("move", "idle", "offer", "cancel")
+
+
+def _has_peer(rule, by_id, owner):
+    """Check structural binding only, never the seat's current eligibility."""
+    if rule["kind"] in OBJECTLESS:
+        return False
+    if rule["kind"] != "task":
+        return True
+    return any(
+        rule["action"] in (-1, key)
+        and a["kind"] == "task"
+        and a.get("directed")
+        and (not a["owners"] or owner in a["owners"])
+        and (rule["peer"] == -1 or not a["targets"] or rule["peer"] in a["targets"])
+        for key, a in by_id.items()
+    )
+
+
 def validate_rules(d, by_id):
     known = _relations(d, by_id)
     people = {p["id"] for p in d["people"]}
@@ -227,8 +246,14 @@ def validate_rules(d, by_id):
                 ),
                 "行动已删除或类型已变",
             )
+            if r["peer"] != -1:
+                check(
+                    _has_peer(r, by_id, p["id"]),
+                    f"{path}.{j}.peer",
+                    f"{kind} {r['action']} 没有可绑定的对象 {r['peer']}。无对象行动请用 peer=-1，定向行动请核对发起与接收范围。",
+                )
             if "rank" in r:
-                _rank(r, by_id, known, valid)
+                _rank(r, by_id, known, valid, p["id"])
             if kind == "cancel" and r["action"] != -1:
                 valid(by_id[r["action"]].get("process", {}).get("cancel"), "该行动不允许取消")
             if r["when"] == "done" or r["event"] != -1:
@@ -636,7 +661,7 @@ def _relations(d, by_id):
     return known
 
 
-def _rank(r, by_id, known, valid):
+def _rank(r, by_id, known, valid, owner):
     rank = r["rank"]
     valid(
         type(rank) is dict
@@ -655,15 +680,4 @@ def _rank(r, by_id, known, valid):
         and not ("at_least" in rank and "below" in rank and rank["at_least"] >= rank["below"]),
         "关系筛选需要有效整数区间",
     )
-    valid(
-        r["peer"] == -1 and r["kind"] not in ("move", "idle", "offer", "cancel"),
-        "关系排序须选择可变对象",
-    )
-    if r["kind"] == "task":
-        valid(
-            any(
-                a.get("directed") and a["kind"] == "task" and r["action"] in (-1, key)
-                for key, a in by_id.items()
-            ),
-            "按关系选择的行动须定向",
-        )
+    valid(r["peer"] == -1 and _has_peer(r, by_id, owner), "关系排序须选择可变对象，普通行动须定向")

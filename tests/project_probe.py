@@ -113,6 +113,11 @@ async def verify():
         "field": "people.0.rules.2.priority",
     }
     assert d == document()
+    invalid = parts()
+    invalid["parts/worker.json"]["people"][0]["rules"][2]["peer"] = 8
+    problem = validate_project(files(invalid))
+    assert not problem["ok"]
+    assert problem["errors"][0]["field"] == "people.0.rules.2.peer"
     w, rows, disabled = await run(d, False)
     other, events, audit = await run(json.loads(json.dumps(d)), True)
     assert disabled is None and w == other and rows == events

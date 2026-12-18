@@ -3,7 +3,7 @@
 from copy import deepcopy
 
 from ._routes import MAX_ROUTES
-from ._validation import KINDS, check
+from ._validation import KINDS, OBJECTLESS, check
 
 sections = ("people", "places", "actions", "meters", "stock", "relations", "routes")
 # Required and optional keys. Display annotations are opaque to the simulation.
@@ -164,6 +164,11 @@ def spec():
             "references": _REFS,
             "minusOne": sorted(_WILD),
             "actionKinds": list(KINDS),
+            "peerBinding": {
+                "objectless": list(OBJECTLESS),
+                "wildcard": -1,
+                "requiresDirected": ["task"],
+            },
             "requiredByAction": _REQUIRED,
             "refByKind": _DYNAMIC,
             "booleans": sorted(_FLAGS),
