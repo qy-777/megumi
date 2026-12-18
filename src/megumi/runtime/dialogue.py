@@ -136,6 +136,9 @@ def project(b,ctx,i,rows):
     if opts.systems:
         from .settlement import enrich_projection, project_exchanges
         project_exchanges(info,opts.systems,ctx.history,start,i,b.meta['compiler'].names[i])
+        if opts.systems.commitments:
+            from .commitments import project
+            project(info,ctx,opts.systems,b.meta['compiler'].names,i)
         enrich_projection(info,b,i)
     if opts.social:
         from .social import project_social

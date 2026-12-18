@@ -74,6 +74,34 @@ class Exchange(Spec):
     priority: int = Field(default=0, strict=True)
 
 
+Units = Annotated[int, Field(strict=True, ge=1, le=2**53-1)]
+
+
+class Commitment(Spec):
+    """One named, non-reusable request for a bounded grant."""
+    source: Name
+    target: Name
+    amount: Units
+    request: Name
+    accept: Name
+    decline: Name | None = None
+    withdraw: Name | None = None
+    revoke: Name | None = None
+    wait: Units | None = None
+    reply: Units
+    term: Units
+    pay: dict[Name, Units] = Field(default_factory=dict, max_length=16)
+    claim: dict[Name, Units] = Field(default_factory=dict, max_length=16)
+    priority: int = Field(default=0, strict=True)
+
+    def requester_action(self,aid):
+        return aid in (self.request,self.withdraw) or aid in self.claim
+
+    def actions(self):
+        return tuple(x for x in (self.request,self.accept,self.decline,self.withdraw,
+                                  self.revoke,*self.pay,*self.claim) if x)
+
+
 class Process(Spec):
     start: Name
     cancel: Name | None=None
@@ -100,6 +128,7 @@ class Systems(Spec):
     networks: dict[Name,list[Arc]]=Field(default_factory=dict)
     routes: dict[Name,Route]=Field(default_factory=dict)
     accounts: dict[Name, Account] = Field(default_factory=dict, max_length=128)
+    commitments: dict[Name, Commitment] = Field(default_factory=dict, max_length=128)
     exchanges: dict[Name, Exchange] = Field(default_factory=dict, max_length=128)
     transfers: list[Transfer]=Field(default_factory=list)
     processes: list[Process]=Field(default_factory=list)
@@ -221,6 +250,8 @@ class Systems(Spec):
                 if (not src or not dst or leg.source==leg.target or src.asset!=dst.asset
                         or src.owner not in authorization):
                     raise ValueError(f'{name}: invalid asset, account or missing owner consent')
+        if self.commitments:
+            self.check_commitments(s,actions,{aid for _,aid in used})
         for p in self.processes:
             if (p.start not in actions or p.cancel and (p.cancel not in actions or p.cancel==p.start)
                     or state.get(p.timer)!=0 or p.timer in reserved
@@ -231,6 +262,36 @@ class Systems(Spec):
             writes.update(p.failure)
         if common:=reserved & (writes|rt.imports.keys()):
             raise ValueError(f'conflicting writes to reserved field {sorted(common)}')
+
+
+    def check_commitments(self,s,actions,used):
+        rt = s.runtime
+        if rt.memory_window is not None or rt.parser!='passthrough':
+            raise ValueError('commitments require full memory and passthrough')
+        pool = {a.id:a for a in s.action_pool()}
+        owned = {k:set(s.actor_actions(k)) for k in s.actors}
+        used.update(rt.speech_actions or ())
+        if rt.social:
+            used.update(rt.social.requests)
+        for name,r in self.commitments.items():
+            src,dst = self.accounts.get(r.source), self.accounts.get(r.target)
+            if not src or not dst or src.owner==dst.owner or src.asset!=dst.asset:
+                raise ValueError(f'{name}: commitment needs distinct owners of the same asset')
+            if (not (r.pay or r.claim) or (r.wait or r.reply)>r.reply or
+                    any(x>r.amount for x in (*r.pay.values(),*r.claim.values()))):
+                raise ValueError(f'{name}: invalid commitment window or installment')
+            a,b = dst.owner, src.owner
+            for aid in r.actions():
+                owner = a if r.requester_action(aid) else b
+                if (aid in used or aid not in actions or pool[aid].max_per_step not in (None,1)
+                        or {k for k,ids in owned.items() if aid in ids}!={owner}
+                        or s.actors[owner].require_action):
+                    raise ValueError(f'{name}: commitment needs dedicated single-use owned actions and idle')
+                used.add(aid)
+            cue = pool[r.request].signal
+            if (cue is None or sum(pool[k].signal==cue for k in owned[a])!=1
+                    or not any(e.source==a and e.target==b for e in s.edges)):
+                raise ValueError(f'{name}: commitment request needs a unique sender signal and edge')
 
 
 class Variant(Spec):

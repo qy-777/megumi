@@ -162,13 +162,20 @@ class WorldCompiler:
             # A family reference promises unambiguous delivery. Discovery and
             # erasure are safe, substitution could enable the wrong reverse ID.
             # Never inspect the actual hidden submission to disambiguate a cue.
-            for sender,receiver in s._pair_receivers:
+            protected = set(s._pair_receivers)
+            if s.runtime and s.runtime.systems:
+                sys = s.runtime.systems
+                protected.update((sys.accounts[r.target].owner,sys.accounts[r.source].owner)
+                                 for r in sys.commitments.values())
+            for sender,receiver in protected:
                 i,j = names.index(sender),names.index(receiver)
                 if ((s.actors[sender].distortion and not s.actors[receiver].bypasses("out")) or
                         any(rule.fidelity_scale<1 for layer in ('out','base','in')
                             for rule in modifiers.get((i,j,layer),())) or
                         any(p for matrix in matrices[i,j] for k,row in enumerate(matrix)
                             for col,p in enumerate(row[:-1]) if k!=col)):
+                    if (sender,receiver) not in s._pair_receivers:
+                        raise ValueError(f'commitment requests require substitution-free channel {sender}->{receiver}')
                     raise ValueError('pair receipts require substitution-free channels')
         return cls(names,matrices,
             {k:e.detection*s.actors[e.source].presence for k,e in zip(pairs,s.edges)},
@@ -246,6 +253,9 @@ class WorldCompiler:
             if len(vector)!=b.resource_dim or any(type(v) not in (float,int) or
                     not math.isfinite(v) or v<0 for v in vector):
                 raise ValueError('invalid initial resource vector')
+        grants = options.systems.commitments if options and options.systems else {}
+        if grants and (decl or hooks or b.meta.get('action_model')):
+            raise ValueError('commitments require standard compiled bindings')
         if options:
             if options.initial_distribution:
                 if decl or hooks:
@@ -261,7 +271,7 @@ class WorldCompiler:
                 raise ValueError('social rules require the standard private filter')
             if 'info' in decl and any(gate.received for gate in options.availability.values()):
                 raise ValueError('received gates require the standard private projection')
-            if options.availability or options.social:
+            if options.availability or options.social or grants:
                 from .effects import AvailabilityMask
                 changes['feasible']=AvailabilityMask(b.feasible,options.availability,options.social)
             if options.systems:
@@ -351,15 +361,18 @@ class WorldCompiler:
         model=meta.get('action_model',b.meta.get('action_model'))
         named=any(isinstance(a.budget,dict) for a in s.actors.values()) or any(
             isinstance(a.cost,dict) for a in s.action_pool())
-        if model or named or any(a.max_per_step for a in s.action_pool()) or (options and (options.mutex or options.compact_plans)):
+        if grants or model or named or any(a.max_per_step for a in s.action_pool()) or (options and (options.mutex or options.compact_plans)):
             if options and options.compact_plans and model and not model.simultaneous:
                 raise ValueError('compact plans require simultaneous action model')
             model=model or ActionModel()
             mutex=tuple(tuple(g) for g in options.mutex) if options else ()
+            mutex += tuple(r.actions() for r in grants.values())
             if any(set(g)-set(b.actions) for g in mutex):
                 raise ValueError('unknown mutex action')
             meta['action_model']=replace(model,mutex=tuple(model.mutex)+mutex)
         meta['action_limits']={a.id:a.max_per_step for a in s.action_pool() if a.max_per_step}
+        for r in grants.values():
+            meta['action_limits'].update(dict.fromkeys(r.actions(),1))
         meta['required_actors']=tuple(i for i,a in enumerate(s.actors.values()) if a.require_action)
         meta.update(resource_names=resource_layout(s)[0],
                     idle_ids=tuple(a.id for a in s.action_pool() if a.silent),

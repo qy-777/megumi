@@ -44,6 +44,10 @@ class AvailabilityMask:
             for item in seen.get('requests',()):
                 if item['status'] in ('waiting','partial'):
                     mask[item['action']]=False
+        sys = getattr(b.meta.get('options'),'systems',None)
+        if sys and sys.commitments:
+            from .commitments import restrict
+            restrict(mask,ctx,i,sys)
         return mask
 
 

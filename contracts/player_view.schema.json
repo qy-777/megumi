@@ -1,5 +1,156 @@
 {
   "$defs": {
+    "CommitmentReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "accepted": {
+          "minimum": 0,
+          "title": "Accepted",
+          "type": "integer"
+        },
+        "amount": {
+          "title": "Amount",
+          "type": "integer"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "remaining": {
+          "title": "Remaining",
+          "type": "integer"
+        },
+        "sent": {
+          "minimum": 0,
+          "title": "Sent",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "paid",
+            "claimed",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "step": {
+          "minimum": 0,
+          "title": "Step",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "sent",
+        "accepted",
+        "step",
+        "status",
+        "amount",
+        "remaining"
+      ],
+      "title": "CommitmentReceipt",
+      "type": "object"
+    },
+    "CommitmentView": {
+      "additionalProperties": false,
+      "properties": {
+        "accepted": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Accepted"
+        },
+        "amount": {
+          "title": "Amount",
+          "type": "integer"
+        },
+        "asset": {
+          "title": "Asset",
+          "type": "string"
+        },
+        "expires": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Expires"
+        },
+        "paid": {
+          "title": "Paid",
+          "type": "integer"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "remaining": {
+          "title": "Remaining",
+          "type": "integer"
+        },
+        "reply_until": {
+          "minimum": 0,
+          "title": "Reply Until",
+          "type": "integer"
+        },
+        "requester": {
+          "title": "Requester",
+          "type": "string"
+        },
+        "sent": {
+          "minimum": 0,
+          "title": "Sent",
+          "type": "integer"
+        },
+        "status": {
+          "enum": [
+            "waiting",
+            "waiting_elapsed",
+            "accepted",
+            "partial",
+            "fulfilled",
+            "withdrawn",
+            "declined",
+            "revoked",
+            "expired"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "wait_until": {
+          "minimum": 0,
+          "title": "Wait Until",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requester",
+        "provider",
+        "asset",
+        "amount",
+        "paid",
+        "remaining",
+        "sent",
+        "wait_until",
+        "reply_until",
+        "accepted",
+        "expires",
+        "status"
+      ],
+      "title": "CommitmentView",
+      "type": "object"
+    },
     "PrivateInfo": {
       "additionalProperties": false,
       "properties": {
@@ -44,6 +195,36 @@
           ],
           "default": null,
           "title": "Channel"
+        },
+        "commitment_receipts": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/CommitmentReceipt"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commitment Receipts"
+        },
+        "commitments": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/CommitmentView"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commitments"
         },
         "estimates": {
           "anyOf": [

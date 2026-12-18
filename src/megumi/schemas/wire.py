@@ -11,6 +11,32 @@ class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
 
+class CommitmentView(Contract):
+    requester: str
+    provider: str
+    asset: str
+    amount: int
+    paid: int
+    remaining: int
+    sent: Index
+    wait_until: Index
+    reply_until: Index
+    accepted: Index | None
+    expires: Index | None
+    status: Literal['waiting','waiting_elapsed','accepted','partial','fulfilled',
+                    'withdrawn','declined','revoked','expired']
+
+
+class CommitmentReceipt(Contract):
+    id: str
+    sent: Index
+    accepted: Index
+    step: Index
+    status: Literal['paid','claimed','failed']
+    amount: int
+    remaining: int
+
+
 class PrivateInfo(Contract):
     actor: Index
     turn: Index
@@ -24,6 +50,8 @@ class PrivateInfo(Contract):
     speech_actions: list[str] | None = None
     routes: list[dict] | None = None
     requests: list[dict] | None = None
+    commitments: dict[str,CommitmentView] | None = None
+    commitment_receipts: list[CommitmentReceipt] | None = None
     exchange_receipts: list[dict] | None = None
     blocked_meetings: list | dict | None = None
     present: list[str] | None = None

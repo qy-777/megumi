@@ -370,6 +370,7 @@ class Session:
                         name = b.meta['compiler'].names[i]
                         blocked = {r[name] for rule in systems.exchanges.values()
                                    for r in (rule.consent,rule.previous) if name in r}
+                        blocked.update(a for r in systems.commitments.values() for a in r.actions())
                         blocked.update(r.action for r in systems.transfers if r.actor in (None,name))
                         if blocked.intersection(act) or blocked.intersection(record['intent']):
                             self.pending.clear()

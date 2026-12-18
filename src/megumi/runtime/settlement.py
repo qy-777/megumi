@@ -13,6 +13,30 @@ class JournalPatch(StatePatch):
     entries: tuple
 
 
+def apply_legs(sys,available,balances,legs):
+    """Share opening liquidity, bounds and exact accounting across all payments."""
+    debits, net = defaultdict(Fraction), defaultdict(Fraction)
+    for source,target,amount in legs:
+        debits[source] += amount
+        net[source] -= amount
+        net[target] += amount
+    if any(available[k]<v for k,v in debits.items()):
+        return 'insufficient'
+    trial = {k:balances[k]+v for k,v in net.items()}
+    try:
+        for k,value in trial.items():
+            sys.check_account(k,value)
+            if Fraction(str(float(value)))!=value:
+                raise ValueError('inexact balance')
+            if k in sys.fields:
+                sys.fields[k].check(k,float(value))
+    except ValueError:
+        return 'bounds'
+    for key,value in debits.items():
+        available[key] -= value
+    balances.update(trial)
+
+
 def settle_exchanges(sys, ctx, events, before, updates, rows, names):
     """Each agreement can settle once per step. Credits never fund this step."""
     current = {(names[e.actor], e.action_id) for e in events}
@@ -34,35 +58,20 @@ def settle_exchanges(sys, ctx, events, before, updates, rows, names):
         if rule.exclusive_group in settled_groups:
             rows.append(('exchange',name,'closed'))
             continue
-        debits, net = defaultdict(Fraction), defaultdict(Fraction)
-        for leg in rule.legs:
-            amount = Fraction(str(leg.amount))
-            debits[leg.source] += amount
-            net[leg.source] -= amount
-            net[leg.target] += amount
-        if any(available[k]<v for k,v in debits.items()):
-            rows.append(('exchange',name,'insufficient'))
+        failure = apply_legs(sys,available,balances,(
+            (leg.source,leg.target,Fraction(str(leg.amount))) for leg in rule.legs))
+        if failure:
+            rows.append(('exchange',name,failure))
             continue
-        trial = {k:balances[k]+v for k,v in net.items()}
-        try:
-            for k,value in trial.items():
-                sys.check_account(k,value)
-                if Fraction(str(float(value)))!=value:
-                    raise ValueError('inexact balance')
-                if k in sys.fields:
-                    sys.fields[k].check(k,float(value))
-        except ValueError:
-            rows.append(('exchange',name,'bounds'))
-            continue
-        for key, value in debits.items():
-            available[key] -= value
-        balances.update(trial)
         if rule.exclusive_group:
             settled_groups.add(rule.exclusive_group)
         if rule.completed:
             updates[rule.completed] = 1.
         rows.append(('exchange',name,'settled',tuple(
             (leg.source,leg.target,leg.amount) for leg in rule.legs)))
+    if sys.commitments:
+        from .commitments import settle
+        settle(sys,ctx,events,names,available,balances,rows,apply_legs)
     updates.update({k:float(v) for k,v in balances.items() if v!=opening[k]})
 
 
@@ -74,7 +83,7 @@ def resolve_systems(sys,ctx,events,updates):
     claims=defaultdict(list)
     changes=defaultdict(Fraction)
     rows=[]
-    if sys.exchanges:
+    if sys.exchanges or sys.commitments:
         settle_exchanges(sys,ctx,events,before,updates,rows,names)
     for rule in sys.transfers:
         for ev in events:

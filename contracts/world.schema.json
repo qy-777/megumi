@@ -598,6 +598,143 @@
       "title": "ChannelModifier",
       "type": "object"
     },
+    "Commitment": {
+      "additionalProperties": false,
+      "description": "One named, non-reusable request for a bounded grant.",
+      "properties": {
+        "accept": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Accept",
+          "type": "string"
+        },
+        "amount": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Amount",
+          "type": "integer"
+        },
+        "claim": {
+          "maxProperties": 16,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "title": "Claim",
+          "type": "object"
+        },
+        "decline": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Decline"
+        },
+        "pay": {
+          "maxProperties": 16,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "title": "Pay",
+          "type": "object"
+        },
+        "priority": {
+          "default": 0,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "reply": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Reply",
+          "type": "integer"
+        },
+        "request": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Request",
+          "type": "string"
+        },
+        "revoke": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revoke"
+        },
+        "source": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Target",
+          "type": "string"
+        },
+        "term": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Term",
+          "type": "integer"
+        },
+        "wait": {
+          "anyOf": [
+            {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Wait"
+        },
+        "withdraw": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Withdraw"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "amount",
+        "request",
+        "accept",
+        "reply",
+        "term"
+      ],
+      "title": "Commitment",
+      "type": "object"
+    },
     "ContinuationLink": {
       "additionalProperties": false,
       "properties": {
@@ -2248,6 +2385,16 @@
             }
           },
           "title": "Accounts",
+          "type": "object"
+        },
+        "commitments": {
+          "maxProperties": 128,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "$ref": "#/$defs/Commitment"
+            }
+          },
+          "title": "Commitments",
           "type": "object"
         },
         "discovery": {

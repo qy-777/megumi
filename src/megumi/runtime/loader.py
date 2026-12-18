@@ -110,7 +110,7 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
             physical['runtime'].pop('initial_distribution')
         if not scenario.runtime.speech_actions:
             physical['runtime'].pop('speech_actions')
-        for key in ('accounts','exchanges'):
+        for key in ('accounts','exchanges','commitments'):
             if scenario.runtime.systems and not getattr(scenario.runtime.systems,key):
                 physical['runtime']['systems'].pop(key)
         if scenario.runtime.systems is None:
