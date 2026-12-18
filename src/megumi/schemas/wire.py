@@ -23,6 +23,7 @@ class PrivateInfo(Contract):
     messages: list[dict] | None = None
     routes: list[dict] | None = None
     requests: list[dict] | None = None
+    exchange_receipts: list[dict] | None = None
     blocked_meetings: list | dict | None = None
     present: list[str] | None = None
     previous: list | None = None

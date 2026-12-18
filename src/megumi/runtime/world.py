@@ -81,7 +81,10 @@ def scripted_choice(s,i,legal,info,draw,verify):
         return legal[0]
     idle=next((a for a in pool if a.silent),pool[0])
     # A response can use last turn's perceived symbols and explicitly readable facts only.
+    budget = dict(zip(info.get('resource_names',()),info.get('budget',())))
     for rule in actor.reactions:
+        if any(budget.get(k,-1)<v for k,v in rule.budget_min.items()):
+            continue
         if any(info.get('visible',{}).get(k)!=v for k,v in rule.when.items()):
             continue
         if any(info.get('estimates',{}).get(k,float('-inf'))<v for k,v in rule.estimate_min.items()):
@@ -135,7 +138,7 @@ class WorldCompiler:
         modifiers = {}
         for rule in rules:
             for i,j in pairs:
-                if rule.matches(names[i],names[j]):
+                if rule.matches(names[i],names[j]) and not s.actors[names[j]].bypasses(rule.layer):
                     modifiers.setdefault((i,j,rule.layer),[]).append(rule)
         identity = s.signal_count>32 and s.shared_identity(controls)
         if identity:
@@ -159,7 +162,7 @@ class WorldCompiler:
             # Never inspect the actual hidden submission to disambiguate a cue.
             for sender,receiver in s._pair_receivers:
                 i,j = names.index(sender),names.index(receiver)
-                if (s.actors[sender].distortion or
+                if ((s.actors[sender].distortion and not s.actors[receiver].bypasses("out")) or
                         any(rule.fidelity_scale<1 for layer in ('out','base','in')
                             for rule in modifiers.get((i,j,layer),())) or
                         any(p for matrix in matrices[i,j] for k,row in enumerate(matrix)
@@ -198,7 +201,7 @@ class WorldCompiler:
             if not 0<=int(u)<self.scenario.signal_count:
                 raise ValueError('signal outside identity channel')
             return {int(u):1.}
-        if layer=='out' and self.audit(actions[i],i,len(H),rng)[0]:
+        if layer=='out' and not self.scenario.actors[self.names[j]].bypasses(layer) and self.audit(actions[i],i,len(H),rng)[0]:
             u=0
         row=self.channel_row((i,j),layer,int(u),H)
         return dict(zip((*range(self.scenario.signal_count),CONTACT),row))
@@ -217,6 +220,8 @@ class WorldCompiler:
     def bind(self,b,s,decl,hooks):
         require_supported(s)
         changes={}
+        if 'channel' in decl and any(a.reception!='standard' for a in s.actors.values()):
+            raise ValueError('explicit reception requires standard channel')
         if 'channel' not in decl:
             changes['channel']=self.channel
         if 'discovery' not in decl:
@@ -270,9 +275,12 @@ class WorldCompiler:
                         raise ValueError('shared expression requires standard channel and value')
                     speakers=tuple(self.names.index(x) for x in sys.shared_expression)
                     for i in speakers:
+                        if (s.actors[self.names[i]].distortion and
+                                len({s.actors[self.names[j]].bypasses('out') for sender,j in self.matrices if sender==i})>1):
+                            raise ValueError('shared expression cannot mix distorted and faithful outputs')
                         if (not self.identity and len({m.out for (sender,_),m in self.matrices.items() if sender==i})!=1 or
-                                any(r.target==self.names[i] and r.peer and r.layer=='out'
-                                    for r in options.channel_modifiers)):
+                                any(r.peer for (sender,_,layer),rules in self.modifiers.items()
+                                    if sender==i and layer=='out' for r in rules)):
                             raise ValueError('shared expression requires the same outgoing kernel')
                     meta['shared_expression']=speakers
                 if sys.routes:
@@ -392,7 +400,7 @@ def local_value(b,i,bundle):
                 scores.append(compiler.detection[pair]*s.controls.reach*points(v,v,s.false_cost,s.signal_count))
                 continue
             p=[float(k==v) for k in range(len(layers[0]))]
-            if not a.verify:
+            if not a.verify and not s.actors[compiler.names[pair[1]]].bypasses('out'):
                 q=s.actors[compiler.names[i]].distortion*(1-.65*s.controls.audit)
                 p=[x*(1-q) for x in p]
                 p[0]+=q

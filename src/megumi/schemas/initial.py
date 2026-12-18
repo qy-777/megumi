@@ -77,6 +77,9 @@ def validate_factors(world):
                     raise ValueError(f'{key}: continuation overlaps sampled state')
                 if rt.systems:
                     for field, value in item.state.items():
+                        if field not in rt.systems.accounts and field in rt.systems.protected_fields():
+                            raise ValueError('cannot sample an exchange completion')
+                        rt.systems.check_account(field, value)
                         if field in rt.systems.fields:
                             rt.systems.fields[field].check(field, value)
                 for actor, goal in item.goals.items():

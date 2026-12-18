@@ -12,7 +12,7 @@ _exports = {
     "sdk": ("World", "PlayerView", "Session"),
     "runtime.session": ("SessionCheckpoint",),
     "runtime.chain": ("Chain",),
-    "policies": ("SeatPolicy", "ScriptSeat", "SolverSeat", "HumanSeat", "LLMSeat"),
+    "policies": ("SeatPolicy", "ScriptSeat", "SolverSeat", "HumanSeat", "ExternalSeat", "LLMSeat"),
     "replay": ("ReplayBundle", "Timeline", "history_fingerprint", "CounterfactualRunner"),
 }
 _modules = {name: module for module, names in _exports.items() for name in names}

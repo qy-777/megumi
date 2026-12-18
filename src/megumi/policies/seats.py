@@ -1,6 +1,6 @@
 from typing import Protocol
 import asyncio
-from megumi.policies.llm_bridge import decide, decide_async
+from megumi.policies.llm_bridge import decide, decide_async, valuation_schema, checked_valuations
 
 
 class SeatPolicy(Protocol):
@@ -22,15 +22,31 @@ class HumanSeat(LocalSeat):
         return tuple(action), {}
 
 
+class ExternalSeat(HumanSeat):
+    """A data-only decision supplied by the host. No parser or network access."""
+    def __init__(self, *, valuation_keys=()):
+        self.valuation_keys = valuation_schema(valuation_keys)
+
+    def choose(self, info, legal, *, action, **kwargs):
+        if type(action) is not dict or action.keys()-{'actions','valuations'}:
+            raise ValueError('expected external actions and optional valuations')
+        picks = action.get('actions')
+        if type(picks) is not list or any(type(a) is not str for a in picks) or tuple(picks) not in legal:
+            raise ValueError('illegal external action')
+        notes = checked_valuations(action,self.valuation_keys)
+        return tuple(picks), ({'valuations':notes} if self.valuation_keys else {})
+
+
 class LLMSeat:
     async def decide(self,info,legal,*,config,budget,**context):
-        return await decide_async(info,legal,config,self.transport,budget)
+        return await decide_async(info,legal,config,self.transport,budget,valuations=self.valuation_keys)
 
-    def __init__(self, transport=None):
+    def __init__(self, transport=None, *, valuation_keys=()):
+        self.valuation_keys=valuation_schema(valuation_keys)
         self.transport=transport
 
     def choose(self, info, legal, *, config, **kwargs):
-        return decide(info,legal,config,self.transport)
+        return decide(info,legal,config,self.transport,valuations=self.valuation_keys)
 
 
 class ScriptSeat(LocalSeat):

@@ -114,6 +114,24 @@ else:
     raise AssertionError("unbounded matrix projection")
 `);
   console.log("PASS Pyodide wide identity, audit and projection bound");
+  py.FS.writeFile("exchange_probe.py", read("tests/exchange_probe.py"));
+  await py.runPythonAsync(`
+exchange=runpy.run_path("exchange_probe.py")
+for prior,stock,fp in [(False,2,'58078136160f6f435d283d02372125a1'),
+                       (False,0,'e1981dc0a0bf28006f51cf151cadd82b'),
+                       (True,1,'f5b5ea3e0e533a1479c0283d83215df3')]:
+    assert await exchange['verify'](prior, stock)==fp
+await exchange['reception']()
+await exchange['host']()
+from megumi import LLMSeat
+try:
+    await LLMSeat(valuation_keys=['v']).decide({},[('idle',)],config={},budget=None)
+except SandboxLimitError as error:
+    assert error.status==403
+else:
+    raise AssertionError('external model in sandbox')
+`);
+  console.log("PASS Pyodide atomic exchanges, receiver modes and network denial");
   for (const name of ["lab", "benchmark", "encounters"]) {
     const actual = await py.runPythonAsync(`
 import json, runpy

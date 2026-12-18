@@ -74,6 +74,22 @@
           "default": null,
           "title": "Events"
         },
+        "exchange_receipts": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exchange Receipts"
+        },
         "labels": {
           "anyOf": [
             {

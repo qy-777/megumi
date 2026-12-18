@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from megumi.kernel.sandbox import effective, SandboxLimitError
 import json
 import time
+import math
+import re
 from megumi.kernel.guards import llm_fix_pack
 
 PRESETS = dict(ollama=('http://localhost:11434/v1','qwen2.5:7b'),
@@ -54,11 +56,56 @@ class CallBudget:
         return True
 
 
-def decide(info, legal, config, transport=None):
-    return asyncio.run(decide_async(info,legal,config,transport))
+def valuation_schema(keys):
+    if isinstance(keys,(tuple,list)):
+        if any(type(k) is not str for k in keys) or len(set(keys))!=len(keys):
+            raise ValueError('expected distinct valuation names')
+        keys = {k:{} for k in keys}
+    if not isinstance(keys,dict) or len(keys)>16:
+        raise ValueError('expected at most 16 valuation items')
+    out = {}
+    for k, spec in keys.items():
+        if (not isinstance(k,str) or not re.fullmatch('[a-zA-Z][a-zA-Z0-9_]{0,31}',k)
+                or not isinstance(spec,dict) or spec.keys()-{'description','minimum','maximum'}):
+            raise ValueError('invalid valuation definition')
+        text = spec.get('description','')
+        if not isinstance(text,str) or len(text)>256:
+            raise ValueError('invalid valuation description')
+        for key in ('minimum','maximum'):
+            if key in spec and (type(spec[key]) not in (int,float) or not -math.inf<spec[key]<math.inf):
+                raise ValueError('invalid valuation bounds')
+        if spec.get('minimum',-math.inf)>spec.get('maximum',math.inf):
+            raise ValueError('reversed valuation bounds')
+        out[k]=dict(spec)
+    return out
 
 
-async def decide_async(info, legal, config, transport=None, budget=None):
+def checked_valuations(data, schema):
+    if 'valuations' in data and not schema:
+        raise ValueError('valuations disabled')
+    notes = data.get('valuations',{})
+    if type(notes) is not dict or notes.keys()-set(schema or {}):
+        raise ValueError('unknown valuation')
+    for item, value in notes.items():
+        spec = schema[item]
+        if (type(value) not in (int,float) or not -math.inf<value<math.inf
+                or value<spec.get('minimum',-math.inf) or value>spec.get('maximum',math.inf)):
+            raise ValueError('invalid valuation')
+    return dict(notes)
+
+
+def _unique(items):
+    result = dict(items)
+    if len(result)!=len(items):
+        raise ValueError('duplicate response key')
+    return result
+
+
+def decide(info, legal, config, transport=None, *, valuations=None):
+    return asyncio.run(decide_async(info,legal,config,transport,valuations=valuations))
+
+
+async def decide_async(info, legal, config, transport=None, budget=None, *, valuations=None):
     if effective(False):
         raise SandboxLimitError('network_disabled','sandbox forbids external models',status=403)
     import httpx  # Only the opt-in network path needs a transport.
@@ -72,6 +119,10 @@ async def decide_async(info, legal, config, transport=None, budget=None):
                                    fallback=True,action_probs={},latency_ms=0)
     headers={'Authorization':'Bearer '+key} if key else {}
     prompt=dict(private=info,legal_actions=legal,output={'actions':legal[0],'rationale':'一句简短的决策说明'})
+    if valuations:
+        prompt['valuation_items']=valuations
+        prompt['valuation_rule']='Optional private numeric updates from your observations only. Omitted items retain their previous value. Return no reasoning or state edits.'
+        prompt['output']=dict(actions=legal[0],valuations={})
     if hasattr(legal,'describe'):
         prompt.update(legal_actions=legal.singles,plan_space=legal.describe(),
                       rule='Pick idle alone or combine paid actions in order, respect limits per action, vector budget and mutex.')
@@ -113,14 +164,20 @@ async def decide_async(info, legal, config, transport=None, budget=None):
                 if type(count) is int and count>=0:
                     budget.consumed(count)
                     usage+=count
-                data=json.loads(r.json()['choices'][0]['message']['content'])
-                acts,reason=data['actions'],data.get('rationale',data.get('thought'))
+                data=json.loads(r.json()['choices'][0]['message']['content'],object_pairs_hook=_unique)
+                allowed = set(prompt['output']) | {'rationale','thought'}
+                if not isinstance(data,dict) or data.keys()-allowed or {'rationale','thought'}<=data.keys():
+                    raise ValueError('unexpected or disabled decision field')
+                notes = checked_valuations(data, valuations)
+                acts,reason=data['actions'],data.get('rationale',data.get('thought','ok' if valuations else None))
                 text=data.get('utterance') if config.get('dialogue') else None
                 if text is not None and (not isinstance(text,str) or len(text)>500 or (key and key in text)):
                     raise ValueError('invalid text')
                 if (isinstance(acts,list) and tuple(acts) in legal and isinstance(reason,str)
                         and reason.strip() and not (key and key in reason)):
-                    selected,meta=result(acts,reason[:240],False,text)
+                    selected,meta=result(acts,'' if valuations else reason[:240],False,text)
+                    if valuations:
+                        meta['valuations']=notes
                     if info.get('probes'):
                         meta['belief']=data.get('belief')
                     return selected,meta
@@ -136,6 +193,6 @@ async def decide_async(info, legal, config, transport=None, budget=None):
         except (KeyError,IndexError,ValueError,TypeError,AttributeError,OverflowError):
             msg='请检查模型的 JSON 输出能力'
         prompt['repair']=llm_fix_pack(dict(code='illegal_bundle',field_path='actions',
-            violated_invariant='select one legal bundle within budget and mutex constraints',
+            violated_invariant='select a legal bundle within budget and mutex, only enabled output fields and in-range values',
             expected_example=prompt['output']),file='decision.json')
     return result(legal[0],msg,True)

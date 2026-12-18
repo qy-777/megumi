@@ -67,6 +67,7 @@ class Goal(Model):
 
 
 class Reaction(Model):
+    budget_min: dict[Key, Annotated[float, Field(ge=0)]] = Field(default_factory=dict)
     estimate_min: dict[Key,float]=Field(default_factory=dict)
     sender: Key | None = None
     signals: list[Symbol] = Field(default_factory=list)
@@ -91,6 +92,8 @@ class Actor(Model):
     verify_scale: Prob = 1
     expression: Prob | None = None
     decoding: Prob | None = None
+    reception: Literal['standard','identity','faithful'] = 'standard'
+
     presence: Prob = 1
     variable_noise: bool = False
     react_contact: Prob = 0
@@ -98,6 +101,9 @@ class Actor(Model):
     anticipate: Prob = 0
     worry: Prob = 0
     recheck: Prob = 0
+
+    def bypasses(self, layer):
+        return self.reception=='faithful' or (self.reception=='identity' and layer=='in')
 
     @field_validator('policy',mode='before')
     @classmethod
@@ -118,7 +124,7 @@ class Edge(Model):
     def channel_key(self, actors):
         """Within one world and controls snapshot, these determine all three layers."""
         source, target = actors[self.source], actors[self.target]
-        return (source.expression, source.variable_noise, target.decoding, target.contact_only,
+        return (source.expression, source.variable_noise, target.decoding, target.reception, target.contact_only,
                 self.disclosure, self.noise, self.matrices)
 
 
@@ -447,7 +453,12 @@ class ScenarioTemplate(Model):
                 raise ValueError(f"actors.{who}: no required action")
             if not any(a.id in own and a.silent for a in pool):
                 raise ValueError(f'actors.{who}.actions needs a free silent action')
+            if actor.reception!='standard' and actor.decoding is not None:
+                raise ValueError(f'{who}: decoding conflicts with explicit reception mode')
             for reaction in actor.reactions:
+                axes = actor.budget.keys() if isinstance(actor.budget,dict) else {'time','attention'}
+                if reaction.budget_min.keys()-axes:
+                    raise ValueError(f'{who}: reaction requires own budget axes')
                 if any(not rt or not rt.systems or k not in rt.systems.estimates
                        or rt.systems.estimates[k].owner!=who for k in reaction.estimate_min):
                     raise ValueError('reaction requires own estimate')

@@ -116,7 +116,8 @@ def project(b,ctx,i,rows):
         projected=private_filter(ctx.history[start:],i,ctx.t)
         info['observations']=projected.observations
     if opts.systems:
-        from .settlement import enrich_projection
+        from .settlement import enrich_projection, project_exchanges
+        project_exchanges(info,opts.systems,ctx.history,start,i,b.meta['compiler'].names[i])
         enrich_projection(info,b,i)
     if opts.social:
         from .social import project_social

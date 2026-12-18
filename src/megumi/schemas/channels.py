@@ -41,6 +41,12 @@ def raw_matrices(s,e,c):
         matrices=[layer(q) if q is not None else m for m,q in zip(matrices,e.noise)]
     if e.matrices is not None:
         matrices=[q if q is not None else m for m,q in zip(matrices,e.matrices)]
+    # Receiver policy is the last content override. Contact/erasure is
+    # applied afterwards by channel(), independently of that policy.
+    if receiver.reception!='standard':
+        unit = symmetric(1.,s.signal_count)
+        matrices = [unit if receiver.bypasses(name) else m
+                    for name,m in zip(('out','base','in'),matrices)]
     return Kernels(*matrices)
 
 

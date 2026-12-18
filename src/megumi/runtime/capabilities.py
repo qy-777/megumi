@@ -24,7 +24,9 @@ def wiring(s, manifest=None):
            'policy' in decl)
     record('controls.suspicion','scripted missing signal',any(a.worry for a in actors.values())
            and not s.theory.silence_as_neg, 'policy' in decl)
-    record('controls.audit','expression and alert',any(a.distortion for a in actors.values()),'channel' in decl)
+    expressed={e.source for e in s.edges if not actors[e.target].bypasses('out')}
+    record('controls.audit','expression and alert',any(a.distortion for a in actors.values()),
+           'channel' in decl or not any(actors[name].distortion for name in expressed))
     record('controls.reach','discovery',bool(s.edges),'discovery' in decl)
     record('controls.visibility','contact kernel',any(e.disclosure and not actors[e.target].contact_only
            for e in s.edges),'channel' in decl)
@@ -35,11 +37,14 @@ def wiring(s, manifest=None):
         record(f'edges.{n}.detection','discovery',bool(a.presence),'discovery' in decl)
         record(f'edges.{n}.disclosure','contact kernel',not b.contact_only,'channel' in decl)
         for k in range(3):
+            bypass = b.bypasses(('out','base','in')[k])
             fixed=bool(e.matrices and e.matrices[k] is not None)
+            if fixed:
+                record(f'edges.{n}.matrices.{k}','channel',True,bypass or 'channel' in decl)
             edge_noise=bool(e.noise and e.noise[k] is not None)
             if edge_noise:
-                record(f'edges.{n}.noise.{k}','channel',True,fixed or 'channel' in decl)
-            if not (fixed or edge_noise or s.theory.matrices):
+                record(f'edges.{n}.noise.{k}','channel',True,bypass or fixed or 'channel' in decl)
+            if not (bypass or fixed or edge_noise or s.theory.matrices):
                 if k==0 and a.variable_noise:
                     friction=True
                 elif not ((k==0 and a.expression is not None) or (k==2 and b.decoding is not None)):
@@ -48,14 +53,17 @@ def wiring(s, manifest=None):
         record('noise_'+name,'compiled channel',bool(s.edges),not layers[k] or 'channel' in decl)
     record('controls.friction','variable expression',friction,'channel' in decl)
     for name,a in actors.items():
+        if a.reception!='standard':
+            record('actors.'+name+'.reception','receiver content layers',any(e.target==name for e in s.edges))
         record('actors.'+name+'.budget','feasibility','initial_budget' not in decl,'initial_budget' in decl)
-        record('actors.'+name+'.distortion','expression',bool(a.distortion),'channel' in decl)
+        record('actors.'+name+'.distortion','expression',bool(a.distortion),'channel' in decl or name not in expressed)
     if s.theory.noise_prior is not None:
         record('theory.noise_prior', 'channel', bool(s.edges), 'channel' in decl or
                all(e.matrices and all(m is not None for m in e.matrices) for e in s.edges))
     for index,rule in enumerate(s.runtime.channel_modifiers if s.runtime else ()):
         record(f'runtime.channel_modifiers.{index}', 'conditional '+rule.layer,
-               rule.fidelity_scale<1, 'channel' in decl)
+               rule.fidelity_scale<1, 'channel' in decl or not any(
+                   rule.matches(e.source,e.target) and not actors[e.target].bypasses(rule.layer) for e in s.edges))
     if s.runtime:
         if s.runtime.initial_distribution:
             record('runtime.initial_distribution','session initialization',True)

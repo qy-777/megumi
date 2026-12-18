@@ -53,6 +53,27 @@ class Transfer(Spec):
     when: dict[Name,float]=Field(default_factory=dict)
 
 
+class Account(Spec):
+    owner: Name
+    asset: Name
+
+
+class Leg(Spec):
+    source: Name
+    target: Name
+    amount: float = Field(gt=0, strict=True, le=2**53-1)
+
+
+class Exchange(Spec):
+    exclusive_group: Name | None = None
+    completed: Name | None = None
+    receipts: bool = Field(default=False, strict=True)
+    consent: dict[Name, Name] = Field(min_length=1)
+    previous: dict[Name, Name] = Field(default_factory=dict)
+    legs: list[Leg] = Field(min_length=1, max_length=32)
+    priority: int = Field(default=0, strict=True)
+
+
 class Process(Spec):
     start: Name
     cancel: Name | None=None
@@ -78,6 +99,8 @@ class Systems(Spec):
     fields: dict[Name,Attribute]=Field(default_factory=dict)
     networks: dict[Name,list[Arc]]=Field(default_factory=dict)
     routes: dict[Name,Route]=Field(default_factory=dict)
+    accounts: dict[Name, Account] = Field(default_factory=dict, max_length=128)
+    exchanges: dict[Name, Exchange] = Field(default_factory=dict, max_length=128)
     transfers: list[Transfer]=Field(default_factory=list)
     processes: list[Process]=Field(default_factory=list)
     estimates: dict[Name,Estimate]=Field(default_factory=dict)
@@ -85,7 +108,18 @@ class Systems(Spec):
     families: dict[Name,list[Name]]=Field(default_factory=dict)
     transit: dict[Name,float]=Field(default_factory=dict)
 
+    def protected_fields(self):
+        return self.accounts.keys() | {r.completed for r in self.exchanges.values() if r.completed}
+
+    def check_account(self, key, value):
+        if key in self.accounts and not 0<=value<=2**53-1:
+            raise ValueError(f'{key}: invalid account balance')
+
     def check_state(self,state):
+        for key in self.accounts:
+            if key not in state:
+                raise ValueError(f'{key}: missing account balance')
+            self.check_account(key, state[key])
         for k,spec in self.fields.items():
             spec.check(k,state[k])
 
@@ -158,7 +192,35 @@ class Systems(Spec):
                         raise ValueError('duplicate transfer')
                     claims.add(key)
             stocks.update((r.source,r.target))
-        reserved=set(stocks)
+        if self.accounts.keys() & (stocks | set(rt.continuation.values())):
+            raise ValueError('exchange account conflicts with transfer or continuation')
+        for key, account in self.accounts.items():
+            if account.owner not in actors or (key in self.fields and self.fields[key].kind!='number'):
+                raise ValueError(f'{key}: account requires a seat and numeric stock')
+        reserved=stocks | self.accounts.keys()
+        used = {(actor,aid):None for actor,aid,_,_ in claims}
+        for name, exchange in self.exchanges.items():
+            if key:=exchange.completed:
+                if key in reserved or state.get(key)!=0 or key in rt.continuation.values():
+                    raise ValueError(f'{name}: completed requires its own zero-initialized field')
+                if key in self.fields:
+                    self.fields[key].check(key,1)
+                reserved.add(key)
+            if exchange.consent.keys() & exchange.previous.keys():
+                raise ValueError(f'{name}: duplicate consenting actor')
+            authorization = exchange.consent | exchange.previous
+            for actor, aid in authorization.items():
+                scope = (exchange.exclusive_group, actor in exchange.previous)
+                if (actor not in actors or aid not in actions or aid not in s.actor_actions(actor)
+                        or ((actor,aid) in used and
+                            (not exchange.exclusive_group or used[actor,aid]!=scope))):
+                    raise ValueError(f'{name}: consent requires a distinct owned work action or same-group same-step authorization')
+                used[actor,aid] = scope
+            for leg in exchange.legs:
+                src, dst = self.accounts.get(leg.source), self.accounts.get(leg.target)
+                if (not src or not dst or leg.source==leg.target or src.asset!=dst.asset
+                        or src.owner not in authorization):
+                    raise ValueError(f'{name}: invalid asset, account or missing owner consent')
         for p in self.processes:
             if (p.start not in actions or p.cancel and (p.cancel not in actions or p.cancel==p.start)
                     or state.get(p.timer)!=0 or p.timer in reserved

@@ -13,6 +13,59 @@ class JournalPatch(StatePatch):
     entries: tuple
 
 
+def settle_exchanges(sys, ctx, events, before, updates, rows, names):
+    """Each agreement can settle once per step. Credits never fund this step."""
+    current = {(names[e.actor], e.action_id) for e in events}
+    previous = {(names[i], e.action_id) for i, group in ctx.history[-1].events.items()
+                for e in group} if ctx.history else set()
+    opening = {key:Fraction(str(before[key])) for key in sys.accounts}
+    available = opening.copy()
+    balances = opening.copy()
+    settled_groups = set()
+    for name, rule in sorted(sys.exchanges.items(), key=lambda item:(-item[1].priority,item[0])):
+        if not (current.intersection(rule.consent.items()) or previous.intersection(rule.previous.items())):
+            continue
+        if rule.completed and before[rule.completed]:
+            rows.append(('exchange',name,'closed'))
+            continue
+        if not (rule.consent.items()<=current and rule.previous.items()<=previous):
+            rows.append(('exchange',name,'missing_consent'))
+            continue
+        if rule.exclusive_group in settled_groups:
+            rows.append(('exchange',name,'closed'))
+            continue
+        debits, net = defaultdict(Fraction), defaultdict(Fraction)
+        for leg in rule.legs:
+            amount = Fraction(str(leg.amount))
+            debits[leg.source] += amount
+            net[leg.source] -= amount
+            net[leg.target] += amount
+        if any(available[k]<v for k,v in debits.items()):
+            rows.append(('exchange',name,'insufficient'))
+            continue
+        trial = {k:balances[k]+v for k,v in net.items()}
+        try:
+            for k,value in trial.items():
+                sys.check_account(k,value)
+                if Fraction(str(float(value)))!=value:
+                    raise ValueError('inexact balance')
+                if k in sys.fields:
+                    sys.fields[k].check(k,float(value))
+        except ValueError:
+            rows.append(('exchange',name,'bounds'))
+            continue
+        for key, value in debits.items():
+            available[key] -= value
+        balances.update(trial)
+        if rule.exclusive_group:
+            settled_groups.add(rule.exclusive_group)
+        if rule.completed:
+            updates[rule.completed] = 1.
+        rows.append(('exchange',name,'settled',tuple(
+            (leg.source,leg.target,leg.amount) for leg in rule.legs)))
+    updates.update({k:float(v) for k,v in balances.items() if v!=opening[k]})
+
+
 def resolve_systems(sys,ctx,events,updates):
     before=ctx.world_state.state
     sys.check_state(before)
@@ -21,6 +74,8 @@ def resolve_systems(sys,ctx,events,updates):
     claims=defaultdict(list)
     changes=defaultdict(Fraction)
     rows=[]
+    if sys.exchanges:
+        settle_exchanges(sys,ctx,events,before,updates,rows,names)
     for rule in sys.transfers:
         for ev in events:
             if ev.action_id!=rule.action or rule.actor not in (None,names[ev.actor]):
@@ -133,6 +188,34 @@ class VectorObjective:
         if not keys:
             return self.fallback(h,i)
         return ObjectiveVector(tuple(h[-1].world_state.state[k] if h else 0. for k in keys))
+
+
+def project_exchanges(info, sys, history, start, i, actor):
+    """Only parties who actually authorized a leg learn the binary outcome."""
+    if not sys.exchanges or len(history)<=start:
+        return
+    last = history[-1]
+    receipts = []
+    for effect in last.effects:
+        if not isinstance(effect,JournalPatch):
+            continue
+        for entry in effect.entries:
+            if entry[0]!='exchange':
+                continue
+            _, name, status = entry[:3]
+            rule = sys.exchanges[name]
+            if not rule.receipts:
+                continue
+            if actor in rule.consent:
+                step, action = last, rule.consent[actor]
+            elif actor in rule.previous and len(history)>1:
+                step, action = history[-2], rule.previous[actor]
+            else:
+                continue
+            if any(e.action_id==action for e in step.events.get(i,())):
+                receipts.append(dict(exchange=name,step=last.t,settled=status=='settled'))
+    if receipts:
+        info['exchange_receipts'] = receipts
 
 
 def enrich_projection(info,b,i):

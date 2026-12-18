@@ -14,7 +14,7 @@ from megumi.replay.bundle import scripted_bindings, export_bundle
 from megumi.replay.timeline import Timeline
 from megumi.kernel.rng import for_world, STAGE_ACTION, STAGE_VERIFY, validate_seed
 from megumi.runtime.contracts import assign_goals, execute, score_beliefs
-from megumi.policies.seats import HumanSeat, SolverSeat, LLMSeat
+from megumi.policies.seats import ExternalSeat, HumanSeat, SolverSeat, LLMSeat
 from megumi.kernel.telemetry import telemetry_report
 
 
@@ -39,6 +39,7 @@ class Session:
         self.recorded_ops=()
         self.goals=assign_goals(bindings,self.line.rng)
         self.estimates={}
+        self._valuation_logs={}
         self.seats,self.seed,self.ops=seats,seed,ops
         if tags is not None and (not isinstance(tags, dict) or tags.keys() - set(bindings.actions)
                                  or any(not isinstance(v, str) or not v.strip() for v in tags.values())):
@@ -56,6 +57,15 @@ class Session:
         self.budget=CallBudget(opts.calls,opts.tokens) if opts else CallBudget()
         self.initial=dict(bindings.meta.get('initial_state',{}))
         self.line=replace(self.line,world_state=self.line.world_state.patch(self.initial))
+
+    def valuation_history(self, role, *, authorized=False):
+        """Trusted host only. The host must authorize this role before calling."""
+        from copy import deepcopy
+        if authorized is not True:
+            raise PermissionError('explicit seat authorization required')
+        i = self.line.bindings.meta['compiler'].names.index(role)
+        seat, log = self._valuation_logs.get(i,(None,[]))
+        return deepcopy(log) if seat is self.seats[i] else []
 
     def _seat_info(self, ctx, actor):
         info = project(ctx.bindings, ctx, actor, self.rows)
@@ -156,6 +166,9 @@ class Session:
                     return
 
     async def stream(self, actions=None, credentials=None, auto=False, texts=None, beliefs=None, *, delegated=None):
+        external = {i for i,seat in self.seats.items() if isinstance(seat,ExternalSeat)}
+        if any(external.intersection(row or {}) for row in (credentials,texts,beliefs,delegated)):
+            raise ValueError('external decisions accept only actions and private valuations')
         keys=[x.get('api_key') for x in (credentials or {}).values() if x.get('api_key')]
         if any(k in text for text in (texts or {}).values() for k in keys):
             raise ValueError('secret in dialogue')
@@ -164,6 +177,9 @@ class Session:
         try:
             if self.state in ('FINISHED','ABORTED','SUSPENDED'):
                 raise ValueError('session closed')
+            for i,submission in tuple(self.pending.items()):
+                if submission and isinstance(submission[0],ExternalSeat) and submission[0] is not self.seats[i]:
+                    del self.pending[i]
             self._allocate(credentials or {})
             self.state='RUNNING'
             while self.state=='RUNNING':
@@ -184,12 +200,24 @@ class Session:
                     if not legal:
                         raise ValueError('no legal action')
                     menus[i]=(self._seat_info(ctx,i),legal)
+                staged = {}
+                for i,raw in (actions or {}).items():
+                    if external and (type(i) is not int or i not in menus or
+                                     (i not in external and isinstance(raw,dict))):
+                        raise ValueError('unexpected decision index or payload')
+                    if i in external:
+                        if type(i) is not int or i not in menus or i in self.pending:
+                            raise ValueError('unexpected or duplicate external decision')
+                        info, legal = menus[i]
+                        picks, meta = self.seats[i].choose(info,legal,action=raw)
+                        staged[i]=(self.seats[i],dict(actions=list(picks),**meta))
                 for actor,step in (delegated or {}).items():
                     # Host audit marker only. It never chooses an action or changes authority.
                     if (type(actor) is not int or type(step) is not int or step!=t or actor not in menus
                             or actor not in (actions or {}) or actor in self.pending
                             or not isinstance(self.seats[actor],HumanSeat)):
                         raise ValueError('invalid delegation')
+                self.pending.update(staged)
                 for i,(info,legal) in menus.items():
                     if isinstance(self.seats[i],HumanSeat) and i not in self.pending:
                         if i not in (actions or {}):
@@ -214,6 +242,7 @@ class Session:
                             self.text[i]=texts[i]
                 selected={}
                 metadata={}
+                notes={}
                 for i in menus:
                     yield dict(event='seat_thinking',actor=i)
                 if self.state!='RUNNING':
@@ -255,9 +284,24 @@ class Session:
                         return scripted_choice(b.meta['scenario'],i,legal,info,
                                                draw,line.rng.uniform(t,STAGE_VERIFY,actor_i=i))
                     private=dict(info,persona=b.meta.get('personas',{}).get(i,''))
-                    act,meta=await seat.decide(private,legal,action=self.pending.get(i),
+                    previous, log = self._valuation_logs.get(i,(None,[]))
+                    if previous is not seat:
+                        log = []
+                    track = isinstance(seat,(LLMSeat,ExternalSeat)) and bool(seat.valuation_keys)
+                    if track:
+                        prior = dict(log[-1]['after']) if log else {}
+                        private['valuations'] = dict(prior)
+                    submission = self.pending.get(i)
+                    if isinstance(seat,ExternalSeat):
+                        if submission is None or submission[0] is not seat:
+                            raise ValueError('external seat changed during decision')
+                        submission = submission[1]
+                    act,meta=await seat.decide(private,legal,action=submission,
                         draw=draw,evaluate=evaluate if isinstance(seat,SolverSeat) else None,script=script if 'scenario' in b.meta else None,
                         config=dict(config,dialogue=bool(opts and opts.dialogue)),budget=allowance)
+                    if track:
+                        updates = meta.pop('valuations',{})
+                        notes[i] = (seat, log, dict(step=t,before=prior,updates=updates,after=prior|updates))
                     text=self.text.get(i) or meta.pop('utterance',None)
                     if any(k in (text or '') or k in meta.get('rationale','') for k in keys):
                         text=None
@@ -298,12 +342,34 @@ class Session:
                     self.work=None
                 if self.state!='RUNNING':
                     return
+                # Check after parsing AND execution noise, before the physical
+                # barrier. A fallback must never create a live future offer.
+                systems = getattr(b.meta.get('options'),'systems',None)
                 for i,act,record,text in decisions:
+                    if systems and (record['fallback'] or record.get('parser_fallback')):
+                        name = b.meta['compiler'].names[i]
+                        blocked = {r[name] for rule in systems.exchanges.values()
+                                   for r in (rule.consent,rule.previous) if name in r}
+                        blocked.update(r.action for r in systems.transfers if r.actor in (None,name))
+                        if blocked.intersection(act) or blocked.intersection(record['intent']):
+                            self.pending.clear()
+                            self.text.clear()
+                            self.estimates.clear()
+                            self.delegated = {item for item in self.delegated if item[0]<t}
+                            raise ValueError(f'fallback cannot authorize transfer or exchange at step {t}, actor {i}')
                     selected[t,i]=act
                     metadata[i]=frozen(dict(record,action_probs=frozen(record['action_probs'])))
                 new=replace(line,bindings=scripted_bindings(line.bindings,selected)).advance(interventions=self.ops,guard=getattr(self,'guard',None))
                 rec=replace(new.history[-1],decision_meta=frozen(metadata))
                 self.line=replace(new,bindings=line.bindings,history=line.history+(rec,))
+                for i in menus:
+                    if i in notes:
+                        seat, log, entry = notes[i]
+                        entry['actual'] = [e.action_id for e in rec.events.get(i,())]
+                        log.append(entry)
+                        self._valuation_logs[i] = (seat,log)
+                    else:
+                        self._valuation_logs.pop(i,None)
                 if b.meta.get('options') and b.meta['options'].dialogue:
                     self.rows.extend(deliver(rec,{i:text for i,_,_,text in decisions}))
                 self.text.clear()

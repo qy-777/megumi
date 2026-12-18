@@ -1,5 +1,26 @@
 {
   "$defs": {
+    "Account": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Asset",
+          "type": "string"
+        },
+        "owner": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Owner",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "asset"
+      ],
+      "title": "Account",
+      "type": "object"
+    },
     "Action": {
       "additionalProperties": false,
       "properties": {
@@ -242,6 +263,16 @@
           "maxItems": 32,
           "title": "Reactions",
           "type": "array"
+        },
+        "reception": {
+          "default": "standard",
+          "enum": [
+            "standard",
+            "identity",
+            "faithful"
+          ],
+          "title": "Reception",
+          "type": "string"
         },
         "recheck": {
           "default": 0,
@@ -890,6 +921,83 @@
       "title": "Estimate",
       "type": "object"
     },
+    "Exchange": {
+      "additionalProperties": false,
+      "properties": {
+        "completed": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Completed"
+        },
+        "consent": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            }
+          },
+          "title": "Consent",
+          "type": "object"
+        },
+        "exclusive_group": {
+          "anyOf": [
+            {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exclusive Group"
+        },
+        "legs": {
+          "items": {
+            "$ref": "#/$defs/Leg"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Legs",
+          "type": "array"
+        },
+        "previous": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            }
+          },
+          "title": "Previous",
+          "type": "object"
+        },
+        "priority": {
+          "default": 0,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "receipts": {
+          "default": false,
+          "title": "Receipts",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "consent",
+        "legs"
+      ],
+      "title": "Exchange",
+      "type": "object"
+    },
     "Factor": {
       "additionalProperties": false,
       "properties": {
@@ -1057,6 +1165,34 @@
         "prompt"
       ],
       "title": "Goal",
+      "type": "object"
+    },
+    "Leg": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "title": "Amount",
+          "type": "number"
+        },
+        "source": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "amount"
+      ],
+      "title": "Leg",
       "type": "object"
     },
     "MappingRule": {
@@ -1600,6 +1736,16 @@
     "Reaction": {
       "additionalProperties": false,
       "properties": {
+        "budget_min": {
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          "title": "Budget Min",
+          "type": "object"
+        },
         "choose": {
           "patternProperties": {
             "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
@@ -2068,6 +2214,16 @@
     "Systems": {
       "additionalProperties": false,
       "properties": {
+        "accounts": {
+          "maxProperties": 128,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "$ref": "#/$defs/Account"
+            }
+          },
+          "title": "Accounts",
+          "type": "object"
+        },
         "discovery": {
           "default": "independent",
           "enum": [
@@ -2095,6 +2251,16 @@
             }
           },
           "title": "Estimates",
+          "type": "object"
+        },
+        "exchanges": {
+          "maxProperties": 128,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "$ref": "#/$defs/Exchange"
+            }
+          },
+          "title": "Exchanges",
           "type": "object"
         },
         "families": {
