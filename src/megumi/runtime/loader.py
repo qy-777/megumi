@@ -106,6 +106,10 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
     if scenario.runtime and not scenario.runtime.social:
         physical['runtime'].pop('social', None)
     if scenario.runtime:
+        if scenario.runtime.cycle_renewable:
+            physical['runtime']['cycle_renewable'].sort()
+        else:
+            physical['runtime'].pop('cycle_renewable')
         if not scenario.runtime.initial_distribution:
             physical['runtime'].pop('initial_distribution')
         if not scenario.runtime.speech_actions:

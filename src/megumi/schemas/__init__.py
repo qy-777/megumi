@@ -225,6 +225,9 @@ class RuntimeOptions(Model):
     availability: dict[Key,Availability] = Field(default_factory=dict)
     effects: list[OutcomeRule] = Field(default_factory=list,max_length=4096)
     renewable: list[Key] = Field(default_factory=list)
+    cycle_renewable: list[Key] = Field(default_factory=list, description=(
+        "Resource axes shared across phases and restored to each actor's initial allowance "
+        "only on entry to another logical round. Disjoint from renewable."))
     contact_traces: dict[Key,list[Key]] = Field(default_factory=dict)
     payoffs: dict[Key,Key] = Field(default_factory=dict)
     exports: list[Key] = Field(default_factory=list,max_length=128)
@@ -385,6 +388,14 @@ class ScenarioTemplate(Model):
             raise ValueError('duplicate action id')
         rt=self.runtime
         if rt:
+            if rt.cycle_renewable:
+                cycle = set(rt.cycle_renewable)
+                axes = {key for actor in self.actors.values() for key in
+                        (actor.budget if isinstance(actor.budget,dict) else ('time','attention'))}
+                if len(cycle)!=len(rt.cycle_renewable) or cycle.intersection(rt.renewable):
+                    raise ValueError('cycle_renewable must be unique and disjoint from renewable')
+                if cycle-axes:
+                    raise ValueError(f'cycle_renewable requires actor budget axes: {sorted(cycle-axes)}')
             work_ids = {a.id for a in pool if not a.silent}
             owned = {name:set(self.actor_actions(name)) for name in self.actors}
             if rt.systems:

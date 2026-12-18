@@ -132,6 +132,10 @@ else:
     raise AssertionError('external model in sandbox')
 `);
   console.log("PASS Pyodide atomic exchanges, receiver modes and network denial");
+  py.FS.writeFile("cycle_budget_probe.py", read("tests/cycle_budget_probe.py"));
+  const cyc = await py.runPythonAsync("await runpy.run_path('cycle_budget_probe.py')['verify']()");
+  assert.equal(cyc, "0bf19e6309ba246650ce41869a59e958");
+  console.log("PASS Pyodide cycle budget, delayed effect, resume and fast-forward", cyc);
   py.FS.writeFile("commitment_probe.py", read("tests/commitment_probe.py"));
   const commitment = await py.runPythonAsync("await runpy.run_path('commitment_probe.py')['verify']()");
   assert.equal(commitment, "18919d76e1e273993537a8849f5a6c80");

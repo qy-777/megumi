@@ -55,11 +55,26 @@ class AvailabilityMask:
 class Ledger:
     rules: tuple
     renew: frozenset
+    cycle: frozenset = frozenset()
 
     def __call__(self,events,ctx):
         effects=[]
+        # The committed balance belongs to t+1. Charge the closing plan against
+        # the old menu. Never create a fresh allowance beyond the horizon.
+        b=ctx.bindings
+        reset = self.cycle and ctx.t+1 < b.rounds and (ctx.t+1)%b.meta['phase_width']==0
         for item in StandardResolver()(events,ctx):
             values=tuple(0. if k in self.renew else v for k,v in enumerate(item.delta.values))
+            if reset:
+                # Spend + expire the unused remainder, then issue the exact cap.
+                # Two existing deltas avoid rounding a difference of floats.
+                # StepRecord.costs still records only the executed bundle.
+                actor=item.actor_id
+                opening=ctx.budgets[actor]
+                caps=b.meta['actor_budgets'][actor]
+                closing=tuple(-opening[k] if k in self.cycle else v for k,v in enumerate(values))
+                effects.append(replace(item,delta=ResourceVec(closing)))
+                values=tuple(float(x) if k in self.cycle else 0. for k,x in enumerate(caps))
             effects.append(replace(item,delta=ResourceVec(values)))
         before=ctx.world_state.state
         from collections import Counter

@@ -309,12 +309,16 @@ class WorldCompiler:
                     changes['objective']=VectorObjective(self.names,sys,b.objective)
                 if sys.estimates and 'info' in decl:
                     raise ValueError('estimates require timestamped private filter')
-            if options.effects or options.renewable or options.systems:
+            if options.cycle_renewable and 'initial_budget' in decl:
+                raise ValueError('cycle_renewable requires per-actor initial budgets')
+            if options.effects or options.renewable or options.cycle_renewable or options.systems:
                 from .effects import Ledger
                 if 'resolver' in decl or 'gain' in decl:
                     raise ValueError('declarative effects conflict with custom settlement')
                 axes=resource_layout(s)[0]
-                changes['resolver']=Ledger(tuple(options.effects),frozenset(axes.index(k) for k in options.renewable))
+                changes['resolver']=Ledger(tuple(options.effects),
+                    frozenset(axes.index(k) for k in options.renewable),
+                    frozenset(axes.index(k) for k in options.cycle_renewable))
             if options.payoffs:
                 from .effects import Outcomes
                 if 'preference' in decl or 'objective' in decl:

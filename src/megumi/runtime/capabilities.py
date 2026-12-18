@@ -70,6 +70,8 @@ def wiring(s, manifest=None):
     if s.runtime:
         if s.runtime.initial_distribution:
             record('runtime.initial_distribution','session initialization',True)
+        if s.runtime.cycle_renewable:
+            record('runtime.cycle_renewable','logical round budget reset',s.rounds>1)
         record('runtime.compact_plans','action menu',s.runtime.compact_plans)
         if s.runtime.systems:
             for k,v in s.runtime.systems.model_dump().items():
