@@ -335,7 +335,13 @@ def _validate(d):
         check(type(cycle.get("refill", False)) is bool, "rounds", "请检查资源补满设置")
         phases = cycle["phases"]
         check(len(phases) > 0 and d["rounds"] % len(phases) == 0, "rounds", "周期须完整覆盖总步数")
-        for phase in phases:
+        for idx, phase in enumerate(phases):
+            at = f"cycle.phases.{idx}.replyOnly"
+            check(type(phase.get("replyOnly", False)) is bool, at, "expected boolean")
+            if phase.get("replyOnly"):
+                check(
+                    set(phase["active"]) == people, at, "include every seat to preserve response rights"
+                )
             check(
                 isinstance(phase["active"], list) and set(phase["active"]) <= people,
                 "rounds",
@@ -380,6 +386,7 @@ def _validate(d):
     validate_costs(d.get("moveSpend", {}))
     for a in d["actions"]:
         validate_costs(a.get("spend", {}))
+        check(type(a.get("interrupt", False)) is bool, "actions", "interrupt must be boolean")
         for kind, costs in a.get("fees", {}).items():
             check(
                 kind

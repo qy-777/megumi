@@ -786,6 +786,9 @@ def compile_world(d):
                 )
     from ._routes import compact_locations
 
+    from ._response import restrict_phases
+
+    restrict_phases(d, raw, menu)
     compact_locations(raw, menu, locations)
     from ._history import rule_work
 

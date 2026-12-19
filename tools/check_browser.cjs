@@ -132,6 +132,10 @@ else:
     raise AssertionError('external model in sandbox')
 `);
   console.log("PASS Pyodide atomic exchanges, receiver modes and network denial");
+  py.FS.writeFile("response_probe.py", read("tests/response_probe.py"));
+  const response = await py.runPythonAsync("await runpy.run_path('response_probe.py')['verify']()");
+  assert.equal(response, "016f0251761b92cf5a0acb73556322cc dcd2aaa7d201520f01fa0df92efc03da");
+  console.log("PASS Pyodide response phases, competing invitations and explicit input", response);
   py.FS.writeFile("history_probe.py", read("tests/history_probe.py"));
   const historyTrace = await py.runPythonAsync("await runpy.run_path('history_probe.py')['verify']()");
   assert.equal(historyTrace, "99e048eaff26be1cdf193aec131fc425 97673a83de3f146c7e559533cd261e6e 1d1e8a6598ecfc5474d406b10eb33dca");

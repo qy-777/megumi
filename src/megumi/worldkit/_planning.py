@@ -2,6 +2,7 @@
 
 from itertools import pairwise
 
+from ._response import last_departure
 from ._validation import check
 
 
@@ -83,6 +84,12 @@ def plan_route(d, names, menu, view, target, *, first_step=None, last_step=None)
             if phases and person["id"] not in phases[(step - 1) % len(phases)]["active"]:
                 continue
             for aid, row in moves:
+                if (
+                    phases
+                    and phases[(step - 1) % len(phases)].get("replyOnly")
+                    and last_departure(row, d["rounds"]) != step
+                ):
+                    continue
                 if (
                     row["source"] != place
                     or row["cost"] > fuel

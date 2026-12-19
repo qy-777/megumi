@@ -45,7 +45,12 @@ class AvailabilityMask:
     def __call__(self,ctx,i):
         mask=dict(self.base(ctx,i))
         b=ctx.bindings
+        phases=b.meta['options'].phases
+        deferred=phases[ctx.t%len(phases)].defer if phases else {}
         for action in mask:
+            if action in deferred and deferred[action]!=ctx.t+1:
+                mask[action]=False
+                continue
             gate = self.gates.get(action)
             if not gate or not mask[action]:
                 continue

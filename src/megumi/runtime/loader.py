@@ -90,6 +90,9 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
     physical['focus'] = None
     if scenario.runtime:
         physical['runtime'].update(save_slots=1, allow_saves=False, allow_takeover=False)
+        for phase in physical['runtime']['phases']:
+            if not phase['defer']:
+                phase.pop('defer')
     actions = list(physical['actions'])
     for actor in physical['actors'].values():
         if actor['emission']=='standard':

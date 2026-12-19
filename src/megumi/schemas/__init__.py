@@ -141,6 +141,8 @@ class Controls(Model):
 class Phase(Model):
     id: Key
     active: list[Key]  # empty phase preserves time coordinates after seat pruning
+    defer: dict[Key, Annotated[int, Field(ge=0,strict=True)]] = Field(default_factory=dict,
+        description="Defer these actions during this phase, except on the specified one-based step (0 means no exception). Never grants legality.")
 
 
 class Probe(Model):
@@ -382,6 +384,10 @@ class ScenarioTemplate(Model):
                 actor.actions.append(free)
         actions=self.repertoire()
         ids={x.id for x in pool}
+        paid={x.id for x in pool if not x.silent}
+        for phase in phases:
+            if phase.defer.keys()-paid or any(step>len(phases)*self.rounds for step in phase.defer.values()):
+                raise ValueError("invalid phase deferral: expected non-idle actions and steps within the horizon")
         if len(ids)!=len(pool) or not any(x.silent for x in pool):
             raise ValueError('actions need unique ids and a free silent action')
         if len(actions)!=len({x.id for x in actions}):

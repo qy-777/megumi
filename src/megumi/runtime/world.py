@@ -277,7 +277,7 @@ class WorldCompiler:
                 raise ValueError('social rules require the standard private filter')
             if 'info' in decl and any(gate.received or gate.condition for gate in options.availability.values()):
                 raise ValueError('received gates require the standard private projection')
-            if options.availability or options.social or grants:
+            if options.availability or options.social or grants or any(p.defer for p in options.phases):
                 from .effects import AvailabilityMask
                 changes['feasible']=AvailabilityMask(b.feasible,options.availability,options.social)
             if options.systems:

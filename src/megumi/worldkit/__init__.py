@@ -13,6 +13,7 @@ from ._project import (
     validate_project,
 )
 from ._relations import relation_events_for, relations_for
+from ._response import forced_idle
 from ._review import audit_events, branch_once, views_for
 from ._utility import estimates_for, utility_for
 from ._validation import Problem, check, resolve, validate
@@ -30,6 +31,7 @@ __all__ = [
     "compile_world",
     "estimates_for",
     "evidence_for",
+    "forced_idle",
     "mission_id",
     "objectives",
     "plan_route",

@@ -25,7 +25,7 @@ _FIELDS = {
     ),
     "actions": (
         "id kind owners targets cost gain place public near follow",
-        "name ownersTeam targetsTeam directed once price reward yes no say finish fees deadline every requires needs sellerNeeds sizes changes process hiddenBy hiddenEnv trace hold holdSteps spend checks condition anyCheck offer pledge",
+        "name ownersTeam targetsTeam directed once price reward yes no say finish fees deadline every requires needs sellerNeeds sizes changes process hiddenBy hiddenEnv interrupt trace hold holdSteps spend checks condition anyCheck offer pledge",
     ),
     "reveal": ("", "activity messages"),
     "messages": ("from to action", ""),
@@ -35,7 +35,7 @@ _FIELDS = {
     "stock": ("id type start target", "name"),
     "relations": ("id events", "name start"),
     "cycle": ("phases", "name refill"),
-    "phases": ("active", "name"),
+    "phases": ("active", "name replyOnly"),
     "motives": ("id weight", "name"),
     "events": ("action kind delta", "scope"),
     "rules": (
@@ -155,6 +155,8 @@ _DYNAMIC = {
     "relation": "relations",
 }
 _FLAGS = {
+    "interrupt",
+    "replyOnly",
     "public",
     "near",
     "follow",
@@ -177,6 +179,8 @@ def spec():
                 "reveal": True,
                 "environment": True,
                 "ruleHistory": True,
+                "replyOnly": True,
+                "forced_idle": True,
                 "branch_once": True,
                 "audit_events": True,
                 "views_for": True,
@@ -192,6 +196,12 @@ def spec():
                 "diagnostics": True,
                 "relations": True,
                 "utility": True,
+            },
+            "replyOnly": {
+                "clock": "one engine step, ordinary costs and deadlines",
+                "keep": "responses, commitment management, finish, cancel, inbox and periodic actions, explicit interrupts and final timed starts",
+                "stop": "forced_idle(view) requires active seat with exactly the singleton idle plan",
+                "scope": "all seats active in response phase; no automatic submissions",
             },
             "ruleHistory": {
                 "clock": "age in engine steps, minAge (default 1) through within inclusive",
