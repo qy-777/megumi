@@ -58,6 +58,7 @@ class PrivateInfo(Contract):
     blocked_meetings: list | dict | None = None
     present: list[str] | None = None
     previous: list | None = None
+    own_counts: dict[str, Index] | None = None
     labels: dict | None = None
     estimates: dict | None = None
     summary: dict | None = None

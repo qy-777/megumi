@@ -84,6 +84,15 @@ def rule_work(d, menu=None):
     for p in seats:
         rules = p.get("rules", [])
         passes = rounds * (slots + 1 if slots > 1 else 1)
+        if p.get("strategy") == "plan" and menu is not None:
+            visits += passes * len(menu["r" + str(p["id"])])
+            sweeps += (
+                min(p["horizon"], rounds)
+                * passes
+                * rounds
+                * (len(seats) - 1)
+                * sum(len(f.get("history", [])) for f in p["forecasts"])
+            )
         for r in rules:
             checks = r.get("checks", [])
             history = len(r.get("history", []))

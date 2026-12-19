@@ -1,4 +1,4 @@
-"""Optional author-side reachability witness. Never invoked by compilation or policy."""
+"""Shared route timing and optional offline NetworkX reachability witness."""
 
 from itertools import pairwise
 
@@ -63,12 +63,7 @@ def plan_route(d, names, menu, view, target, *, first_step=None, last_step=None)
                 continue
 
             def add(arrival, position, remaining, route, step=step, node=node):
-                if (
-                    phases
-                    and cycle.get("refill")
-                    and (arrival - 1) // len(phases) > (step - 1) // len(phases)
-                ):
-                    remaining = person["energy"]
+                remaining = refill(cycle, person["energy"], step, arrival, remaining)
                 dest = (arrival, position, remaining)
                 graph.add_edge(
                     node,
@@ -84,22 +79,11 @@ def plan_route(d, names, menu, view, target, *, first_step=None, last_step=None)
             if phases and person["id"] not in phases[(step - 1) % len(phases)]["active"]:
                 continue
             for aid, row in moves:
-                if (
-                    phases
-                    and phases[(step - 1) % len(phases)].get("replyOnly")
-                    and last_departure(row, d["rounds"]) != step
-                ):
+                if row["cost"] > fuel or step == start and aid not in view.legal:
                     continue
-                if (
-                    row["source"] != place
-                    or row["cost"] > fuel
-                    or (step == start and aid not in view.legal)
-                ):
-                    continue
-                if not row.get("firstStep", 1) <= step <= row.get("lastStep", d["rounds"]):
-                    continue
-                arrival = step + row["duration"]
-                if arrival <= end and (row["duration"] == 1 or arrival <= d["rounds"]):
+                phase = phases[(step - 1) % len(phases)] if phases else {}
+                arrival = departure(row, place, step, phase, d["rounds"])
+                if arrival and arrival <= end:
                     add(arrival, row["index"], fuel - row["cost"], row["route"])
     try:
         path = nx.shortest_path(graph, origin, sink, weight="weight")[:-1]
@@ -114,3 +98,23 @@ def plan_route(d, names, menu, view, target, *, first_step=None, last_step=None)
             if graph[a][b]["route"] is not None
         ],
     }
+
+
+def refill(cycle, capacity, step, arrival, remaining):
+    width = len(cycle.get("phases", ()))
+    if width and cycle.get("refill") and (arrival - 1) // width > (step - 1) // width:
+        return capacity
+    return remaining
+
+
+def departure(row, place, step, phase, rounds):
+    if row["index"] == place or row.get("source", place) != place or place == -1:
+        return None
+    if phase.get("replyOnly") and last_departure(row, rounds) != step:
+        return None
+    if not row.get("firstStep", 1) <= step <= row.get("lastStep", rounds):
+        return None
+    duration = row.get("duration", 1)
+    if duration == 1 or step + duration <= rounds:
+        return step + duration
+    return None

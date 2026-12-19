@@ -22,7 +22,17 @@ def validate_preferences(d, by_id, relations):
             check(ok, path, why)
 
         if "strategy" in p:
-            valid(p["strategy"] in ("rules", "utility"), "unknown strategy")
+            valid(p["strategy"] in ("rules", "utility", "plan"), "unknown strategy")
+        planning = p.get("strategy") == "plan"
+        check(planning or "horizon" not in p, f"people.{i}.horizon", "requires plan strategy")
+        if planning:
+            check(d.get("slots", 1) == 1, "slots", "plan requires one action per step")
+            check(
+                type(p.get("horizon")) is int and 1 <= p["horizon"] <= 12,
+                f"people.{i}.horizon",
+                "expected 1..12 engine steps",
+            )
+            valid(p.get("forecasts") and p.get("utility"), "plan requires forecasts and utility")
         terms = p.get("utility", [])
         forecasts = p.get("forecasts", [])
         valid(type(terms) is list and len(terms) <= 32, "expected up to 32 utility terms")
@@ -62,9 +72,12 @@ def validate_preferences(d, by_id, relations):
             valid(_key(term) not in keys, "duplicate utility term")
             keys.add(_key(term))
         seen = set()
-        for row in forecasts:
+        for j, row in enumerate(forecasts):
             valid(
-                type(row) is dict and row.keys() <= {"kind", "action", "peer", "changes"},
+                type(row) is dict
+                and row.keys()
+                <= {"kind", "action", "peer", "changes"}
+                | ({"meetAt", "attempts", "history"} if planning else set()),
                 "invalid forecast fields",
             )
             kind, aid, peer = row.get("kind"), row.get("action"), row.get("peer", -1)
@@ -92,6 +105,34 @@ def validate_preferences(d, by_id, relations):
                 valid(type(kind) is str and kind in tags, "invalid forecast stage")
                 if kind in ("offer", "cancel") or (kind == "task" and not a.get("directed")):
                     valid(peer == -1, "action has no individual peer")
+            if planning:
+                loc = f"people.{i}.forecasts.{j}"
+                if "attempts" in row:
+                    check(
+                        type(row["attempts"]) is int and 1 <= row["attempts"] <= 99 and kind != "move",
+                        loc + ".attempts",
+                        "expected 1..99 non-move attempts",
+                    )
+                if "meetAt" in row:
+                    check(
+                        kind in ("ask", "task")
+                        and a["near"]
+                        and peer != -1
+                        and type(row["meetAt"]) is int
+                        and row["meetAt"] in {x["id"] for x in d["places"]}
+                        and a["place"] in (-1, row["meetAt"]),
+                        loc + ".meetAt",
+                        "expected plausible meeting place for a specific nearby peer",
+                    )
+                if "history" in row:
+                    from ._history import validate_history
+
+                    validate_history(row["history"], by_id, people, p["id"], loc + ".history")
+                check(
+                    kind != "move" or not row["changes"] and "history" not in row,
+                    loc,
+                    "plan prices movement by hard costs only",
+                )
             valid((kind, aid, peer) not in seen, "duplicate forecast")
             seen.add((kind, aid, peer))
             changes = row.get("changes")

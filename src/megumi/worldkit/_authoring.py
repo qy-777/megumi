@@ -21,7 +21,7 @@ _FIELDS = {
     "places": ("id", "name image"),
     "people": (
         "id start energy goal chance",
-        "key name team mode strict mission motives reception rules strategy utility forecasts opening normal other endings estimates image art cues",
+        "key name team mode strict mission motives reception rules strategy horizon utility forecasts opening normal other endings estimates image art cues",
     ),
     "actions": (
         "id kind owners targets cost gain place public near follow",
@@ -45,7 +45,7 @@ _FIELDS = {
     "checks": ("kind ref value", "sender"),
     "rank": ("relation order", "at_least below"),
     "utility": ("kind weight", "ref peer"),
-    "forecasts": ("action kind changes", "peer"),
+    "forecasts": ("action kind changes", "peer meetAt attempts history"),
     "prediction": ("kind delta", "ref peer"),
     "needs": ("person action", ""),
     "changes": ("meter who on delta", ""),
@@ -62,7 +62,7 @@ _ARRAYS = {
     "actions": {"checks": "checks", "needs": "needs", "sellerNeeds": "needs", "changes": "changes"},
     "rules": {"checks": "checks", "history": "history"},
     "relations": {"events": "events"},
-    "forecasts": {"changes": "prediction"},
+    "forecasts": {"changes": "prediction", "history": "history"},
 }
 _OBJECTS = {
     "world": {"cycle": "cycle", "reveal": "reveal"},
@@ -107,7 +107,7 @@ _REFS = {
     },
     "pledge": {"from": "people", "to": "people", "asset": "stock"},
     "process": {"meter": "meters"},
-    "forecasts": {"peer": "people"},
+    "forecasts": {"peer": "people", "meetAt": "places"},
     "utility": {"peer": "people"},
     "prediction": {"peer": "people"},
 }
@@ -196,6 +196,16 @@ def spec():
                 "diagnostics": True,
                 "relations": True,
                 "utility": True,
+                "planning": True,
+                "branchRotation": True,
+            },
+            "planning": {
+                "strategy": "plan",
+                "horizon": [1, 12],
+                "slots": 1,
+                "maxTransitions": 4096,
+                "forecastOptions": ["attempts", "meetAt", "history"],
+                "scope": "private rolling forecast, rules override, uncertain actions terminal",
             },
             "replyOnly": {
                 "clock": "one engine step, ordinary costs and deadlines",

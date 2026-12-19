@@ -797,4 +797,9 @@ def compile_world(d):
         w = World._from_generated(raw)
     except ValueError as exc:
         raise Problem("actions", str(exc)) from exc
+    count = tuple(i for i, p in enumerate(roles) if any("attempts" in f for f in p.get("forecasts", [])))
+    if count:
+        from dataclasses import replace
+
+        w = replace(w, bindings=w.bindings.replace_meta(count_own_actions=count))
     return w, names, menu, signals

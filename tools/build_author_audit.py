@@ -1,4 +1,4 @@
-"""Rebuild immutable author releases from git blobs and an installed rc22 wheel."""
+"""Rebuild immutable author releases from git blobs and a matching installed wheel."""
 
 import argparse
 import asyncio
@@ -25,22 +25,28 @@ def sha(b):
 
 
 def enc(d):
-    return (
-        json.dumps(d, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
-    ).encode()
+    return (json.dumps(d, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode()
 
 
 def build(version):
     sdk = Path("dist")
-    source = SOURCES[version]
+    current = version == "1.0.2"
+    source = (
+        subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        if current
+        else SOURCES[version]
+    )
+    release = "2.0.0rc23" if current else "2.0.0rc22"
+    manifest = json.loads((sdk / "manifest.json").read_bytes())
+    runtime = sha((sdk / "megumi_browser_runtime.zip").read_bytes())
+    browser = sha((sdk / "browser-sdk.zip").read_bytes())
+    if manifest["version"] != release or manifest["sha256"]["megumi_browser_runtime.zip"] != runtime:
+        raise ValueError("SDK and audit release mismatch")
 
     def blob(name):
         return subprocess.check_output(["git", "show", source + ":" + name])
 
-    if (
-        sha((sdk / "browser-sdk.zip").read_bytes()) != BROWSER
-        or sha((sdk / "megumi_browser_runtime.zip").read_bytes()) != RUNTIME
-    ):
+    if not current and (browser != BROWSER or runtime != RUNTIME):
         raise ValueError("build the pinned rc22 browser SDK first")
     files = {
         k: blob(p)
@@ -66,20 +72,17 @@ def build(version):
         raise ValueError("reference vector failed")
     # Preserve the first release's Windows CLI newline on all hosts.
     files["summary.example.json"] = (
-        json.dumps(
-            r["summary"], ensure_ascii=False, allow_nan=False, separators=(",", ":")
-        )
-        + "\r\n"
+        json.dumps(r["summary"], ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\r\n"
     ).encode()
     files["manifest.json"] = enc(
         dict(
             format="megumi-author-audit/1",
-            sdk="2.0.0rc22",
+            sdk=release,
             entry="worldkit_audit.py",
             access="author-private",
             source=source,
-            runtimeSha256=RUNTIME,
-            browserSha256=BROWSER,
+            runtimeSha256=runtime,
+            browserSha256=browser,
             sha256={k: sha(v) for k, v in files.items()},
         )
     )
@@ -92,19 +95,40 @@ def build(version):
             i.create_system = 0
             z.writestr(i, v, compress_type=zipfile.ZIP_DEFLATED)
             (a / k).write_bytes(v)
+    caps = blob("docs/RC22_CAPABILITIES.json")
+    if current:
+        index = json.loads(caps)
+        index["sdk"] = release
+        index["topics"]["planning"] = {
+            "api": ["policies_for", "views_for", "branch_once"],
+            "read": ["planning", "fields.people", "fields.forecasts"],
+            "example": "planning.json",
+            "verify": "planning.vectors.json",
+            "probe": "planning_probe.py",
+        }
+        caps = enc(index)
+        (sdk / "MIGRATION.md").write_bytes(blob("docs/RC23_MIGRATION.md"))
+        probe = sdk / "planning_probe.py"
+        probe.write_bytes(blob("tests/planning_probe.py"))
+        program = runpy.run_path(str(probe))
+        (sdk / "planning.json").write_bytes(enc(program["document"]()))
+        (sdk / "planning.vectors.json").write_bytes(
+            enc(dict(master=17, streams_for=0, fingerprint=asyncio.run(program["verify"]())))
+        )
+        (sdk / "SOURCE.txt").write_bytes(
+            f"megumi {release}\n{source}\nSOURCE_DATE_EPOCH=1704067200\n".encode()
+        )
     for name, data in {
         "authoring_spec.json": enc(authoring_spec()),
-        "capabilities.json": blob("docs/RC22_CAPABILITIES.json"),
+        "capabilities.json": caps,
     }.items():
         (sdk / name).write_bytes(data)
-    sums = "".join(
-        f"{sha(f.read_bytes())}  {f.name}\n" for f in (archive, a / "manifest.json")
-    )
+    sums = "".join(f"{sha(f.read_bytes())}  {f.name}\n" for f in (archive, a / "manifest.json"))
     (a / "SHA256SUMS").write_bytes(sums.encode())
     print(sums, end="")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("version", choices=SOURCES)
+    parser.add_argument("version", choices=[*SOURCES, "1.0.2"])
     build(parser.parse_args().version)

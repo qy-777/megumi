@@ -168,6 +168,10 @@ else:
   const longSession = await py.runPythonAsync("await runpy.run_path('long_session_probe.py')['verify']()");
   assert.equal(longSession, "65033fbf5684328290aef753cae19f71");
   console.log("PASS Pyodide long sessions, compound evidence and process rechecks", longSession);
+  py.FS.writeFile("planning_probe.py", read("tests/planning_probe.py"));
+  const plan = await py.runPythonAsync("await runpy.run_path('planning_probe.py')['verify']()");
+  assert.equal(plan, "7ff436bc4cc0fbfdc6247c002110aa77");
+  console.log("PASS Pyodide private rolling plan, decline and branch", plan);
   py.FS.writeFile("cycle_budget_probe.py", read("tests/cycle_budget_probe.py"));
   const cyc = await py.runPythonAsync("await runpy.run_path('cycle_budget_probe.py')['verify']()");
   assert.equal(cyc, "0bf19e6309ba246650ce41869a59e958");

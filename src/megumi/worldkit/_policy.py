@@ -203,7 +203,7 @@ class Local(SeatPolicy):
                     continue
                 a = self.menu[key]
                 if not rank:
-                    if self.strategy == "rules":
+                    if self.strategy in ("rules", "plan"):
                         tied.append(key)
                         continue
                     selected = key
@@ -225,7 +225,7 @@ class Local(SeatPolicy):
                     tied = [key]
                 elif value == best_value:
                     tied.append(key)
-            if self.strategy == "rules" and tied:
+            if self.strategy in ("rules", "plan") and tied:
 
                 def order(key):
                     a = self.menu[key]
@@ -277,6 +277,9 @@ class Local(SeatPolicy):
         self.diagnostics[turn] = record
         plan, meta = self._choose(info, legal, **kwargs)
         record["intent"] = list(plan)
+        if self.strategy == "plan":
+            record["reason"] = "planning" if "planning" in record else "rule"
+            return plan, meta
         record["reason"] = (
             "utility"
             if self.strategy == "utility"
@@ -330,6 +333,13 @@ class Local(SeatPolicy):
                 if (chosen,) not in legal:
                     raise ValueError("规则选择不合法")
                 return (chosen,), {}
+        if self.strategy == "plan":
+            action, evidence = self.planner.choose(self, info, allowed, kwargs["draw"])
+            check((action,) in legal, "strategy", "planner returned illegal choice")
+            self.trace[info["turn"]] = evidence
+            if self.diagnostics is not None:
+                self.diagnostics[info["turn"]]["planning"] = evidence
+            return (action,), {}
         if self.strict:
             return ("idle",), {}
 
@@ -414,8 +424,12 @@ def policies_for(d, names, menu, signals, *, diagnostics=False):
         policy.combo = d.get("slots", 1) > 1
         policy.diagnostics = {} if diagnostics else None
         policy.strategy = person.get("strategy")
-        if policy.strategy == "utility":
+        if policy.strategy in ("utility", "plan"):
             policy.evaluation = Evaluation(d, len(result), menu[n])
+        if policy.strategy == "plan":
+            from ._lookahead import Planner
+
+            policy.planner = Planner(d, person, policy)
         policy.strict = policy.strategy == "rules" or person.get("strict", False)
         result[n] = policy
     return result
@@ -427,7 +441,7 @@ def streams_for(d, seed):
     return {
         "initial": seed,
         "policy": seed
-        if any(p.get("rules") or p.get("strategy") == "utility" for p in d["people"])
+        if any(p.get("rules") or p.get("strategy") in ("utility", "plan") for p in d["people"])
         else 17,
         "channel": seed if d.get("detection", 100) != 100 or d.get("channels") else 17,
     }

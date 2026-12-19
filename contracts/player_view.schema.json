@@ -331,6 +331,22 @@
           "title": "Observations",
           "type": "array"
         },
+        "own_counts": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Own Counts"
+        },
         "phase": {
           "anyOf": [
             {

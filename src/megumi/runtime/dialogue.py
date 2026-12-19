@@ -121,6 +121,9 @@ def project(b,ctx,i,rows):
             info['visible'][alias]=float(info['visible'][source]==value)
         if ctx.t>start:
             info['previous']=[e.action_id for e in ctx.history[-1].events.get(i,())]
+    if i in b.meta.get("count_own_actions", ()):
+        info["own_counts"] = dict(Counter(e.action_id for rec in ctx.history[start:]
+                                          for e in rec.events.get(i, ())))
     if opts.phases:
         info.update(logical_round=ctx.t//width,phase=opts.phases[ctx.t%width].id)
     if opts.belief_probe:
