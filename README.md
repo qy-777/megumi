@@ -1,5 +1,8 @@
 # MEGUMI
 
+[![Theory DOI](https://img.shields.io/badge/Theory%20DOI-10.5281%2Fzenodo.25300726-165A85)](https://doi.org/10.5281/zenodo.25300726)
+[![Experiments DOI](https://img.shields.io/badge/Experiments%20DOI-10.5281%2Fzenodo.25409830-165A85)](https://doi.org/10.5281/zenodo.25409830)
+
 MEGUMI is a Python SDK for discrete-time interactions under limited resources and partial observation. It compiles a supplied world, runs seat policies, projects private observations and replays recorded decisions.
 
 [Play in Lab](https://qy-777.github.io/megumi-lab/) · [Lab source](https://github.com/qy-777/megumi-lab) · [Studio](https://github.com/qy-777/megumi-studio) · [Benchmark](https://github.com/qy-777/megumi-benchmark) · [Read-only archive](https://github.com/qy-777/megumi-archive)
@@ -44,3 +47,27 @@ python -m tools.build_browser
 ## Research
 
 [Formal specification](paper/MEGUMI_formal_spec_en.pdf) · [中文规范](paper/MEGUMI_formal_spec_zh.pdf) · [Citation](CITATION.cff) · [MIT license](LICENSE)
+
+## Citation
+
+Cite the formal specification for the model and the experimental preprint for the N24-N25 results and replication data.
+
+~~~bibtex
+@misc{wu2026megumiFormal,
+  author    = {Wu, Sun},
+  title     = {{MEGUMI}: Modeling Encounters as Games Under Multilayer Interference},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25300726},
+  url       = {https://doi.org/10.5281/zenodo.25300726}
+}
+
+@misc{wu2026megumiN24N25,
+  author    = {Wu, Sun},
+  title     = {Shared Expression Errors, Unanimous Failure, and Costed Rechecking in {MEGUMI}},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25409830},
+  url       = {https://doi.org/10.5281/zenodo.25409830}
+}
+~~~
