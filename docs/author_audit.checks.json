@@ -1,0 +1,48 @@
+{
+  "seeds": [
+    0
+  ],
+  "role": "r0",
+  "strategies": [
+    "auto",
+    "wait",
+    {
+      "name": "probe",
+      "choices": [
+        {
+          "step": 1,
+          "actions": [
+            "a3"
+          ]
+        }
+      ]
+    }
+  ],
+  "events": {
+    "sent": {
+      "sender": "r0",
+      "kind": "task",
+      "action": 8
+    },
+    "read": {
+      "sender": "r0",
+      "receiver": "r1",
+      "status": "content",
+      "receivedAction": 8
+    }
+  },
+  "outcomes": {
+    "r0": [
+      "scorer0",
+      "ackr0_0"
+    ]
+  },
+  "branches": [
+    {
+      "step": 1,
+      "actions": [
+        "idle"
+      ]
+    }
+  ]
+}
