@@ -23,7 +23,7 @@ def run(d, role, seed=0, **options):
 
 
 @pytest.mark.parametrize("detail", ["full", "replay"])
-def test_legacy_cursor_divergence_is_not_a_witness(detail):
+def test_rotation_recovered_and_failed_branch_has_no_witness(detail):
     d = document()
     p = d["people"][0]
     p.pop("strategy")
@@ -33,19 +33,25 @@ def test_legacy_cursor_divergence_is_not_a_witness(detail):
         d,
         "r1",
         detail=detail,
-        branches=[dict(step=i, actions=["idle"]) for i in (1, 4)],
+        branches=[
+            dict(step=1, actions=["idle"]),
+            dict(step=2, actions=["nonexistent"]),
+            dict(step=4, actions=["idle"]),
+        ],
     )
-    failed, accepted = r["branches"]
-    assert (
-        not failed["ok"]
-        and "fresh policy and resumed branch disagree" in failed["error"]
-    )
-    assert "witness" not in failed and accepted["ok"]
-    assert (
-        set(r["witnesses"])
-        == {r["runs"][0]["witness"], accepted["witness"]}
-        == {"0", "1"}
-    )
+    unchanged, failed, accepted = r["branches"]
+    assert unchanged["ok"] and unchanged["fingerprint"] == r["runs"][0]["fingerprint"]
+    assert not failed["ok"] and "witness" not in failed and accepted["ok"]
+    assert set(r["witnesses"]) == {"0", "1", "2"}
+    from megumi.worldkit import branch_once
+
+    wire = r["witnesses"]["0"]["wire"]
+    changed = asyncio.run(branch_once(d, wire, 1, "r2", ["idle"]))
+    assert changed["actions"][2][2] == ["idle"]
+    assert changed["actions"][3] == wire["actions"][3] == [1, 0, ["a4"]]
+    for turn, actor, plan in wire["actions"]:
+        same = asyncio.run(branch_once(d, wire, turn + 1, f"r{actor}", plan))
+        assert same["fingerprint"] == wire["fingerprint"]
     w = compile_world(d)[0]
     for item in r["witnesses"].values():
         w.replay(item["wire"])
@@ -171,3 +177,17 @@ def test_discovery_master_and_branch_coordinates():
         for bad in (True, 1.0, None, -1, 2**32, "auto"):
             with pytest.raises(ValueError, match=k):
                 run(d, "r2", **{k: bad})
+
+
+def test_disagreement_never_commits_a_private_witness(monkeypatch):
+    async def mismatch(*args):
+        return {"fingerprint": "0" * 32}
+
+    monkeypatch.setitem(audit.__globals__, "branch_once", mismatch)
+    report = run(document(), "r2", branches=[dict(step=1, actions=["idle"])])
+    (failed,) = report["branches"]
+    assert (
+        not failed["ok"]
+        and "fresh policy and resumed branch disagree" in failed["error"]
+    )
+    assert "witness" not in failed and list(report["witnesses"]) == ["0"]

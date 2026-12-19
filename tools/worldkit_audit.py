@@ -446,7 +446,7 @@ async def audit(world, spec):
                 )
                 record["previous"] = previous
                 wire = await branch_once(d, original["wire"], step, role, actions)
-                other, changed = await trial(seed, "branch", {step: actions})
+                other, changed = await trial(seed, "branch", {} if previous == actions else {step: actions})
                 require(
                     wire["fingerprint"] == other["fingerprint"],
                     "fresh policy and resumed branch disagree",

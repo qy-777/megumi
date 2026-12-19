@@ -104,13 +104,45 @@ async def branch_once(d, wire, step, role, actions):
     )
     w, names, menu, signals, s, plans = _start(d, wire, role, step - 1)
     check(w.observe(s, role).active, "role", "inactive seat")
-    await _submit(s, {**plans.get(step - 1, {}), names.index(role): list(actions)})
+    policies = policies_for(d, names, menu, signals)
+    if step < d["rounds"] and any(_rotates(p) for p in policies.values()):
+        # Only built-ins run here, on their own projections. Never rerun external controllers.
+        schedules = {
+            n: _Prefix(policies[n], {t: rows[i] for t, rows in plans.items() if t < step and i in rows})
+            for i, n in enumerate(names)
+        }
+        schedules[role].actions[step - 1] = actions
+        s = w.resume(wire, 0, seats=schedules)
+    else:
+        await _submit(s, {**plans.get(step - 1, {}), names.index(role): list(actions)})
+        if step < d["rounds"]:
+            s = w.restore(s.checkpoint(w.id, w.config_hash).model_dump(), seats=policies)
     if step < d["rounds"]:
-        s = w.restore(
-            s.checkpoint(w.id, w.config_hash).model_dump(), seats=policies_for(d, names, menu, signals)
-        )
         async for _ in s.stream(auto=True):
             pass
     result = w.export(s).to_dict()
     w.replay(result)
     return result
+
+
+def _rotates(p):
+    return p.strategy is None and not p.strict and p.mode != "wait"
+
+
+class _Prefix:
+    """Matching local choices advance rotation. Overrides leave the cursor untouched."""
+
+    def __init__(self, local, actions):
+        self.local, self.actions = local, actions
+
+    async def decide(self, info, legal, **context):
+        turn = info["turn"]
+        if turn not in self.actions:
+            return await self.local.decide(info, legal, **context)
+        fixed = HumanSeat().choose(info, legal, action=self.actions[turn])
+        if _rotates(self.local):
+            cursor = self.local.last
+            proposal, _ = await self.local.decide(info, legal, **context)
+            if proposal != fixed[0]:
+                self.local.last = cursor
+        return fixed
