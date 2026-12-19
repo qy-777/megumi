@@ -29,7 +29,7 @@ def checks(spec, names, d):
     require(
         type(spec) is dict
         and not spec.keys()
-        - {"role", "seeds", "strategies", "events", "branches", "outcomes", "detail"},
+        - {"masterSeed", "streamSeed", "role", "seeds", "strategies", "events", "branches", "outcomes", "detail"},
         "unknown audit field",
     )
     require(spec.get("detail", "full") in ("full", "replay"), "detail must be full or replay")
@@ -317,6 +317,9 @@ async def audit(world, spec):
     d = world
     w, names, menu, signals = compile_world(d)
     role, seeds, strategies, branches, events, outcomes = checks(spec, names, d)
+    coordinates = {"masterSeed": spec.get("masterSeed", 17), "streamSeed": spec.get("streamSeed", "seed")}
+    for k, x in coordinates.items():
+        require(x == "seed" or (type(x) is int and 0 <= x < 2**32), f"{k}: expected seed or uint32")
     actor = names.index(role)
     runs, comparisons, witnesses = [], [], {}
 
@@ -325,7 +328,7 @@ async def audit(world, spec):
         seats = local.copy()
         if plan or strategy == "wait":
             seats[role] = Schedule(local[role], plan, strategy == "wait")
-        s = w.session(17, seats=seats, streams=streams_for(d, seed))
+        s = w.session(master, seats=seats, streams=streams)
         projections = {k: [] for k in names}
         choices = {k: [] for k in names}
         active = dict.fromkeys(names, 0)
@@ -365,6 +368,8 @@ async def audit(world, spec):
         for k, v in terminal.items():
             projections[k].append(v.model_dump(mode="json", exclude_none=True))
         wire = w.export(s).to_dict()
+        require(wire["master_seed"] == master and wire["episode_id"] == 0
+                and wire["sampling"]["streams"] == streams, "exported coordinates disagree")
         rows = audit_events(d, wire, authorized=True)
         for t, i, acts in wire["actions"]:
             k = names[i]
@@ -387,7 +392,7 @@ async def audit(world, spec):
         for e in rows:
             for delivery in e["deliveries"]:
                 delivery.pop("stages", None)
-        witnesses[key] = {
+        witness = {
             "actor": actor,
             "names": names,
             "wire": wire,
@@ -411,18 +416,23 @@ async def audit(world, spec):
             "hits": hits,
             "outcome": outcome,
             "utility": {k: utility_for(d, names, signals, v.info) for k, v in terminal.items()},
-        }
+        }, witness
 
     for seed in seeds:
+        master, stream = (seed if x == "seed" else x for x in coordinates.values())
+        streams = streams_for(d, stream)
+        actual = dict(masterSeed=master, episodeId=0, streams=streams)
         first_key = len(witnesses)
         base = None
         for strategy, plan in strategies.items():
             try:
-                row = await trial(seed, strategy, plan)
+                row, accepted = await trial(seed, strategy, plan)
+                witnesses[row["witness"]] = accepted
                 if strategy == "auto":
                     base = row
             except Exception as exc:  # noqa: BLE001 - report failed SDK trials separately
                 row = {"seed": seed, "strategy": strategy, "ok": False, "error": str(exc)}
+            row.update(actual)
             runs.append(row)
         for step, actions in branches:
             record = {"seed": seed, "step": step, "actions": actions, "ok": False}
@@ -436,12 +446,11 @@ async def audit(world, spec):
                 )
                 record["previous"] = previous
                 wire = await branch_once(d, original["wire"], step, role, actions)
-                other = await trial(seed, "branch", {step: actions})
+                other, changed = await trial(seed, "branch", {step: actions})
                 require(
                     wire["fingerprint"] == other["fingerprint"],
                     "fresh policy and resumed branch disagree",
                 )
-                changed = witnesses[other["witness"]]
                 first = diff(original, changed, step)
                 record.update(
                     ok=True,
@@ -455,8 +464,10 @@ async def audit(world, spec):
                     utility=other["utility"],
                     outcomeChanged=(other["outcome"] != base["outcome"]) if outcomes else None,
                 )
+                witnesses[other["witness"]] = changed
             except Exception as exc:  # noqa: BLE001 - keep independent branches running
                 record["error"] = str(exc)
+            record.update(actual)
             comparisons.append(record)
         if spec.get("detail") == "replay":
             for idx in range(first_key, len(witnesses)):
@@ -464,6 +475,7 @@ async def audit(world, spec):
                 for k in ("events", "diagnostics", "projections"):
                     item.pop(k)
     summary = summarize(runs, comparisons, events, names)
+    summary["coordinates"] = dict(coordinates, episodeId=0)
     summary["role"] = role
     summary["sdk"] = "2.0.0rc22"
     summary["configHash"] = w.config_hash

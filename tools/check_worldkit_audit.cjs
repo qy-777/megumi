@@ -31,6 +31,14 @@ def get(name):
     with open(name,encoding="utf8") as f:
         return json.load(f)
 report = await audit(get("world.json"),get("checks.json"))
+d = get("world.json")
+d["channels"] = [dict(source=0,target=1,detection=65)]
+test = await audit(d,dict(role="r2",seeds=[0,3],masterSeed="seed",streamSeed=0,branches=[dict(step=1,actions=["idle"])]))
+for group in ("runs","branches"):
+    for row,status in zip(test[group],["absent","content"],strict=True):
+        item = test["witnesses"][row["witness"]]
+        assert row["masterSeed"] == item["wire"]["master_seed"] == row["seed"]
+        assert item["events"][0]["deliveries"][0]["status"] == status
 json.dumps(report,allow_nan=False)
 `);
   const {summary,runs,branches,witnesses} = JSON.parse(result);
