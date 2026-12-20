@@ -1,7 +1,7 @@
 # MEGUMI
 
-[![Theory DOI](https://img.shields.io/badge/Theory%20DOI-10.5281%2Fzenodo.25300726-165A85)](https://doi.org/10.5281/zenodo.25300726)
-[![Experiments DOI](https://img.shields.io/badge/Experiments%20DOI-10.5281%2Fzenodo.25409830-165A85)](https://doi.org/10.5281/zenodo.25409830)
+[![Formal specification v5 DOI](https://img.shields.io/badge/Theory%20v5%20DOI-10.5281%2Fzenodo.25439575-165A85)](https://doi.org/10.5281/zenodo.25439575)
+[![N36 DOI](https://img.shields.io/badge/N36%20DOI-10.5281%2Fzenodo.25439278-165A85)](https://doi.org/10.5281/zenodo.25439278)
 
 MEGUMI is a Python SDK for discrete-time interactions under limited resources and partial observation. It compiles a supplied world, runs seat policies, projects private observations and replays recorded decisions.
 
@@ -46,11 +46,13 @@ python -m tools.build_browser
 
 ## Research
 
-[Formal specification](paper/MEGUMI_formal_spec_en.pdf) · [中文规范](paper/MEGUMI_formal_spec_zh.pdf) · [Citation](CITATION.cff) · [MIT license](LICENSE)
+[Formal specification v5](paper/MEGUMI_formal_spec_en.pdf) · [中文规范 v5](paper/MEGUMI_formal_spec_zh.pdf) · [Citation](CITATION.cff) · [MIT license](LICENSE)
 
 ## Citation
 
-Cite the formal specification for the model and the experimental preprint for the N24-N25 results and replication data.
+Cite [Sun Wu's formal specification (v5)](https://doi.org/10.5281/zenodo.25439575) for the transition rules, identification results and finite decision tests. The [N36 preprint and replication package](https://doi.org/10.5281/zenodo.25439278) include the data and code for these tests.
+
+For earlier results, cite the [v4 specification](https://doi.org/10.5281/zenodo.25300726) or the [N24–N25 experiments](https://doi.org/10.5281/zenodo.25409830) as applicable.
 
 ~~~bibtex
 @misc{wu2026megumiFormal,
@@ -58,8 +60,19 @@ Cite the formal specification for the model and the experimental preprint for th
   title     = {{MEGUMI}: Modeling Encounters as Games Under Multilayer Interference},
   year      = {2026},
   publisher = {Zenodo},
-  doi       = {10.5281/zenodo.25300726},
-  url       = {https://doi.org/10.5281/zenodo.25300726}
+  version   = {v5},
+  doi       = {10.5281/zenodo.25439575},
+  url       = {https://doi.org/10.5281/zenodo.25439575}
+}
+
+@misc{wu2026megumiN36,
+  author    = {Wu, Sun},
+  title     = {Bypassing an Evidence Gate Can Raise or Lower Welfare in {MEGUMI}},
+  year      = {2026},
+  publisher = {Zenodo},
+  version   = {v1},
+  doi       = {10.5281/zenodo.25439278},
+  url       = {https://doi.org/10.5281/zenodo.25439278}
 }
 
 @misc{wu2026megumiN24N25,
