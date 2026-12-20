@@ -5,7 +5,7 @@
 \usepackage{booktabs,tabularx,array}
 \usepackage[hidelinks]{hyperref}
 
-\linespread{1.045}\emergencystretch=3em
+\linespread{1.045}\emergencystretch=3em\clubpenalty=8000\widowpenalty=8000\displaywidowpenalty=8000
 
 \theoremstyle{definition}
 \newtheorem{definition}{Definition}
@@ -16,19 +16,30 @@
 \title{%
 \textbf{MEGUMI: Modeling Encounters as Games Under Multilayer Interference}\\[.35em]
 %
-\large Formal Transition Semantics, Identification Bounds, and Verification Invariants
+\large Formal Transition Semantics, Identification Bounds, and Finite Decision Tests
 }
 \author{Sun Wu\\ \small\url{https://github.com/qy-777/megumi}}
-\date{}
+\date{\small Revised 20 December 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-We define a discrete-time system with information filtering, a three-layer stochastic channel and hard resource constraints. Given an initial distribution and behavioral strategies, the period mechanisms induce a probability law on histories. Outcome vectors and preferences for optimization can be specified independently. We prove interventional non-identifiability from end-to-end observations, give a counterexample to factorization of expected matrix products under a common shock, and establish sufficient conditions for distribution-preserving reduction. We specify protocols for numerical verification and out-of-sample testing.
+What can an observer infer from an action that may go undetected or change meaning in transit? We derive a transition kernel from hard resource constraints, information filtering, stochastic detection and three stages of processing. Even the conditional law of the final interpretation given the original input generally fails to determine which stage to repair. We prove this identification limit, construct a common-shock counterexample and give sufficient conditions for distribution-preserving reduction. In a repeated sampling task with only majority bits visible, the true conditional law of those bits suffices for optimal stopping. Across 256 factorial design points, adaptive stopping gains $0.013630$ in mean net payoff over the best fixed horizon. Treating individual judgments as independent costs $0.027192$ on average. Separate tests check delivery, visibility and resource accounting in cases supported by the public engine.
 \end{abstract}
 
-\section{Formal System and Transition Kernel}
+\section{Assumptions and formal system}
+
+Consider a costly query. Sending it consumes a resource. A recipient may miss it entirely or notice the contact without learning its content. If several people repeat one judgment, individual accuracy alone cannot determine the reliability of a majority. To ask when another observation is worth buying, we start with four primitives.
+
+\begin{enumerate}
+\item Opening balances constrain action. Feasibility precedes execution. An executed action incurs its cost even if undetected.
+\item Information filters determine what each player sees before commitment. Players cannot react to uncommitted choices in the same period. A response requires a later period.
+\item Stochastic detection determines which events enter the channel. The model specifies joint detection across recipients and events.
+\item Detected content passes through expression, transmission and interpretation. The model specifies how draws from a common source are shared.
+\end{enumerate}
+
+With an initial law, shock and coupling rules, and resource accounting specified, these primitives determine the transition conditional on actions. Predicting a path also requires an action law, which may be supplied directly as behavior. Utilities, external scores and optimization objectives enter only where needed. Section~\ref{sec:stop} solves the stopping problem. Section~\ref{sec:engine} then checks physical subcases supported by the engine.
 
 \begin{table}[htbp]
 \centering
@@ -58,11 +69,11 @@ Let $\mathcal H_t$ denote the history space at period $t$. Let $\mathcal{N} = \{
 \[
 \mathcal{A} = \prod_{i \in \mathcal{N}} \mathcal{A}_i, \qquad a_t = (a_{it})_{i \in \mathcal{N}}.
 \]
-Let $H_0\sim\nu_0$. The history $H_t$ records all facts up to the decision in period $t$. Write $I_{it}=\Phi_{it}(H_t)$. Player $i$ knows the available actions $\mathcal A_{it}(I_{it})\subseteq\mathcal A_i$, nonnegative costs $c_i(a,I_{it})$ and opening balances $b_{it}\in\mathbb R_+^{d_i}$. For each player due to act, define the nonempty feasible set
+Let $H_0\sim\nu_0$. The history $H_t$ records all facts retained by the model up to the decision in period $t$. Write $I_{it}=\Phi_{it}(H_t)$. Player $i$ knows the available actions $\mathcal A_{it}(I_{it})\subseteq\mathcal A_i$, nonnegative costs $c_i(a,I_{it})$ and opening balances $b_{it}\in\mathbb R_+^{d_i}$. For each player due to act, define the nonempty feasible set
 \[
  F_{it}(I_{it})=\{a\in\mathcal A_{it}(I_{it}): c_i(a,I_{it})\le b_{it}\}.
 \]
-The inequality holds componentwise. In the absence of other restrictions, $\mathcal A_{it}=\mathcal A_i$. In a phased schedule, inactive players submit empty plans. Under itemized costing, the cost of a plan sums the costs of its actions with multiplicity. The detection and channel rules below apply separately to each signal-emitting event in a plan. Suppressing the event index, write $V_{ij}(a_{it})\in\mathcal V$ for the original signal.
+The inequality holds componentwise. In the absence of other restrictions, $\mathcal A_{it}=\mathcal A_i$. In a phased schedule, inactive players submit empty plans. Under itemized costing, the cost of a plan sums the costs of its actions with multiplicity. The detection and channel rules below apply separately to each signal-emitting event in a plan. Suppressing the event index, write $V_{ij}(a_{it})\in\mathcal V$ for the original signal. The law $\nu_0$ is over initial histories. The marginal law of an action-generated $V$ also depends on behavior.
 \end{definition}
 
 \begin{definition}[Information filtering and behavioral strategies]
@@ -71,7 +82,7 @@ The measurable map $\Phi_{it}$ may return the entire record, a partial record or
  \pi_{it}(\cdot\mid I_{it})\in\Delta(F_{it}(I_{it})),\qquad
  a_{it}\sim\pi_{it}(\cdot\mid I_{it}).
 \]
-Write $I_t=(I_{it})_i$. Under independent randomization, the joint action law is the product of the players' strategies. If a public random signal is used, it enters the decision information of its recipients. Given strategies, sampling requires no optimization objective.
+Write $I_t=(I_{it})_i$. Under independent randomization, the joint action law is the product of the players' strategies. If a public random signal is used, it enters the decision information of its recipients. Given strategies, sampling requires no optimization objective. Independent action randomization imposes no independence on detection or channel draws.
 \end{definition}
 
 \begin{definition}[Stochastic visibility and Fr\'echet bounds]
@@ -87,9 +98,9 @@ The independence value $pq$ lies in this interval.
 \end{definition}
 
 \begin{definition}[Three noise layers and cascade sampling]
-All three layers use the extended alphabet $\mathcal{Y} = \mathcal{V} \cup \{\perp\}$, where $\mathcal V$ is a finite set of content symbols and $K=|\mathcal V|$. If present, $\mathbf 0$ denotes known content of value zero, distinct from both $\perp$ and $\emptyset$. For each layer $k \in \{\mathrm{out}, \mathrm{base}, \mathrm{in}\}$, ordered pair $(i, j)$ and input $u \in \mathcal{Y}$, the kernel is a row-stochastic matrix on $\mathcal{Y}$.
+All three layers use the extended alphabet $\mathcal{Y} = \mathcal{V} \cup \{\perp\}$, where $\mathcal V$ is a finite set of content symbols and $K=|\mathcal V|$. If present, $\mathbf 0$ denotes known content of value zero, distinct from both $\perp$ and $\emptyset$. For each layer $k \in \{\mathrm{out}, \mathrm{base}, \mathrm{in}\}$, ordered pair $(i, j)$ and input $\alpha \in \mathcal{Y}$, the kernel is a row-stochastic matrix on $\mathcal{Y}$.
 \[
-M_{k,t}^{ij}(u, v \mid H_t, a_t, \xi_t) \ge 0, \qquad \sum_{v \in \mathcal{Y}} M_{k,t}^{ij}(u, v \mid H_t, a_t, \xi_t) = 1.
+M_{k,t}^{ij}(\alpha, v \mid H_t, a_t, \xi_t) \ge 0, \qquad \sum_{v \in \mathcal{Y}} M_{k,t}^{ij}(\alpha, v \mid H_t, a_t, \xi_t) = 1.
 \]
 Given $D_{ij,t} = 1$, generate the expressed value $x_{ij,t}$, received value $u_{ij,t}$ and interpreted value $y_{ij,t}$ in sequence.
 \begin{align*}
@@ -97,16 +108,22 @@ x_{ij,t} &\sim M_{\mathrm{out},t}^{ij}\bigl(V_{ij}(a_{it}), \cdot \mid H_t, a_t,
 u_{ij,t} &\sim M_{\mathrm{base},t}^{ij}\bigl(x_{ij,t}, \cdot \mid H_t, a_t, \xi_t\bigr), \\
 y_{ij,t} &\sim M_{\mathrm{in},t}^{ij}\bigl(u_{ij,t}, \cdot \mid H_t, a_t, \xi_t\bigr).
 \end{align*}
-If $D_{ij,t} = 0$, set $y_{ij,t} = \emptyset \notin \mathcal{Y}$. The symbol $\emptyset$ denotes non-detection and bypasses the channel. The symbol $\perp$ denotes detected contact with missing content. Layer probabilities may depend on $(H_t, a_t, \xi_t)$ and receiver $j$. Conditional on $(H_t,a_t,\xi_t,D_t)$, draw $(x_{ij,t},u_{ij,t},y_{ij,t})$ jointly across receivers who detected the event, with the specified layer marginals. For identical inputs and expression matrices, the joint law may specify either a shared expression draw or independent draws.
+If $D_{ij,t} = 0$, set $y_{ij,t} = \emptyset \notin \mathcal{Y}$. The symbol $\emptyset$ denotes non-detection and bypasses the channel. The symbol $\perp$ denotes detected contact with missing content. Layer probabilities may depend on $(H_t, a_t, \xi_t)$ and receiver $j$.
+Given $W_t=(H_t,a_t,\xi_t,D_t)$, specify a joint draw across all detected events and receivers. Write $V$ for the original input on one edge and suppress indices. Sequential sampling requires the following conditional law for the triple on that edge,
+\[
+ \Pr(x=\alpha,u=\beta,y=v\mid W_t)
+ =M_{\rm out}(V,\alpha)\,M_{\rm base}(\alpha,\beta)\,M_{\rm in}(\beta,v).
+\]
+Each matrix retains its conditioning on $(H_t,a_t,\xi_t)$. Summing over the intermediates gives the ordered product for $V\to x\to u\to y$. Identical inputs and expression matrices allow either shared or independent expression draws. Decoding that changes one interpretation according to other incoming items may require a separate joint reception kernel.
 \end{definition}
 
 \begin{definition}[Resource accounting and history update]
-Write $z=(\xi_t,D_t,y_t)$. Given history $h$ and joint action $a$, let $L_t(dz\mid h,a)$ denote the joint law induced by the shock, joint detection and three-layer sampling. If only the edge marginals are given, a coupling must also be specified. Let $g_i$ denote the net resource change excluding action costs. Define
+Write $z=(\xi_t,D_t,y_t)$. Given history $h$ and joint action $a$, let $L_t(dz\mid h,a)$ denote the joint law induced by the shock, joint detection and three-layer sampling. Specify the joint law of shock and detection vector given $(h,a)$ and the conditional coupling across events and edges, then sum over $x,u$. Let $g_i$ denote the net resource change excluding action costs. Define
 \begin{align*}
  b_{i,t+1}&=[b_{it}-c_i(a_{it},I_{it})+g_i(H_t,a_t,z)]_+,\\
  H_{t+1}&=F_t(H_t,a_t,z)=H_t\oplus(a_t,D_t,y_t,b_{t+1},\xi_t).
 \end{align*}
-Here $\oplus$ denotes appending to the history. For any measurable set of histories $B$, the following derived notation denotes the one-step transition kernel
+Here $\oplus$ appends to the history. The positive part applies at settlement and cannot authorize overspending. Retaining $x,u$ for audit or later use requires an explicit extension of the history and separate access rules. For any measurable set of histories $B$, the one-step kernel is
 \[
  K_t(B\mid h,a):=\int \mathbf 1_B(F_t(h,a,z))\,L_t(dz\mid h,a).
 \]
@@ -120,30 +137,30 @@ The preceding rules determine $K_t$ uniquely. No separate specification is requi
 \section{Identification, Reduction, and Equilibrium Bounds}
 
 \begin{definition}[Observational equivalence and identifiability]
-Here $u$ denotes the original channel input, distinct from the intermediate symbol $u_{ij,t}$. Let $\mathcal S$ be the common input support among detected events. Fix the observational $\sigma$-algebra generated by $(u,y)$. On detection ($D_{ij,t}=1$, equivalently $y\ne\emptyset$), parameterizations $\theta,\theta'$ are observationally equivalent, written $\theta\sim\theta'$, if and only if
+Fix an edge and period. Let $\mathcal S$ be the common support of the original input $V$ among detected events. Compare only the end-to-end conditional laws. On detection ($D_{ij,t}=1$, equivalently $y\ne\emptyset$), write $\theta\sim\theta^\prime$ for conditional observational equivalence if and only if
 \[
-\Pr_\theta(y = v \mid u, D_{ij,t} = 1) = \Pr_{\theta'}(y = v \mid u, D_{ij,t} = 1), \qquad u\in\mathcal S,\ v\in\mathcal Y.
+\Pr_\theta(y=v\mid V=w,D_{ij,t}=1)=\Pr_{\theta^\prime}(y=v\mid V=w,D_{ij,t}=1),\quad w\in\mathcal S,\ v\in\mathcal Y.
 \]
-A functional $\psi(\theta)$ is identifiable exactly when $\theta \sim \theta' \Rightarrow \psi(\theta) = \psi(\theta')$. An intervention $do(\cdot)$ acts directly on a model component, as in $do(M_{\mathrm{out}} \leftarrow M'_{\mathrm{out}})$ or $do(\Phi_{it} \leftarrow \Phi'_{it})$. It is identifiable if and only if every pair $\theta \sim \theta'$ satisfies $\Pr_\theta(y \mid u, do) = \Pr_{\theta'}(y \mid u, do)$.
+Input frequencies and detection rates may differ. A functional $\psi(\theta)$ is identifiable exactly when $\theta \sim \theta' \Rightarrow \psi(\theta) = \psi(\theta')$. An intervention $do(\cdot)$ acts directly on a model component, as in $do(M_{\mathrm{out}} \leftarrow M'_{\mathrm{out}})$ or $do(\Phi_{it} \leftarrow \Phi'_{it})$. It is identifiable if and only if on the common post-intervention support every pair $\theta \sim \theta'$ satisfies $\Pr_\theta(y \mid V=w,D_{ij,t}=1,do) = \Pr_{\theta'}(y \mid V=w,D_{ij,t}=1,do)$.
 \end{definition}
 
 \begin{proposition}[Interventional non-identifiability]
-Fix an ordered pair, period, history, action profile and shock. Suppress their indices. Assume positive input support on the rows under comparison. Let $C = M_{\mathrm{out}} M_{\mathrm{base}} M_{\mathrm{in}}$ differ from the identity on at least one supported row. The decompositions
+Fix an ordered pair, period, history, action profile and shock, conditioning on detection. Suppress their indices. Assume positive input support on the rows under comparison. Let $C = M_{\mathrm{out}} M_{\mathrm{base}} M_{\mathrm{in}}$ differ from the identity on at least one supported row. The decompositions
 \[
 (C, I, I), \qquad (I, C, I), \qquad (I, I, C)
 \]
-induce the same conditional output law $\Pr(y = v \mid u, \cdot) = C(u, v)$ on each edge. The first distribution differs from the other two under $do(M_{\mathrm{out}} \leftarrow I)$.
+induce the same conditional output law $\Pr(y = v \mid V=w,D=1,\cdot) = C(w, v)$ on each edge. The first distribution differs from the other two under $do(M_{\mathrm{out}} \leftarrow I)$.
 \end{proposition}
 
 \begin{proof}
 Write the factors as $(M_1, M_2, M_3)$. The conditional law is the product $M_1 M_2 M_3$. Row stochasticity and associativity give
 \[CII = ICI = IIC = C,\]
-For every input $u$ and output $v$, all three laws equal $C(u, v)$. Observations $(u, y)$ identify only the supported rows of the product $C$. Under the first-layer intervention $do(M_{\mathrm{out}} \leftarrow I)$, the composite kernels become, respectively,
+For every input $w$ and output $v$, all three laws equal $C(w, v)$. Observations $(V, y)$ identify only the supported rows of the product $C$. Under the first-layer intervention $do(M_{\mathrm{out}} \leftarrow I)$, the composite kernels become, respectively,
 \[III = I, \qquad ICI = C, \qquad IIC = C.\]
-Since $C \neq I$, some $(u, v)$ satisfies $I(u, v) \neq C(u, v)$. The first interventional law therefore differs from the other two.
+Since $C \neq I$, some $(w, v)$ satisfies $I(w, v) \neq C(w, v)$. The first interventional law therefore differs from the other two.
 \end{proof}
 
-With $\xi_t$ unobserved, detected samples identify only the conditional mean kernel $\mathbb{E}[C \mid H_t, a_t,D_{ij,t}=1]$ on rows with positive input support. The layer factors and unsupported rows remain unidentified.
+With only endpoints observed, the identified entries are $\mathbb E[C(w,v)\mid V=w,D_{ij,t}=1]$ on supported rows. Observed histories and actions permit further conditioning. Integration over unobserved shocks uses their corresponding conditional law and does not recover individual realizations or unsupported rows.
 
 \begin{proposition}[Expectation and matrix multiplication need not commute under a common shock]
 Let $M_1, M_2, M_3$ be random row-stochastic matrices measurable with respect to a common shock $\xi_t$. In general,
@@ -158,8 +175,8 @@ Construct the following matrices on two content symbols and extend them by the i
 \[\mathbb{E}[M_1]\,\mathbb{E}[M_2]\,\mathbb{E}[M_3] = \frac{1}{4}(I + S)^2 = \frac{1}{2}(I + S) \neq I.\]
 \end{proof}
 
-\begin{proposition}[Distribution-preserving reduction]
-Fix a strategy profile in a finite discrete model. Let $Z_t = g_t(H_t)$ be the retained record and $Y$ the terminal target. The law of $Y$ can be propagated using only $Z_t$ under the following sufficient conditions.
+\begin{proposition}[Distribution-preserving reduction]\label{prop:reduction}
+Fix a strategy profile in a finite discrete model. Let $Z_t = g_t(H_t)$ be the retained record and $Y$ the terminal target. Use the induced kernel $Q_t$ below in the reduced model. The following conditions suffice to propagate the law of $Y$ using only $Z_t$.
 \begin{enumerate}
 \item The reduced and original models agree on the initial law of $Z_0$.
 \item For reachable histories with $g_t(h) = g_t(h')$, denoted by $h, h'$, the conditional laws of $Z_{t+1}$ coincide.
@@ -178,7 +195,7 @@ Let $X$ take $0$ and $1$ with equal probabilities. The vectors $(X, X)$ and $(X,
 \[
 \Pr\bigl((X, X) = (0, 0)\bigr) = \frac{1}{2}, \qquad \Pr\bigl((X, 1 - X) = (0, 0)\bigr) = 0.
 \]
-Condition 2 of Proposition 3 therefore requires the full conditional law of the next record beyond its first moment.
+Condition 2 of Proposition~\ref{prop:reduction} therefore requires the full conditional law of the next record beyond its first moment.
 \end{definition}
 
 \begin{definition}[Approximate compression criterion]
@@ -225,165 +242,189 @@ Let $Z$ be a reduction of the information available to player $i$. Write $\Pi_i(
 \]
 \end{definition}
 
-\section{Implementation Checks and Out-of-Sample Robustness Tests}
+\section{From endpoint identification to intervention choice}
 
-\begin{definition}[Statistical gates]
-For a factor with degrees of freedom $d_1, d_2$, the ANOVA statistic and tail probability are
-\[
-F = \frac{\mathrm{MS}_{\mathrm{factor}}}{\mathrm{MS}_E}, \qquad p = 1 - F_{F_{d_1, d_2}}(F).
-\]
-Within a family of $m$ ordered $p$-values $p_{(1)} \le \dots \le p_{(m)}$, the Benjamini--Hochberg adjustment gives
-\[
-q_{(k)} = \min_{j \ge k} \frac{m}{j} p_{(j)}.
-\]
-For estimated effects $\hat{\theta}_k$, let $s_0 = 1.5\,\mathrm{median}_k |\hat{\theta}_k|$ and $\mathrm{PSE} = 1.5\,\mathrm{median}_{|\hat{\theta}_k| < 2.5 s_0} |\hat{\theta}_k|$. Lenth's test compares $|\hat{\theta}_k| / \mathrm{PSE}$ with its reference distribution. Tier-1 requires $|\hat{\theta}_k| > 10^{-4}$ and conventional $p$, adjusted $q$ and Lenth $p$ all below $0.01$. The main design uses 64 orthogonal Walsh rows and 4 center rows with 10 independent environmental matrix ensembles per row. The thresholds for a degenerate total sum of squares and a negligible effect are $10^{-6}$ and $10^{-4}$, respectively.
-\end{definition}
+We use design F and its follow-up checks in N36~\cite{n36}. Apart from the cited benchmark models, parameters are dimensionless choices for testing boundaries. Binary examples assume $D=1$ unless specified otherwise.
 
-\begin{definition}[Orthogonal design and curvature]
-Let $X \in \{-1, 1\}^{64 \times k}$ consist of Walsh--Hadamard columns satisfying $X^\top X = 64 I$. The vector $\beta$ contains the main effects. In a regular resolution IV design, main effects are separate from two-factor interactions, which may be aliased with one another. At resolution V, two-factor interactions are also mutually distinct. The candidate model is
+\paragraph{Value of locating the error.}
+Suppose three independent binary symmetric channels have flip rates $e_1,e_2,e_3$. For flip indicators $B_i$, the identity $\mathbb E[(-1)^{\sum_i B_i}]=\prod_i(1-2e_i)$ gives endpoint error
 \[
-y = \beta_0 + \sum_k \beta_k x_k + \sum_{k < l} \beta_{kl} x_k x_l + \epsilon.
+ d(e_1,e_2,e_3)=\frac{1-\prod_{i=1}^3(1-2e_i)}{2}.
 \]
-The four center rows $x = 0$ yield the curvature contrast
-\[
-\Delta_{\mathrm{curv}} = \hat{\gamma} = \overline{y}_{\mathrm{factorial}} - \overline{y}_{\mathrm{centre}},
-\]
-Only estimable contrasts are tested. Aliased columns identify only the corresponding linear combination of coefficients.
-\end{definition}
+Put equal prior mass on the three distinct permutations of $(1/4,1/20,1/20)$, independently of content. All three give $d=0.2975$. Paying $0.03$ halves one chosen rate. Error plus fee is $0.22625$ when the worst stage is selected and $0.31625$ otherwise. With only pre-intervention endpoints, any fixed choice yields expected loss $(0.22625+2\times0.31625)/3=0.28625$, below the cost of inaction. Learning the location for free saves another $0.06000$. The independent-flip calculation excludes the common shock above.
 
-\begin{definition}[Solver update and average strategy]
-At information set $I$ and legal action $a$, discounted CFR+ updates cumulative positive regret and the iteration strategy as follows.
+\paragraph{Coupling and selection.}
+For two receivers of the same $V$, let expression alone flip with probability $1/4$. Independent draws give disagreement $2(1/4)(3/4)=3/8$, while a shared draw gives zero. With detection marginals $0.8,0.6$ and joint detection $0.4,0.48,0.6$, the probability of at least one detection is $1,0.92,0.8$, respectively. In a separate example with balanced input and detection rates $0.8,0.2$ for $V=0,1$ respectively,
 \[
-R_{r+1}^+(I, a) = \max\bigl\{0,\, \lambda R_r^+(I, a) + \hat{g}_r(I, a)\bigr\}, \qquad \pi^{r+1}(a \mid I) \propto R_{r+1}^+(I, a).
+ \Pr(V=1\mid D=1)=0.2,\qquad \Pr(V=1\mid D=0)=0.8.
 \]
-If positive regrets sum to zero, the algorithm specifies a distribution over legal actions. For a positive sum of reach weights, the average strategy is
+The second posterior is usable only when the recipient knows the event schedule and can recognize an absence.
+
+\paragraph{Reception, timing and resources.}
+Encode each of two incoming items by one of $\emptyset,\perp,0,1$. Erasing both known contents on conflict changes only $(0,1),(1,0)$ among 16 ordered pairs. Holding the first item at $0$ and switching the second from $0$ to $1$ changes the first interpretation from $0$ to $\perp$. A fixed edge decoder with the same upstream conditioning cannot implement this extension. Later fusion can mimic some decisions but cannot rewrite the recorded interpretations. Separately, if only one player knows a fair bit, another guesses it with probability at most $1/2$ in the same period and with probability $1$ after authorized receipt of a noiseless private message next period. With balances $(4,3)$, only five multiplicity pairs $m,n\in\{0,1,2,3\}$ satisfy $2m+n\le4,\ m+2n\le3$.
+
+\subsection{Boundary checks against classical models}
+
+\paragraph{Majorities and individual purchases.}
+For an odd number $n$ of judgments that are conditionally independent and identically distributed given the truth, each correct with probability $p$, majority accuracy is $\Pr\{\mathrm{Bin}(n,p)>n/2\}$. At $n=3,p=0.8$ it is $0.896$, falling to $0.8$ for perfect copies. These are two joint laws. See Ladha~\cite{ladha} for other correlated votes. Given a binary prior $r$ and one symmetric observation of accuracy $p$, optimal accuracy after observing is
 \[
-\overline{\pi}(a \mid I) = \frac{\sum_r w_r\,\mathrm{reach}^{\pi^r}(I)\,\pi^r(a \mid I)}{\sum_r w_r\,\mathrm{reach}^{\pi^r}(I)},
+ B=\max\{rp,(1-r)(1-p)\}+\max\{r(1-p),(1-r)p\}.
 \]
-Unreached information sets require a separate fallback strategy. Full-tree enumeration eliminates trajectory sampling variance.
-\end{definition}
+With a unit reward for correctness, the highest acceptable price is $B-\max\{r,1-r\}$, zero for $r=0.8,p=0.6$. For $r\in\{0.5,0.8\},p\in\{0.6,0.9\}$, an additional independent flip at rate $0,0.2,0.5$ never improves accuracy. When signals can be ignored and there are no externalities, the decision maker can simulate the postprocessing. This is a finite Blackwell comparison~\cite{blackwell}.
 
-\begin{definition}[Out-of-sample drift probes]
-Let $q_m=Q_m-Q_0$ be the signed accuracy change in environment $m$. Use $|q_m|$ to define the local band $[0.005,0.02]$ and stress band $[0.03,0.08]$, with $n=50$ environments per band. For a fixed outcome coordinate, let $d_m$ denote the paired difference and $e_m$ its Monte Carlo standard error. Within each band, compute
+\paragraph{Strategic responses.}
+Two further checks concern analytical formulas in external models. In the uniform $[0,1]$ quadratic-loss example of Crawford and Sobel~\cite{cs}, the sender's ideal point exceeds the receiver's by $b$. Midpoint responses and sender indifference at boundaries make consecutive interval lengths increase by $4b$. The first of $n$ lengths must satisfy $1/n-2b(n-1)>0$. At $b=1/12$ at most two intervals are possible, with receiver loss $1/36$ for two. Selection of the finest partition is not assumed. In the continuum model of Morris and Shin~\cite{ms}, take a flat prior, independent Gaussian noise, private precision 1, public precision $a$ and complementarity $\rho$. The public weight is $w=a/(a+1-\rho)$ and mean squared error is $w^2/a+(1-w)^2$. At $\rho=0.75$, raising $a$ through $0.05,0.125,0.25$ gives errors $1.25,4/3,1.25$. Other agents adjust their actions, so the single-agent comparison no longer applies.
+
+\section{Costly observation and optimal stopping}\label{sec:stop}
+
+\subsection{Deriving the majority law from source groups}
+
+Let $H_0$ contain a fixed hidden bit $S$ with $\Pr(S=1)=r$. Here $n$ voters and $m$ sources correspond to columns \texttt{N,K}, distinct from alphabet size $K$. Each query uses one of $T$ hard allowances and costs $c$ in payoff. Here $T$ counts queries. A query, the resulting reports and the next decision occur in successive phases. Conditional on the truth, sources independently redraw judgments of accuracy $p$ on each query. Source $\ell$ sends one judgment to $g_\ell$ voters, with odd total $\sum_\ell g_\ell=n$. A final flip of probability $e$ is either independent for each voter or shared within a source. Flips are independent across sources and independent of judgments. Only the majority bit is revealed. The final decision maker cannot see individual votes, source labels or the truth.
+
+Individual accuracy is $s=p(1-e)+(1-p)e$ in both cases. The generating function for a group's correct count and the resulting majority accuracy are
+\begin{align}
+ G_g(z)&=\begin{cases}
+ p[e+(1-e)z]^g+(1-p)[1-e+ez]^g & \text{independent flips},\\
+ 1-s+sz^g & \text{shared flip},
+ \end{cases}\\
+ q&=\sum_{j>n/2}^{n}[z^j]\prod_{\ell=1}^m G_{g_\ell}(z).
+\end{align}
+The first case mixes two binomials according to source correctness. The second allows only all right or all wrong. The operator $[z^j]$ extracts a coefficient. Persistent errors across queries would invalidate the conditional independence used below.
+
+\subsection{Decision rule, comparisons and reduction}
+
+After $t$ majority bits with $k$ ones, let $a_{tk},b_{tk}$ denote joint probabilities of one ordered history with the two possible truths. Write $P_{tk}$ for the posterior probability of truth 1 and $h_{tk}$ for the probability of a 1 next.
+\begin{align*}
+ a_{tk}&=r q^k(1-q)^{t-k},& b_{tk}&=(1-r)(1-q)^k q^{t-k},\\
+ P_{tk}&=a_{tk}/(a_{tk}+b_{tk}),& h_{tk}&=P_{tk}q+(1-P_{tk})(1-q).
+\end{align*}
+On reachable histories, stopping pays $A_{tk}=\max(P_{tk},1-P_{tk})$. Choose the more likely bit, breaking ties toward 0. Set $J_{Tk}=A_{Tk}$ and for $t<T$ work backward,
+\begin{equation}\label{eq:stop}
+ J_{tk}=\max\{A_{tk},-c+h_{tk}J_{t+1,k+1}+(1-h_{tk})J_{t+1,k}\}.
+\end{equation}
+Ties favor stopping. The best payoff from fixing the query count $d$ in advance and the adaptive gain are
 \[
- r=\mathrm{corr}(q,d),\qquad
- \hat b=\frac{q^\top d}{q^\top q},\qquad
- \hat s=\frac{\sum_m |d_m|}{\sum_m |q_m|},\qquad
- R=\frac1n\sum_m |d_m|.
+ J_{\rm fix}=\max_{0\le d\le T}\left\{\sum_{k=0}^d \binom{d}{k}\max(a_{dk},b_{dk})-cd\right\},\qquad
+ \Delta=J_{00}-J_{\rm fix}.
 \]
-Correlation is undefined for a constant series. Directional consistency requires both slopes $\hat b$ to be nonzero and of the same sign. Each band must also satisfy
-\[
- |\hat b|>2\frac{\sqrt{\sum_m q_m^2 e_m^2}}{q^\top q},\qquad
- R>2\,\mathrm{SE}_{\mathrm{paired}},\qquad
- \mathrm{SE}_{\mathrm{paired}}=\frac{\sqrt{\sum_m e_m^2}}{n}.
-\]
-A separate unilateral degradation test uses 10 environments and perturbs only the specified channel direction.
-\end{definition}
+Every fixed schedule is feasible for an adaptive policy, so $\Delta\ge0$ with equality for $T=1$. A second comparison substitutes $q'=\Pr\{\mathrm{Bin}(n,s)>n/2\}$ for $q$ in~\eqref{eq:stop} to obtain policy $\pi'$, then evaluates it under the true $q$. Define the misspecification loss $R=J_{00}-\mathbb E_q^{\pi'}[\mathbf1\{\widehat S=S\}-c\tau]$, where $\tau$ counts queries.
 
-\begin{definition}[Four error components]
-Decompose implementation and inference errors as follows.
-\[(\Delta_{\mathrm{num}}, \Delta_{\mathrm{red}}, \Delta_{\mathrm{drift}}, \Delta_{\mathrm{stat}}).\]
-The component $\Delta_{\mathrm{num}}$ measures numerical discrepancy between tree enumeration and trajectory sampling. The component $\Delta_{\mathrm{red}}$ measures fixed-policy projection error via $\epsilon_{\mathrm{mean}}, \epsilon_{\mathrm{tail}}, \mathrm{KL}, \mathrm{TVD}$. The component $\Delta_{\mathrm{drift}}$ measures out-of-sample drift on paired evaluation paths, with criterion $\overline{|\Delta y_j|} > 2\,\mathrm{SE}_{\mathrm{paired}}$. The component $\Delta_{\mathrm{stat}}$ covers strategy approximation and Monte Carlo sampling error.
-\end{definition}
+Public histories of equal length and count induce identical posteriors, next-bit laws and feasible sets. Backward induction therefore requires only the true $q$ given the other task parameters. The layered representation adds no further decision value here. Parameters are known and estimation costs are excluded. This argument updates beliefs on public histories. To apply Proposition~\ref{prop:reduction} to terminal correctness, the analyst also retains $S$, stopping status, decision and charges in the reduced record. The decision maker still cannot read $S$.
 
-\begin{definition}[Exact consistency invariants]
-Let $\Delta_{\mathrm{tree}}$ be the maximum entrywise absolute difference between full-tree recursion and independent trajectory evaluation over the average strategy and four expected payoff coordinates. Let $\Delta_{\mathrm{wiring}}$ be the fraction of single-factor interventions that change the designated channel, $\Delta_{\mathrm{copula}}$ the maximum marginal error across copulas, $\Delta_{\mathrm{retrain}}$ the zero-drift retraining error under matched random streams, and $\sigma_{\max}$ the largest standard deviation across independent initializations. The checks for these experiments are
-\[\Delta_{\mathrm{tree}} = \Delta_{\mathrm{copula}} = \Delta_{\mathrm{retrain}} = 0, \qquad \Delta_{\mathrm{wiring}} = 1, \qquad \sigma_{\max} < 0.02,\]
-where $\Delta_{\mathrm{wiring}} = 1$ corresponds to the recorded pass counts $17/17$ and $29/29$. Zero-drift calibration, paired evaluation paths, evaluation streams independent of training and a shared kernel fix the evaluation protocol.
-\end{definition}
+\subsection{Four finite designs}
 
-\begin{definition}[Common random numbers]
-Let $X,X'$ be square-integrable measurements on the two branches. Every coupling preserving the two marginal laws satisfies
-\[
- \mathbb E[X'-X]=\mathbb E[X']-\mathbb E[X],\quad
- \mathrm{Var}(X'-X)=\mathrm{Var}(X')+\mathrm{Var}(X)-2\,\mathrm{Cov}(X',X).
-\]
-Only positive covariance reduces the variance of the difference relative to independent sampling.
-\end{definition}
-
-\begin{definition}[Scope of the experimental diagnostics]
-Zero-drift retraining checks consistency under a fixed computational protocol. Full-tree comparison checks agreement on the specified instance. The stability threshold across initializations in these experiments is $\sigma_{\max}<0.02$. Tier-1 screens effects against prespecified criteria. These checks cannot establish generalization to arbitrary new distributions or training budgets.
-\end{definition}
+Both flip mechanisms enter every design. The first three use equal groups. Parameter order below is $(n,m,p,e,c,r,T)$.
+\begin{itemize}
+\item Factorial design with $(\{9,27\},\{1,3\},\{0.65,0.9\},\{0.04,0.20\},\{0.005,0.04\},\{0.5,0.75\},\{3,9\})$.
+\item Price grid with $(27,3,0.8,0.12,c,0.5,9)$ and $c=0,0.001,\ldots,0.200$.
+\item Scale grid with $(\{9,27,81,243\},\{1,3,9\},0.8,0.12,0.01,0.5,\{1,3,9,27,81\})$.
+\item Held-out design with $(\{9,27,81\},\{3,5,9\},\{0.7,0.85\},\{0.07,0.17\},0.015,0.65,\{4,12\})$. Sizes are $(n-m+1,1,\ldots,1)$, including 16 all-singleton rows at $n=m=9$.
+\end{itemize}
 
 \begin{table}[htbp]
-\centering
-\caption{Statistical thresholds in the audit manifest.}
-\begin{tabularx}{0.85\textwidth}{X l}
+\centering\small
+\caption{Net payoff contrasts for stopping. Rows have equal weight within each design. Counts use a threshold of $0.005$ inclusive.}\label{tab:gain}
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
-Gate & Threshold \\
+Design & Rows & Mean $\Delta$ & Range of $\Delta$ & Count $\Delta$ & Mean $R$ & Count $R$ \\
 \midrule
-ANOVA total sum of squares & $\ge 10^{-6}$ \\
-ANOVA effect magnitude & $> 10^{-4}$ \\
-Tier-1 probabilities ($p$, $q$, Lenth $p$) & $< 0.01$ \\
-Monte Carlo standard error & $\le 0.002$ \\
-Exploitability upper bound & $\le 10^{-4}$ \\
-Maximum cross-check error & $\le 10^{-3}$ \\
-Minimum trajectory count & $65{,}536$ \\
-Minimum solve / anchor iterations & $120 / 160$ \\
-Normalized regret reduction & $\ge 0.85$ \\
-Local / stress drift bands & $[0.005, 0.02]$ / $[0.03, 0.08]$ \\
+Factorial & 256 & 0.013630 & $[0,0.046409]$ & 165 & 0.027192 & 153 \\
+Price & 402 & 0.009605 & $[0,0.046902]$ & 128 & 0.017589 & 130 \\
+Scale & 120 & 0.018260 & $[0,0.054642]$ & 96 & 0.055531 & 83 \\
+Held out & 144 & 0.031001 & $[0.006250,0.053403]$ & 144 & 0.060116 & 117 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:gain} covers 922 rows. On the price grid, $\Delta\ge0.005$ for $[0.002,0.060]$ with independent flips and $[0.002,0.070]$ with shared flips. These endpoints have only grid precision. In the scale design with $n=9,m=1$ and independent flips, raising $T$ from 9 to 81 leaves the best fixed horizon at 7 with value $0.895942$. Adaptive value rises from $0.928453$ to $0.935634$ and expected queries from $4.578$ to $4.863$. Extra capacity allows continued purchases only on histories that still warrant them.
+
+In the factorial design the intercept and all products of the eight $\pm1$ columns form an orthogonal basis of rank 256 with no residual degrees of freedom. Coding higher levels and sharing as positive, subtract mean $\Delta$ for negative products from that for positive products. The contrasts for sources by sharing, voters by sharing and price by allowance are $0.000927,0.000510,-0.000611$ respectively, all below threshold. These finite parameter combinations do not support population frequencies or significance inference.
+
+\subsection{Equilibrium bounds in an eight-player commitment game}
+
+In a supplementary design, 4 or 8 eligible players simultaneously commit to investigate every period or never. Each period has a fresh fair bit. Each investigator spends $(1,1)$ and pays price $c$ per period. Initial balances are $(14,14)$ for 8 periods and $(28,28)$ for 16. With $k>0$ investigators, all copy one judgment with probability $\lambda$ and otherwise draw independently, each with accuracy $p$. Public majority rule breaks ties fairly. For $B_k\sim\mathrm{Bin}(k,p)$,
+\[
+ A(0)=1/2,\qquad
+ A(k)=\lambda p+(1-\lambda)\left[\Pr(B_k>k/2)+\tfrac12\Pr(B_k=k/2)\right]\quad(k>0).
+\]
+Each player's average payoff is $A(k)$ less that player's own fee, giving per-capita welfare $A(k)-kc/8$. Crossing $p\in\{0.7,0.9\},\lambda\in\{0,0.8\},c\in\{0.02,0.10\}$ gives 32 cases. Enumerate labeled commitments and minimize and maximize expected welfare over distributions with nonpositive ex ante deviation gains. With all eight eligible and $p=0.7,\lambda=0,c=0.10$, exactly one player investigates in each pure equilibrium. Unrestricted welfare peaks at $0.786464$ and coarse correlated equilibrium welfare ranges over $[0.600000,0.727365]$. Average payoffs coincide across horizons because commitments are stationary and budgets suffice. This conclusion concerns full-horizon commitments only.
+
+\section{Interpreting scenarios and checking the engine}\label{sec:engine}
+
+Table~\ref{tab:map} translates scenario terms into the preceding objects. A role name alone leaves feasibility, observations and settlement unspecified.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Examples of formal interpretations of scenario terms.}\label{tab:map}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+Scenario term & Required objects or comparison \\
+\midrule
+Initiate an inquiry or a block & $\mathcal A_{it}(I_{it})$ lists available requests. Balances $b_{it}$ and costs $c_i$ restrict $F_{it}$. Execution rules given the joint action determine whether a block succeeds.\\
+\addlinespace
+Read access & $D$ determines detection, the channel determines $y$, and $\Phi_{it}$ determines which records the player can read and when.\\
+\addlinespace
+Reporting options & The policy $\pi_{it}$ selects a legal message in $F_{it}$, generating $V$. Expression $M_{\rm out}$ and recipient decoding $M_{\rm in}$ have separate conditional laws.\\
+\addlinespace
+Submission and effect & The joint action $a_t$ records submissions. Specify when they take effect through detection, processing or settlement and the record appended by $F_t$.\\
+\addlinespace
+Preferences and influence & $s_i$ specifies preferences. Measure influence on a stated outcome $Y$ by $\mathbb E_{\pi}^{do(R_1)}Y-\mathbb E_{\pi}^{do(R_0)}Y$ for two rules $R_1,R_0$. A fixed policy must be feasible under both. Report any reoptimization separately.\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\begin{table}[htbp]
-\centering
-\caption{Cross-scenario verification invariants. NR denotes an unreported measurement. Both scenarios use per-batch training budgets.}
-\small
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X >{\centering\arraybackslash}p{2.8cm} >{\centering\arraybackslash}p{3.8cm}}
-\toprule
-Invariant & Peer ($N=8, T=8$) & Hierarchy ($N=8, T=16$) \\
-\midrule
-Maximum absolute tree--trajectory discrepancy ($N=T=K=3$, 1,093 nodes, 91 information sets, 729 leaves, 200 iterations) & $0.0$ & NR \\
-\addlinespace[0.35em]
-Factor wiring pass rate & $17/17$ & $29/29$ \\
-\addlinespace[0.35em]
-Resource overdraft rate & NR & NR \\
-\addlinespace[0.35em]
-Maximum Fr\'echet marginal error (16 rows, fixed marginals) & $0.0$ & $0.0$ \\
-\addlinespace[0.35em]
-Zero-drift retraining error at fixed budget & $0.0$ & $0.0$ \\
-\addlinespace[0.35em]
-Maximum standard deviation across independent initializations (alarm threshold $0.02$) & NR & $0.00090$ \\
-\addlinespace[0.35em]
-Global Dirichlet drift (50 environments per band), fraction of coordinates exceeding $2\,\mathrm{SE}_{\mathrm{paired}}$ & $4/4$ & $4/4$ \\
-\addlinespace[0.35em]
-Tier-1 hits for \texttt{joint\_det\_corr} in the archived tests & $0$ & NR \\
-\bottomrule
-\end{tabularx}
-\end{table}
+\paragraph{Solve before execution.}
+The N36-R binary fault example uses a balanced prior and equal loss $L>0$ for a missed or unnecessary repair. Choose the route before observation and decide from the authorized bit afterwards. The budget is 2 at a price of $0.065$ per unit. Local and expert routes consume 1 and 2 units with accuracies $0.76,0.94$. Minimum expected loss is
+\[
+ \min\{\underbrace{0.50L}_{\rm stop},\quad
+ \underbrace{0.24L+0.065}_{\rm local},\quad
+ \underbrace{0.06L+0.130}_{\rm expert}\}.
+\]
+The switches occur at $L=0.25$ and $L=0.065/0.18$, with ties at the boundaries. Thus $L=0.30$ selects local and $L=0.40$ still selects expert, with losses $0.137,0.154$ respectively. The latter corrects an arithmetic error in the initial prediction.
 
-\section{Scenario Tuples and Artifact Manifest}
+\paragraph{Scope of the public engine checks.}
+Public \texttt{megumi-engine 1.1.0}~\cite{sdk} executes only supported subcases. With $V=1$, all eight combinations of identity and certain flip match flip parity. Non-detection yields no receipt and detected contact without disclosure gives $\perp$. Starting from $(4,3)$ and spending $(2,1),(1,2)$ leaves $(1,0)$ with only idle feasible. The routing example also checks that the unused route has no readable receipt.
 
-\begin{definition}[Scenario protocol]
-\raggedright The archived experiments below use the scenario protocol $\mathcal{P} = \langle \mathcal{S}, \mathcal{E}, C, \Theta \rangle$. Here $\mathcal{S}$ partitions $\mathcal{N}$ into groups sharing strategies, $\mathcal{E}$ fixes the directed edge order, $C$ is the cost tensor and $\Theta$ the terminal operator. The shared kernel fixes the three transition layers, resource accounting and counterfactual replay. Only these declarations enter through $\mathcal{P}$. The conditional disclosure rate $q \in [0, 1]$ parameterizes a row-stochastic matrix on $\mathcal{Y}$. Each content symbol transitions to the absorbing state $\perp$ with probability $1 - q$.
-\end{definition}
+Across seeds $360000$ through $360511$, explicit shared expression and independent final flips yield disagreements of $0/512,204/512$ against probabilities $0,3/8$. The initial assertion failed when shared expression was omitted. A subsequent diagnostic of default expression gave $176/512$. These counts check observable outcomes only. They cannot directly validate latent $x,u$, arbitrary joint decoding or equilibrium computation.
 
-\begin{definition}[Peer]
-Let $\mathcal{T}_P = \langle \mathcal{N}, 8, \mathcal{A}_i, b_{i0}, c_i, g_i, U_i(H_T) \rangle$, with $\vert{}\mathcal{N}\vert{} = 8$, $K = 4$, $\vert{}\mathcal{A}_i\vert{} = 5$ and $b_{i0} = (14, 14)$. Costs are two-dimensional and ties split equally. The terminal outcome $U_i(H_T)$ has four coordinates $(u_{\mathrm{win}}, u_{\mathrm{res}}, u_{\mathrm{stab}}, u_{\mathrm{distract}})$. Symmetric players share strategy groups. The baseline specifies 56 ordered pairs and 168 transition matrices.
-\end{definition}
-\begin{definition}[Hierarchy]
-Let $\mathcal{T}_H = \langle \mathcal{N}, 16, \mathcal{A}_i, b_{i0}, c_i, g_i, U_i(H_T) \rangle$, with $\vert{}\mathcal{N}\vert{} = 8$, $\vert{}\mathcal{A}_i\vert{} = 5$ and a cost tensor for four groups. The initial balance $b_{i0}$ is proportional to the horizon-scaled maximum cost. The terminal outcome has five coordinates $(u_{\mathrm{merit}}, u_{\mathrm{res}}, u_{\mathrm{trust}}, u_{\mathrm{escalation}}, u_{\mathrm{conceal}})$ and auxiliary diagnostics.
-\end{definition}
+\section{Conclusion}
 
-\begin{table}[htbp]
-\centering
-\caption{Reproduction and audit index. SHA-256 fields in each \texttt{audit\_manifest.json} bind the engine, scripts and archived records. Reruns write only to \texttt{reruns/}.}
-\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.2cm} >{\raggedright\arraybackslash}X}
-\toprule
-Item & Value / path \\
-\midrule
-Master seed & \texttt{20261215} \\
-Main design & 64 Walsh rows and 4 center rows, 10 ensembles per row \\
-Evaluation & $65{,}536$ trajectories with independent evaluation streams \\
-Training budget & Per batch as archived for Peer and Hierarchy \\
-Repository & \url{https://github.com/qy-777/megumi} \\
-Archive tag & \texttt{v2026.12.16} at commit \texttt{d8651875} \\
-Audit paths under \texttt{results/} & \texttt{megumi\_n8\_t8/}: \texttt{audit\_manifest.json}, \texttt{crosscheck\_details.json}, \texttt{baseline\_diagnostics.json}, \texttt{suite\_d\_copula\_check.json} \\
-& \texttt{megumi\_n8\_t8\_ext/}: \texttt{audit\_manifest.json} \\
-& \texttt{bureaucracy\_n8\_t16/}: \texttt{audit\_manifest.json} \\
-\bottomrule
-\end{tabularx}
-\end{table}
+The best repair depends on where distortion occurs. Optimal stopping here can use the true majority law alone. These decisions require different information. Even at equal individual accuracy, shared sources can change majority reliability and hence the value of another purchase. Given a joint law and feasible actions, derive the distribution needed for the decision and test execution against observables. The finite results give no performance guarantee for unknown structures.
 
+\appendix
+\section{Replication and version notes}
+
+Extract \texttt{MEGUMI-N36-replication.zip} from~\cite{n36} and install dependencies in an isolated environment following \texttt{README.txt}. From the extracted root run
+\begin{verbatim}
+python -I -B -X utf8 reproduce.py
+\end{verbatim}
+The original environment used Windows x64, CPython 3.13.12, NumPy 2.5.5 and SciPy 1.18.1. Keep assertions enabled. To regenerate only the basic mathematical tables without the engine, use a fresh output directory.
+\begin{verbatim}
+python -I N36/F/run.py fresh
+python -I N36/F/verify.py fresh
+python -I N36/F/coalition.py fresh
+\end{verbatim}
+
+In \texttt{initial/F/}, \texttt{examples.csv} reports rational examples and \texttt{talk.csv} and \texttt{coord.csv} report strategic responses. Table~\ref{tab:gain} uses columns \texttt{gain} and \texttt{regret} in \texttt{factorial.csv}, \texttt{curve.csv}, \texttt{scale.csv} and \texttt{hold.csv} in that order. Supplements are in \texttt{cce.csv} and \texttt{discovery.csv}. See \texttt{initial/witness.json} and \texttt{followup/physical.json} for engine checks and \texttt{N36-R/F-errata.md} for notation and corrections.
+
+The verifier enumerates subsets of correct sources, checks 922 rows using unnormalized history masses and independently reprices misspecified policies in the factorial and held-out designs. For the factorial design, HiGHS additionally minimizes the initial value subject to linear bounds covering stopping and continuation. For unnormalized value $Z_{tk}$ per ordered history, minimize $Z_{00}$ subject to
+\[
+ Z_{tk}\ge\max(a_{tk},b_{tk}),\qquad
+ Z_{tk}\ge Z_{t+1,k}+Z_{t+1,k+1}-c(a_{tk}+b_{tk})\quad(t<T).
+\]
+The first constraint applies at all dates. Tolerances are $10^{-9}$ for the main comparisons and $10^{-7}$ for linear programming checks.
+
+\paragraph{Relation to version 4.}
+This revision uses $V$ consistently for original input and reserves $u$ for the received value before decoding. In Table 3 of version 4~\cite{v4}, the Peer wiring count $17/17$ came from extended tests. The ordinary count was $14/14$ and overdrafts were unreported. The \href{https://github.com/qy-777/megumi/tree/d86518753574ec260aa4f5248867c6bcec9f17fe}{archival snapshot} in Table 4 does not fully match the executed sources. The differing ordinary Peer files trace to an \href{https://github.com/qy-777/megumi/tree/eea99410ee0f4eb8381f6a2fe32bcc06b22f5d74}{earlier commit}. Those tests cannot establish per-event expression sharing, itemized budget compliance or agreement with the current engine. This revision uses separately defined finite designs without rerunning earlier training.
+
+\clearpage
+\begin{thebibliography}{9}
+\bibitem{n36} S. Wu (2026). \emph{Bypassing an Evidence Gate Can Raise or Lower Welfare in MEGUMI}. Zenodo. \url{https://doi.org/10.5281/zenodo.25439278}.
+\bibitem{ladha} K. K. Ladha (1995). \href{https://doi.org/10.1016/0167-2681(94)00068-P}{Information pooling through majority-rule voting: Condorcet's jury theorem with correlated votes}. \emph{Journal of Economic Behavior \& Organization} 26, 353--372.
+\bibitem{blackwell} D. Blackwell (1953). \href{https://doi.org/10.1214/aoms/1177729032}{Equivalent comparisons of experiments}. \emph{Annals of Mathematical Statistics} 24, 265--272.
+\bibitem{cs} V. P. Crawford and J. Sobel (1982). \href{https://www.jstor.org/stable/1913390}{Strategic information transmission}. \emph{Econometrica} 50, 1431--1451.
+\bibitem{ms} S. Morris and H. S. Shin (2002). \href{https://doi.org/10.1257/000282802762024610}{Social value of public information}. \emph{American Economic Review} 92, 1521--1534.
+\bibitem{sdk} S. Wu (2026). \href{https://github.com/qy-777/megumi/releases/tag/engine-v1.1.0}{\emph{MEGUMI engine}, version 1.1.0}. GitHub.
+\bibitem{v4} S. Wu (2026). \emph{MEGUMI: Modeling Encounters as Games Under Multilayer Interference}, v4. Zenodo. \url{https://doi.org/10.5281/zenodo.25300726}.
+\end{thebibliography}
 \end{document}
