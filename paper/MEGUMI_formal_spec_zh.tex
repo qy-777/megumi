@@ -136,28 +136,33 @@ $K_t$ 由上述规则唯一确定，无须另行指定。令 $\pi_t$ 表示联�
 
 \section{识别、约简与均衡界}
 
-\begin{definition}[观测等价与可识别性]
-固定一条边与一个决策期。令 $\mathcal S$ 为已发现事件中原始输入 $V$ 的共同支撑。只比较端到端条件律。发现时（$D_{ij,t}=1$，等价于 $y\ne\emptyset$），称 $\theta,\theta^\prime$ 条件观测等价，记为 $\theta\sim\theta^\prime$，当且仅当
+\begin{definition}[观测等价与可识别性]\label{def:ident}
+固定一条边、一个决策期及待比较的整个模型类，记 $D=D_{ij,t}$。固定非空输入集 $\mathcal S$，使每个模型对所有 $w\in\mathcal S$ 均有 $\Pr_\theta(V=w,D=1)>0$。只比较已发现事件的端到端条件律。称 $\theta,\theta'$ 条件观测等价，记为 $\theta\sim\theta'$，当且仅当
 \[
-\Pr_\theta(y=v\mid V=w,D_{ij,t}=1)=\Pr_{\theta^\prime}(y=v\mid V=w,D_{ij,t}=1),\quad w\in\mathcal S,\ v\in\mathcal Y.
+\Pr_\theta(y=v\mid V=w,D=1)=\Pr_{\theta^\prime}(y=v\mid V=w,D=1),\quad w\in\mathcal S,\ v\in\mathcal Y.
 \]
-这一定义不要求输入边缘或发现频率相同。泛函 $\psi(\theta)$ 可识别当且仅当 $\theta \sim \theta' \Rightarrow \psi(\theta) = \psi(\theta')$；干预 $do(\cdot)$ 直接作用于模型组件（如 $do(M_{\mathrm{out}} \leftarrow M'_{\mathrm{out}})$、$do(\Phi_{it} \leftarrow \Phi'_{it})$），其可识别当且仅当在干预后共同支撑上对所有 $\theta \sim \theta'$ 有 $\Pr_\theta(y \mid V=w,D_{ij,t}=1,do) = \Pr_{\theta'}(y \mid V=w,D_{ij,t}=1,do)$。
+输入边缘和发现频率可以不同。泛函 $\psi$ 可识别当且仅当 $\theta\sim\theta'\Rightarrow\psi(\theta)=\psi(\theta')$。干预 $d$ 直接替换模型组件，如 $do(M_{\rm out}\leftarrow I)$ 或 $do(\Phi_{it}\leftarrow\Phi'_{it})$。记干预后的概率为 $\Pr_\theta^d$，另固定对整个模型类满足上述正概率条件的非空干预后输入集 $\mathcal S_d$。条件响应可识别当且仅当
+\[
+ \theta\sim\theta'\ \Longrightarrow\
+ \Pr_\theta^d(y\mid V=w,D=1)=\Pr_{\theta'}^d(y\mid V=w,D=1)
+ \quad(w\in\mathcal S_d).
+\]
 \end{definition}
 
-\begin{proposition}[干预不可识别性]
-固定有序对、时期、历史、联合动作与冲击，条件于发现，略去相应下标。设输入在待比较的行上有正支撑，$C = M_{\mathrm{out}} M_{\mathrm{base}} M_{\mathrm{in}}$ 在某一受支持的行上异于单位矩阵。三个分解
+\begin{proposition}[干预后条件响应的不可识别性]
+固定有序对、时期、历史、联合行动和冲击，条件于发现。对该情境的实际输入 $w=V_{ij}(a_{it})$，设 $C=M_{\rm out}M_{\rm base}M_{\rm in}$ 满足 $C(w,\cdot)\ne I(w,\cdot)$。三个分解
 \[
 (C, I, I), \qquad (I, C, I), \qquad (I, I, C)
 \]
-诱导相同的单边输出条件律 $\Pr(y = v \mid V=w,D=1,\cdot) = C(w, v)$，但在干预 $do(M_{\mathrm{out}} \leftarrow I)$ 下第一个分解与另两个分解的分布不同。
+在该边上均诱导条件律 $C(w,\cdot)$。干预 $do(M_{\rm out}\leftarrow I)$ 后，第一个分解的条件响应与另两个不同。
 \end{proposition}
 
 \begin{proof}
-记一般分解为 $(M_1, M_2, M_3)$。复合条件律为矩阵乘积 $M_1 M_2 M_3$；由行随机性与结合律，
-\[CII = ICI = IIC = C,\]
-故对任意输入 $w$ 与输出 $v$，三者均诱导相同的条件律 $C(w, v)$，观测 $(V, y)$ 仅识别乘积 $C$ 在支撑集上的行。施加第一层干预 $do(M_{\mathrm{out}} \leftarrow I)$ 后，三者的复合核依次变为
+由三层顺序抽样与矩阵乘法结合律，
+\[CII = ICI = IIC = C.\]
+替换第一层后，复合核依次为
 \[III = I, \qquad ICI = C, \qquad IIC = C.\]
-由 $C \neq I$，存在 $(w, v)$ 使 $I(w, v) \neq C(w, v)$，故第一个分解的干预分布异于其余两个。
+由假设，该支撑行的响应不同。取单时期、情境固定、必然发现的三个模型，令 $\mathcal S=\mathcal S_d=\{w\}$，即得定义~\ref{def:ident} 的反例。
 \end{proof}
 
 若只观测端点，支撑行上识别的是 $\mathbb E[C(w,v)\mid V=w,D_{ij,t}=1]$。若还观测到历史和行动，可再以二者为条件。未观测的冲击按相应条件分布积分，不能由此恢复其逐次实现或无支撑的行。
@@ -261,7 +266,7 @@ e_i(\hat{\mu}) = \frac{\overline{R}_i}{W}, \qquad \overline{R}_i \le \sum_r w_r 
 只有在接收者知道事件时钟、能够辨认缺席时，第二个后验才可用于决策。
 
 \paragraph{接收、时序与资源。}
-将两件输入各记为 $\emptyset,\perp,0,1$ 之一。若两件已知内容冲突就同时擦除，则 16 个有序对仅 $(0,1),(1,0)$ 触发。固定第一件为 $0$，第二件从 $0$ 变为 $1$ 就使第一件理解从 $0$ 变为 $\perp$。在相同上游条件下，固定逐边解码矩阵无法实现这一扩展。事后融合能模拟某些决策，无法改写已记录的理解。另设甲独知一个公平位，乙在同一期猜中概率至多 $1/2$，下一期获准读取甲的无噪私信后为 $1$。若余额为 $(4,3)$，两类行动重数 $m,n\in\{0,1,2,3\}$，满足 $2m+n\le4,\ m+2n\le3$ 的组合仅五个。
+将两件输入各记为 $\emptyset,\perp,0,1$ 之一。若两件已知内容冲突就同时擦除，则 16 个有序对仅 $(0,1),(1,0)$ 触发。固定第一件为 $0$，第二件从 $0$ 变为 $1$ 就使第一件理解从 $0$ 变为 $\perp$。在相同上游条件下，固定逐边解码矩阵无法实现这一扩展。事后融合能模拟某些决策，无法改写已记录的理解。另设甲如实发送一个公平位。乙本期的决策信息与随机化合在一起独立于该位，故本期猜中概率为 $1/2$。若乙下期决策前必然收到且获准读取无噪私信，最优正确率为 $1$。若余额为 $(4,3)$，两类行动重数 $m,n\in\{0,1,2,3\}$，满足 $2m+n\le4,\ m+2n\le3$ 的组合仅五个。
 
 \subsection{经典模型的边界检验}
 

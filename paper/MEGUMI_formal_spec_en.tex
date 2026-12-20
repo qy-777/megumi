@@ -136,28 +136,33 @@ The preceding rules determine $K_t$ uniquely. No separate specification is requi
 
 \section{Identification, Reduction, and Equilibrium Bounds}
 
-\begin{definition}[Observational equivalence and identifiability]
-Fix an edge and period. Let $\mathcal S$ be the common support of the original input $V$ among detected events. Compare only the end-to-end conditional laws. On detection ($D_{ij,t}=1$, equivalently $y\ne\emptyset$), write $\theta\sim\theta^\prime$ for conditional observational equivalence if and only if
+\begin{definition}[Observational equivalence and identifiability]\label{def:ident}
+Fix an edge, a period and a model class. Write $D=D_{ij,t}$. Fix a nonempty input set $\mathcal S$ such that $\Pr_\theta(V=w,D=1)>0$ for every model in the class and every $w\in\mathcal S$. Compare only the end-to-end conditional laws on detection. Write $\theta\sim\theta'$ for conditional observational equivalence if and only if
 \[
-\Pr_\theta(y=v\mid V=w,D_{ij,t}=1)=\Pr_{\theta^\prime}(y=v\mid V=w,D_{ij,t}=1),\quad w\in\mathcal S,\ v\in\mathcal Y.
+\Pr_\theta(y=v\mid V=w,D=1)=\Pr_{\theta^\prime}(y=v\mid V=w,D=1),\quad w\in\mathcal S,\ v\in\mathcal Y.
 \]
-Input frequencies and detection rates may differ. A functional $\psi(\theta)$ is identifiable exactly when $\theta \sim \theta' \Rightarrow \psi(\theta) = \psi(\theta')$. An intervention $do(\cdot)$ acts directly on a model component, as in $do(M_{\mathrm{out}} \leftarrow M'_{\mathrm{out}})$ or $do(\Phi_{it} \leftarrow \Phi'_{it})$. It is identifiable if and only if on the common post-intervention support every pair $\theta \sim \theta'$ satisfies $\Pr_\theta(y \mid V=w,D_{ij,t}=1,do) = \Pr_{\theta'}(y \mid V=w,D_{ij,t}=1,do)$.
+Input frequencies and detection rates may differ. A functional $\psi$ is identifiable exactly when $\theta\sim\theta'\Rightarrow\psi(\theta)=\psi(\theta')$. An intervention $d$ replaces a component, as in $do(M_{\rm out}\leftarrow I)$ or $do(\Phi_{it}\leftarrow\Phi'_{it})$. Write $\Pr_\theta^d$ for the resulting law. Fix a nonempty $\mathcal S_d$ satisfying the same positivity requirement across the class after intervention. The conditional response is identifiable if and only if
+\[
+ \theta\sim\theta'\ \Longrightarrow\
+ \Pr_\theta^d(y\mid V=w,D=1)=\Pr_{\theta'}^d(y\mid V=w,D=1)
+ \quad(w\in\mathcal S_d).
+\]
 \end{definition}
 
-\begin{proposition}[Interventional non-identifiability]
-Fix an ordered pair, period, history, action profile and shock, conditioning on detection. Suppress their indices. Assume positive input support on the rows under comparison. Let $C = M_{\mathrm{out}} M_{\mathrm{base}} M_{\mathrm{in}}$ differ from the identity on at least one supported row. The decompositions
+\begin{proposition}[Non-identifiability of the conditional response to intervention]
+Fix an ordered pair, period, history, action profile and shock, conditioning on detection. For the actual input $w=V_{ij}(a_{it})$ in this context, suppose $C=M_{\rm out}M_{\rm base}M_{\rm in}$ satisfies $C(w,\cdot)\ne I(w,\cdot)$. The decompositions
 \[
 (C, I, I), \qquad (I, C, I), \qquad (I, I, C)
 \]
-induce the same conditional output law $\Pr(y = v \mid V=w,D=1,\cdot) = C(w, v)$ on each edge. The first distribution differs from the other two under $do(M_{\mathrm{out}} \leftarrow I)$.
+induce the same conditional law $C(w,\cdot)$ on this edge. Under $do(M_{\rm out}\leftarrow I)$, the first conditional response differs from the other two.
 \end{proposition}
 
 \begin{proof}
-Write the factors as $(M_1, M_2, M_3)$. The conditional law is the product $M_1 M_2 M_3$. Row stochasticity and associativity give
-\[CII = ICI = IIC = C,\]
-For every input $w$ and output $v$, all three laws equal $C(w, v)$. Observations $(V, y)$ identify only the supported rows of the product $C$. Under the first-layer intervention $do(M_{\mathrm{out}} \leftarrow I)$, the composite kernels become, respectively,
+Sequential sampling and associativity give
+\[CII = ICI = IIC = C.\]
+Replacing the first stage gives, respectively,
 \[III = I, \qquad ICI = C, \qquad IIC = C.\]
-Since $C \neq I$, some $(w, v)$ satisfies $I(w, v) \neq C(w, v)$. The first interventional law therefore differs from the other two.
+The responses differ on the supported row by assumption. Three one-period models with this fixed context, certain detection and $\mathcal S=\mathcal S_d=\{w\}$ give a counterexample to identification under Definition~\ref{def:ident}.
 \end{proof}
 
 With only endpoints observed, the identified entries are $\mathbb E[C(w,v)\mid V=w,D_{ij,t}=1]$ on supported rows. Observed histories and actions permit further conditioning. Integration over unobserved shocks uses their corresponding conditional law and does not recover individual realizations or unsupported rows.
@@ -261,7 +266,7 @@ For two receivers of the same $V$, let expression alone flip with probability $1
 The second posterior is usable only when the recipient knows the event schedule and can recognize an absence.
 
 \paragraph{Reception, timing and resources.}
-Encode each of two incoming items by one of $\emptyset,\perp,0,1$. Erasing both known contents on conflict changes only $(0,1),(1,0)$ among 16 ordered pairs. Holding the first item at $0$ and switching the second from $0$ to $1$ changes the first interpretation from $0$ to $\perp$. A fixed edge decoder with the same upstream conditioning cannot implement this extension. Later fusion can mimic some decisions but cannot rewrite the recorded interpretations. Separately, if only one player knows a fair bit, another guesses it with probability at most $1/2$ in the same period and with probability $1$ after authorized receipt of a noiseless private message next period. With balances $(4,3)$, only five multiplicity pairs $m,n\in\{0,1,2,3\}$ satisfy $2m+n\le4,\ m+2n\le3$.
+Encode each of two incoming items by one of $\emptyset,\perp,0,1$. Erasing both known contents on conflict changes only $(0,1),(1,0)$ among 16 ordered pairs. Holding the first item at $0$ and switching the second from $0$ to $1$ changes the first interpretation from $0$ to $\perp$. A fixed edge decoder with the same upstream conditioning cannot implement this extension. Later fusion can mimic some decisions but cannot rewrite the recorded interpretations. Separately, A truthfully sends a fair bit. B's current decision information and randomization are jointly independent of the bit, so a same-period guess succeeds with probability $1/2$. Guaranteed delivery and authorized access to the noiseless private message before B's next decision raise optimal accuracy to $1$. With balances $(4,3)$, only five multiplicity pairs $m,n\in\{0,1,2,3\}$ satisfy $2m+n\le4,\ m+2n\le3$.
 
 \subsection{Boundary checks against classical models}
 
@@ -417,7 +422,6 @@ The first constraint applies at all dates. Tolerances are $10^{-9}$ for the main
 \paragraph{Relation to version 4.}
 This revision uses $V$ consistently for original input and reserves $u$ for the received value before decoding. In Table 3 of version 4~\cite{v4}, the Peer wiring count $17/17$ came from extended tests. The ordinary count was $14/14$ and overdrafts were unreported. The \href{https://github.com/qy-777/megumi/tree/d86518753574ec260aa4f5248867c6bcec9f17fe}{archival snapshot} in Table 4 does not fully match the executed sources. The differing ordinary Peer files trace to an \href{https://github.com/qy-777/megumi/tree/eea99410ee0f4eb8381f6a2fe32bcc06b22f5d74}{earlier commit}. Those tests cannot establish per-event expression sharing, itemized budget compliance or agreement with the current engine. This revision uses separately defined finite designs without rerunning earlier training.
 
-\clearpage
 \begin{thebibliography}{9}
 \bibitem{n36} S. Wu (2026). \emph{Bypassing an Evidence Gate Can Raise or Lower Welfare in MEGUMI}. Zenodo. \url{https://doi.org/10.5281/zenodo.25439278}.
 \bibitem{ladha} K. K. Ladha (1995). \href{https://doi.org/10.1016/0167-2681(94)00068-P}{Information pooling through majority-rule voting: Condorcet's jury theorem with correlated votes}. \emph{Journal of Economic Behavior \& Organization} 26, 353--372.
