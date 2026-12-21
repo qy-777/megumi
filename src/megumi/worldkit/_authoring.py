@@ -182,6 +182,7 @@ def spec():
         {
             "capabilities": {
                 "channels": True,
+                "bounded": True,
                 "reveal": True,
                 "environment": True,
                 "ruleHistory": True,

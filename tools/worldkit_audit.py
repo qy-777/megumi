@@ -477,7 +477,7 @@ async def audit(world, spec):
     summary = summarize(runs, comparisons, events, names)
     summary["coordinates"] = dict(coordinates, episodeId=0)
     summary["role"] = role
-    summary["sdk"] = "2.0.0"
+    summary["sdk"] = "2.1.0rc1"
     summary["configHash"] = w.config_hash
     import hashlib
 
@@ -496,7 +496,7 @@ def main():
     from pathlib import Path
 
     os.environ["MEGUMI_SANDBOX_MODE"] = "1"
-    parser = argparse.ArgumentParser(description="Private local author verification for WorldKit 2.0.0")
+    parser = argparse.ArgumentParser(description="Private local author verification for WorldKit 2.1.0rc1")
     parser.add_argument("world", type=Path)
     parser.add_argument("spec", type=Path)
     parser.add_argument("--out", required=True, type=Path)
@@ -513,7 +513,7 @@ def main():
     if "manifest.json" in payload:
         d, _ = assemble_project(payload)
     elif payload.get("type") == "project":
-        require(payload.get("runtime") == "2.0.0", "expected 2.0.0 project")
+        require(payload.get("runtime") == "2.1.0rc1", "expected 2.1.0rc1 project")
         d = payload["world"]
     else:
         d = payload

@@ -139,8 +139,8 @@ def test_stable_project_cli(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["audit", str(project), str(spec), "--out", str(out)])
     payload = {"type": "project", "world": document()}
     project.write_text(json.dumps(dict(payload, runtime="2.0.0rc23")))
-    with pytest.raises(ValueError, match="expected 2.0.0 project"):
+    with pytest.raises(ValueError, match="expected 2.1.0rc1 project"):
         main()
-    project.write_text(json.dumps(dict(payload, runtime="2.0.0")))
+    project.write_text(json.dumps(dict(payload, runtime="2.1.0rc1")))
     assert main() == 0
-    assert json.loads((out / "summary.json").read_bytes())["sdk"] == "2.0.0"
+    assert json.loads((out / "summary.json").read_bytes())["sdk"] == "2.1.0rc1"

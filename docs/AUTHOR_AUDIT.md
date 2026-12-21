@@ -1,6 +1,6 @@
-# WorldKit 离线作者验真工具 v1.0.3
+# WorldKit 离线作者验真工具 v1.1.0rc1
 
-使用已核验的 megumi-engine 2.0.0 wheel 或同版浏览器包。工具只依赖标准库和 SDK 公开接口，不加载作品代码，不联机。它在宿主侧持有完整世界和全部席位的记录。**包括摘要在内的输出只交给获授权的作者。** 请勿向玩家下发报告、调试器、整局 wire 或原始发收表。玩家端继续由可信宿主鉴权后用 World.observe 或 views_for 返回该席合法视角。浏览器本地打开完整作品不构成保密隔离。
+使用已核验的 megumi-engine 2.1.0rc1 wheel 或同版浏览器包。工具只依赖标准库和 SDK 公开接口，不加载作品代码，不联机。它在宿主侧持有完整世界和全部席位的记录。**包括摘要在内的输出只交给获授权的作者。** 请勿向玩家下发报告、调试器、整局 wire 或原始发收表。玩家端继续由可信宿主鉴权后用 World.observe 或 views_for 返回该席合法视角。浏览器本地打开完整作品不构成保密隔离。
 
 ## 快速复验
 
@@ -18,7 +18,7 @@ from worldkit_audit import audit
 result = await audit(world, spec)
 ```
 
-world 为已组装 WorldKit 世界。CLI 另接受 2.0.0 project 外层或路径到 JSON 文本的模块映射，模块走 assemble_project。按原工程固定顺序编译，禁止在验真时重排席位或动作。输出 summary.json、runs.jsonl、branches.jsonl 和 witnesses/<编号>.json，对应内存的 summary、runs、branches、witnesses。
+world 为已组装 WorldKit 世界。CLI 另接受 2.1.0rc1 project 外层或路径到 JSON 文本的模块映射，模块走 assemble_project。按原工程固定顺序编译，禁止在验真时重排席位或动作。输出 summary.json、runs.jsonl、branches.jsonl 和 witnesses/<编号>.json，对应内存的 summary、runs、branches、witnesses。
 
 ## checks.json
 
@@ -43,9 +43,9 @@ summary 按策略分别记录 requested、passed，事件 runs 的分母是通�
 
 仅在 ok 为 true 时读取该行的 witness。旧版 v1 在分叉校验失败时可能留下无引用的私有记录，请勿按目录计数。补丁仅保存成功见证。失败行仍可引用成功基线 baseline。detail=replay 仍含私有 wire。
 
-已提交动作的物理重放与重新选择后续行动是两件事。旧式 mode 的轮换游标 last 属于策略对象。2.0.0 branch_once 对内置轮换按本席投影重算已执行前缀，匹配的选择推进游标，被覆盖的选择不推进。普通 checkpoint 不持有任意策略对象。若从头执行与恢复执行指纹不同，工具报 fresh policy and resumed branch disagree，不能据此认定反事实成立。可使用显式 rules 和合法已见历史表达选择依据。
+已提交动作的物理重放与重新选择后续行动是两件事。旧式 mode 的轮换游标 last 属于策略对象。2.1.0rc1 branch_once 对内置轮换按本席投影重算已执行前缀，匹配的选择推进游标，被覆盖的选择不推进。普通 checkpoint 不持有任意策略对象。若从头执行与恢复执行指纹不同，工具报 fresh policy and resumed branch disagree，不能据此认定反事实成立。可使用显式 rules 和合法已见历史表达选择依据。
 
-2.0.0 的验真默认保持 World.session(17, streams=streams_for(world, seed), ...) 约定。seeds 改变抽样及适用的策略、表达、传输、理解流。发现判定 detection 仍用主种子 17。相同回合、发收方和事件坐标会复用同一个发现抽样，不能用这样的局数估计发现概率。独立测发现时用公开 World.session 改主种子，固定 streams 和动作，逐条核对 audit_events 的实际投出和接收状态。主种子也可影响其他物理随机量，不能直接归因。
+2.1.0rc1 的验真默认保持 World.session(17, streams=streams_for(world, seed), ...) 约定。seeds 改变抽样及适用的策略、表达、传输、理解流。发现判定 detection 仍用主种子 17。相同回合、发收方和事件坐标会复用同一个发现抽样，不能用这样的局数估计发现概率。独立测发现时用公开 World.session 改主种子，固定 streams 和动作，逐条核对 audit_events 的实际投出和接收状态。主种子也可影响其他物理随机量，不能直接归因。
 
 可选 masterSeed 和 streamSeed 各接受无符号 32 位整数或字符串 "seed"（跟随当前 seeds 项）。默认分别为 17 和 "seed"。streamSeed 输入 streams_for，未启用的流可能固定为 17。summary.coordinates 记录设置，每行 seed 是批次开局号，masterSeed、episodeId（固定 0）、streams 为实际坐标。失败行仅记录尝试坐标。两项同时固定时重复开局不是独立抽样。
 
