@@ -130,3 +130,17 @@ def test_receipts_distinct_from_attempts():
 def test_invalid_spec(bad):
     with pytest.raises(ValueError):
         run(document(), **bad)
+
+
+def test_stable_project_cli(tmp_path, monkeypatch):
+    main = runpy.run_path("tools/worldkit_audit.py")["main"]
+    project, spec, out = (tmp_path / name for name in ("project", "spec", "out"))
+    spec.write_text(json.dumps({"role": "r0", "seeds": [0]}))
+    monkeypatch.setattr("sys.argv", ["audit", str(project), str(spec), "--out", str(out)])
+    payload = {"type": "project", "world": document()}
+    project.write_text(json.dumps(dict(payload, runtime="2.0.0rc23")))
+    with pytest.raises(ValueError, match="expected 2.0.0 project"):
+        main()
+    project.write_text(json.dumps(dict(payload, runtime="2.0.0")))
+    assert main() == 0
+    assert json.loads((out / "summary.json").read_bytes())["sdk"] == "2.0.0"

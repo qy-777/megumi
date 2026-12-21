@@ -13,6 +13,7 @@ from pathlib import Path
 from megumi.worldkit import authoring_spec
 
 SOURCES = {
+    "1.0.2": "c28edfe3a301fb79bac00c16356ac9e1085ef079",
     "1": "91f285b02e16ea9f94d096c5ef16d23cb120a4ea",
     "1.0.1": "6e3c68a6f3232a8fcfa609255ed62103332c102d",
 }
@@ -30,13 +31,13 @@ def enc(d):
 
 def build(version):
     sdk = Path("dist")
-    current = version == "1.0.2"
+    current = version == "1.0.3"
     source = (
         subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
         if current
         else SOURCES[version]
     )
-    release = "2.0.0rc23" if current else "2.0.0rc22"
+    release = "2.0.0" if current else ("2.0.0rc23" if version == "1.0.2" else "2.0.0rc22")
     manifest = json.loads((sdk / "manifest.json").read_bytes())
     runtime = sha((sdk / "megumi_browser_runtime.zip").read_bytes())
     browser = sha((sdk / "browser-sdk.zip").read_bytes())
@@ -46,8 +47,10 @@ def build(version):
     def blob(name):
         return subprocess.check_output(["git", "show", source + ":" + name])
 
-    if not current and (browser != BROWSER or runtime != RUNTIME):
+    if release == "2.0.0rc22" and (browser != BROWSER or runtime != RUNTIME):
         raise ValueError("build the pinned rc22 browser SDK first")
+    if current and browser != "dbbd8e7edecf0417503e18357bf4491c4c66493c957a220d753b1fcfe4a1a842":
+        raise ValueError("use the published engine-v2.0.0 browser-sdk.zip")
     files = {
         k: blob(p)
         for k, p in {
@@ -96,7 +99,7 @@ def build(version):
             z.writestr(i, v, compress_type=zipfile.ZIP_DEFLATED)
             (a / k).write_bytes(v)
     caps = blob("docs/RC22_CAPABILITIES.json")
-    if current:
+    if current or version == "1.0.2":
         index = json.loads(caps)
         index["sdk"] = release
         index["topics"]["planning"] = {
@@ -123,12 +126,15 @@ def build(version):
         "capabilities.json": caps,
     }.items():
         (sdk / name).write_bytes(data)
-    sums = "".join(f"{sha(f.read_bytes())}  {f.name}\n" for f in (archive, a / "manifest.json"))
+    assets = [archive, a / "manifest.json"]
+    if current:
+        assets.extend([sdk / "authoring_spec.json", sdk / "capabilities.json"])
+    sums = "".join(f"{sha(f.read_bytes())}  {f.name}\n" for f in assets)
     (a / "SHA256SUMS").write_bytes(sums.encode())
     print(sums, end="")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("version", choices=[*SOURCES, "1.0.2"])
+    parser.add_argument("version", choices=[*SOURCES, "1.0.3"])
     build(parser.parse_args().version)
