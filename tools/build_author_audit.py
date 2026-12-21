@@ -32,13 +32,13 @@ def enc(d):
 
 def build(version):
     sdk = Path("dist")
-    current = version == "1.1.0rc1"
+    current = version == "1.1.0"
     source = (
         subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
         if current
         else SOURCES[version]
     )
-    release = "2.1.0rc1" if current else "2.0.0" if version == "1.0.3" else ("2.0.0rc23" if version == "1.0.2" else "2.0.0rc22")
+    release = "2.1.0" if current else "2.0.0" if version == "1.0.3" else ("2.0.0rc23" if version == "1.0.2" else "2.0.0rc22")
     manifest = json.loads((sdk / "manifest.json").read_bytes())
     runtime = sha((sdk / "megumi_browser_runtime.zip").read_bytes())
     browser = sha((sdk / "browser-sdk.zip").read_bytes())
@@ -110,6 +110,11 @@ def build(version):
             "verify": "planning.vectors.json",
             "probe": "planning_probe.py",
         }
+        if current:
+            index["topics"]["bounded"] = {
+                "api": ["bindings_for", "query_bindings", "memory_for"],
+                "read": ["bindingMode", "agreement", "semantics"],
+            }
         caps = enc(index)
         (sdk / "MIGRATION.md").write_bytes(blob("docs/RC23_MIGRATION.md"))
         probe = sdk / "planning_probe.py"
@@ -137,5 +142,5 @@ def build(version):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("version", choices=[*SOURCES, "1.1.0rc1"])
+    parser.add_argument("version", choices=[*SOURCES, "1.1.0"])
     build(parser.parse_args().version)

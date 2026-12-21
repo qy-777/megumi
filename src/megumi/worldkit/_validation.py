@@ -733,7 +733,7 @@ def _validate(d):
                     else:
                         work += count * len(a.get("sizes", [1])) * (peers if a.get("directed") else 1)
                         work += bool(a.get("process", {}).get("cancel"))
-            check(work <= 64 * 12, f"actions.{i}", "expanded actions exceed 64 per seat workspace")
+            check(work <= 64 * 12, f"actions.{i}", "expanded actions exceed 768 registry entries")
     from ._arbitration import tickets
 
     tickets(d)

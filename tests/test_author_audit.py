@@ -133,14 +133,15 @@ def test_invalid_spec(bad):
 
 
 def test_stable_project_cli(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEGUMI_SANDBOX_MODE", "1")
     main = runpy.run_path("tools/worldkit_audit.py")["main"]
     project, spec, out = (tmp_path / name for name in ("project", "spec", "out"))
     spec.write_text(json.dumps({"role": "r0", "seeds": [0]}))
     monkeypatch.setattr("sys.argv", ["audit", str(project), str(spec), "--out", str(out)])
     payload = {"type": "project", "world": document()}
     project.write_text(json.dumps(dict(payload, runtime="2.0.0rc23")))
-    with pytest.raises(ValueError, match="expected 2.1.0rc1 project"):
+    with pytest.raises(ValueError, match="expected 2.1.0 project"):
         main()
-    project.write_text(json.dumps(dict(payload, runtime="2.1.0rc1")))
+    project.write_text(json.dumps(dict(payload, runtime="2.1.0")))
     assert main() == 0
-    assert json.loads((out / "summary.json").read_bytes())["sdk"] == "2.1.0rc1"
+    assert json.loads((out / "summary.json").read_bytes())["sdk"] == "2.1.0"
