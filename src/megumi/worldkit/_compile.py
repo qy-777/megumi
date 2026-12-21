@@ -2,6 +2,7 @@
 
 from megumi import World
 
+from ._agreements import pact_key
 from ._validation import BASE, PLEDGE, Problem, _validate, check, leaves, resolve
 
 
@@ -129,14 +130,21 @@ def compile_world(d):
         fields["remaining"] = (
             d["rounds"] - (a.get("deadline") or d["rounds"]) + (3 if a["follow"] else 2)
         )
+        guard = {}
+        if "agreement" in a:
+            pact = f"pact{key}_{{pair}}"
+            fields.setdefault("below", {})[pact] = 1
+            guard["below"] = {pact: 1}
         ask = group("ask", a["cost"], answers=["yes" + str(key), "no" + str(key)], within=1, **fields)
         reward = {"score{owner}": a["reward"]}
         grant = {}
         if not a["follow"]:
             reward["score{target}"] = a["gain"]
             grant["set_state"] = {"done{target}_" + str(key): 1}
-        yes = group("yes", a["price"], True, received=ask, add=reward, **grant)
-        group("no", 0, True, received=ask)
+        if "agreement" in a:
+            grant["set_state"][pact] = 1
+        yes = group("yes", a["price"], True, received=ask, add=reward, **guard, **grant)
+        group("no", 0, True, received=ask, **guard)
         if a["follow"]:
             group("finish", 0, received=yes, add={"score{owner}": a["gain"]}, set_state={done: 1})
 
@@ -280,6 +288,21 @@ def compile_world(d):
         )
         if use_family:
             family(i, a)
+        if "agreement" in a:
+            for n, r in zip(names, roles):
+                if a["owners"] and r["id"] not in a["owners"]:
+                    continue
+                for m, b in zip(names, roles):
+                    if n == m or a["targets"] and b["id"] not in a["targets"]:
+                        continue
+                    pact = pact_key(a["id"], n, m)
+                    if pact not in initial:
+                        initial[pact] = 0
+                        for left, right in ((n, m), (m, n)):
+                            visible[left].append(pact)
+                            put(left, "dissolve", i, right, a["agreement"]["cancelCost"],
+                                {"at_least": {pact: 1}, "below": {pact: 2}},
+                                {"set_state": {pact: 2}}, True)
         if a["kind"] == "pledge":
             o = a["pledge"]
             provider = "r" + str(o["from"])
@@ -410,6 +433,10 @@ def compile_world(d):
             for op, limit in (("require", "at_least"), ("forbid", "below")):
                 for ref in rule.get(op, []):
                     gate.setdefault(limit, {})[f"binding{ref}"] = 1
+            for grant in a.get("authorizations", []):
+                key = pact_key(grant["action"], n, f"r{grant['peer']}")
+                gate.setdefault("at_least", {})[key] = 1
+                gate.setdefault("below", {})[key] = 2
             clauses = a.get("checks", [])
 
             def received_clause(c, n=n, r=r):
@@ -562,8 +589,13 @@ def compile_world(d):
             for m, b in zip(names, roles):
                 if m == n or a["targets"] and b["id"] not in a["targets"]:
                     continue
+                pact = None
+                if "agreement" in a:
+                    pact = pact_key(a["id"], n, m)
                 asks = []
                 for gate, present in variants:
+                    if pact:
+                        gate = dict(gate, below={**gate.get("below", {}), pact: 1})
                     ask = put(
                         n,
                         "ask",
@@ -596,6 +628,8 @@ def compile_world(d):
                     }
 
                 reply = received(n, "ask", m)
+                if pact:
+                    reply["below"] = {pact: 1}
                 award = {"score" + m: a["reward"]}
                 if not a["follow"]:
                     award["score" + n] = a["gain"]
@@ -606,7 +640,7 @@ def compile_world(d):
                     n,
                     a["price"],
                     reply,
-                    {"add": award, "set_state": {} if a["follow"] else {done: 1}},
+                    {"add": award, "set_state": {} if a["follow"] else {done: 1, **({pact: 1} if pact else {})}},
                     private,
                 )
                 put(m, "no", i, n, 0, reply, private=private)
@@ -816,6 +850,24 @@ def compile_world(d):
         w = World._from_generated(raw)
     except ValueError as exc:
         raise Problem("actions", str(exc)) from exc
+    # Explicit (conditional) asks bypass pair lowering. Apply the same protocol
+    # isolation rule to their cues, including substitution from unrelated tasks.
+    protected = {k for k, (tag, i, *_) in enumerate(signals)
+                 if tag == "ask" and "agreement" in d["actions"][i]}
+    if protected:
+        from megumi.schemas.channels import interferes
+
+        check(not any(interferes(layers, protected)
+                      for layers in w.bindings.meta["compiler"].matrices.values()),
+              "channels", "agreement requests require substitution-free cues")
+    meanings = [(i, a.get("id", i), a["semantics"]) for i, a in enumerate(d["actions"])
+                if "semantics" in a]
+    if meanings:
+        from dataclasses import replace
+        from megumi.replay.bundle import hash_config
+
+        digest = hash_config(w.config_hash, {"worldkit_semantics_v1": meanings})
+        w = replace(w, config_hash=digest, bindings=w.bindings.replace_meta(config_hash=digest))
     count = tuple(i for i, p in enumerate(roles) if any("attempts" in f for f in p.get("forecasts", [])))
     if count:
         from dataclasses import replace

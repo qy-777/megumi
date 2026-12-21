@@ -2,7 +2,11 @@
 
 
 def _fields(values, owner, target):
-    out = {key.replace('{owner}', owner).replace('{target}', target): value
+    # Length then lexical order also orders canonical r0, r1, ... numerically.
+    if any('{pair}' in key for key in values) and ('_' in owner or '_' in target):
+        raise ValueError('unordered pair endpoints must not contain underscores')
+    pair = '_'.join(sorted((owner, target), key=lambda x: (len(x), x)))
+    out = {key.replace('{pair}', pair).replace('{owner}', owner).replace('{target}', target): value
            for key, value in values.items()}
     if len(out) != len(values):
         raise ValueError('pair field collision after binding')

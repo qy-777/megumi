@@ -1,5 +1,6 @@
 """Optional, data-only authoring compiler and local policies for v2 worlds."""
 
+from ._agreements import memory_for
 from ._arbitration import arbitration_for
 from ._bindings import bindings_for
 from ._channels import evidence_for
@@ -37,6 +38,7 @@ __all__ = [
     "estimates_for",
     "evidence_for",
     "forced_idle",
+    "memory_for",
     "mission_id",
     "objectives",
     "plan_route",

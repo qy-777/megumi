@@ -93,6 +93,8 @@ def predicates(d, clauses, at, policy=False, any_mode=False):
             ok = any(p["id"] == ref for p in d["people"])
         elif kind == "at":
             ok = any(p["id"] == ref for p in d["places"])
+        elif kind == "agreement" and policy:
+            ok = value in (0, 1, 2) and type(row.get("peer")) is int
         elif kind == "meter":
             ok = any(x["id"] == ref for x in d.get("meters", []))
         elif kind == "goods":
@@ -238,6 +240,7 @@ def validate_rules(d, by_id):
                     "no",
                     "hold",
                     "finish",
+                    "dissolve",
                     "move",
                     "idle",
                     "offer",
@@ -273,6 +276,8 @@ def validate_rules(d, by_id):
                 )
             if "rank" in r:
                 _rank(r, by_id, known, valid, p["id"])
+            if kind == "dissolve" and r["action"] != -1:
+                valid("agreement" in by_id[r["action"]], "expected a bilateral agreement")
             if kind == "cancel" and r["action"] != -1:
                 valid(by_id[r["action"]].get("process", {}).get("cancel"), "该行动不允许取消")
             if r["when"] == "attempted":
@@ -360,6 +365,8 @@ def _validate(d):
         number(r["energy"], at + "energy", 1)
         number(r["goal"], at + "goal", 0)
         number(r["chance"], at + "chance", 0, 100)
+    from ._agreements import involves
+
     by_id = {a.get("id", i): a for i, a in enumerate(d["actions"])}
     check(
         len(by_id) == len(d["actions"]) and all(type(k) is int and 0 <= k < 1000000 for k in by_id),
@@ -461,6 +468,9 @@ def _validate(d):
             if rule["when"] in ("done", "attempted"):
                 require_owner(rule["event"], [p["id"]], f"people.{i}.rules")
             for c in rule.get("checks", []):
+                if c["kind"] == "agreement":
+                    check(c["peer"] in people and involves(by_id.get(c["ref"]), p["id"], c["peer"]),
+                          f"people.{i}.rules", "expected an agreement involving this seat and peer")
                 if c["kind"] in ("done", "ack"):
                     require_owner(c["ref"], [p["id"]], f"people.{i}.rules")
     visited = set()
@@ -471,6 +481,32 @@ def _validate(d):
             at + "name",
             "请检查条件模式",
         )
+        if "authorizations" in a:
+            rows = a["authorizations"]
+            check(a["kind"] == "task" and type(rows) is list and 1 <= len(rows) <= 12,
+                  at + "authorizations", "expected task and up to twelve bilateral grants")
+            for row in rows:
+                check(type(row) is dict and set(row) == {"action", "peer"}
+                      and type(row["action"]) is int and type(row["peer"]) is int,
+                      at + "authorizations", "expected action and peer ids")
+                grant = by_id.get(row["action"], {})
+                peer = row["peer"]
+                check(peer in people and all(involves(grant, owner, peer)
+                                             for owner in a["owners"] or people),
+                      at + "authorizations", "grant must involve each task owner")
+        if "agreement" in a:
+            cfg = a["agreement"]
+            check(type(cfg) is dict and set(cfg) == {"cancelCost"} and "id" in a
+                  and a["kind"] == "ask" and not any(a.get(k) for k in
+                  ("public", "gain", "reward", "follow", "hold", "changes")),
+                  at + "agreement", "expected private ask instance without rewards, hold or changes")
+            number(cfg["cancelCost"], at + "agreement.cancelCost")
+        if "semantics" in a:
+            values = a["semantics"]
+            check(a["kind"] in ("task", "ask") and type(values) is dict and 1 <= len(values) <= 8
+                  and all(type(k) is str and k.isidentifier() and len(k) <= 32 and
+                          type(v) is str and 1 <= len(v) <= 64 for k, v in values.items()),
+                  at + "semantics", "expected up to eight named short strings")
         if "sizes" in a or a.get("directed"):
             sizes = a.get("sizes", [1])
             check(
@@ -682,6 +718,10 @@ def _validate(d):
                 for owner in owners:
                     peers = len(set(a["targets"] or people) - {owner})
                     if a["kind"] == "ask":
+                        if "agreement" in a:
+                            targets = set(a["targets"] or people)
+                            reverse = len((targets - {owner}) & set(owners)) if owner in targets else 0
+                            work += 2 * peers - reverse
                         work += peers * (count + 2 + int(a["follow"]) + 3 * bool(a.get("hold")))
                     else:
                         work += count * len(a.get("sizes", [1])) * (peers if a.get("directed") else 1)
@@ -704,6 +744,8 @@ def signal_scope(a, kind, scope, at):
         "pledge": {"loan"},
     }.get(a["kind"], set())
     if a["kind"] == "ask":
+        if "agreement" in a:
+            possible.add("dissolve")
         if a.get("follow"):
             possible.add("finish")
         if a.get("hold"):

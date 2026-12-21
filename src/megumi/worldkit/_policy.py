@@ -114,6 +114,10 @@ class Local(SeatPolicy):
                 return "r" + str(ref) in (info.get("present") or [])
             if k == "since":
                 return info["turn"] + 1 >= num
+            if k == "agreement":
+                from ._agreements import pact_key
+
+                return v[pact_key(ref, n, f"r{c['peer']}")] == num
             if k == "meter":
                 return v["meter" + str(ref) + n] >= num
             if k == "score":
