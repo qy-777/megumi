@@ -7,6 +7,8 @@ MEGUMI is a Python SDK for discrete-time interactions under limited resources an
 
 [Play in Lab](https://qy-777.github.io/megumi-lab/) · [Lab source](https://github.com/qy-777/megumi-lab) · [Studio](https://github.com/qy-777/megumi-studio) · [Benchmark](https://github.com/qy-777/megumi-benchmark) · [Read-only archive](https://github.com/qy-777/megumi-archive)
 
+[Static duty assignments](docs/ORGANIZATION.md) (dev1 adapter) · [Dynamic WorldKit memberships and private reports](docs/BINDINGS.md) (dev7 candidate) · [Audience example](examples/organization/audience.json)
+
 ## Install
 
 Use Python 3.11 or later in a fresh virtual environment. Remote model calls require the optional `llm` extra.

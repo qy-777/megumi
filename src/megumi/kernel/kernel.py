@@ -282,12 +282,17 @@ def step(b: Bindings, H_t: History, budgets: Mapping[int, ResourceVec],
     discoveries: Dict[Tuple[int, int], int] = {}
     observations: Dict[Tuple[int, int], object] = {}
     event_observations: Dict[Tuple[int, int, int], object] = {}
-    receipts: Dict[int, List[Tuple[int, int, int]]] = {}
+    receipt_candidates = []
     channel_trace = {}
     stage_of = {"out": STAGE_OUT, "base": STAGE_BASE, "in": STAGE_IN}
     seen = set()
     # A discovery vector is one joint draw per event, shared by its recipients.
     discovery_vectors = {}
+    joint=b.meta.get("joint")
+    candidates={}
+    if joint:
+        groups,rates=joint
+        routed={}
     for (i, j) in pairs:
         if (i, j) in seen:
             continue
@@ -316,22 +321,60 @@ def step(b: Bindings, H_t: History, budgets: Mapping[int, ResourceVec],
                 continue
             u = eff_b.value(H_t, event_actions, i, j, t)
             trace = [u]
-            for layer in ("out", "base", "in"):
+            for layer in (("out","base") if joint else ("out","base","in")):
                 dist = eff_b.channel(u, H_t, event_actions, shocks[i], i, j, layer, erng)
                 if guard is not None:
                     guard.pre_channel(b, dist, i, j, layer, t)
                 shared = layer=='out' and i in b.meta.get('shared_expression',())
-                u = rng.choice(list(dist), list(dist.values()), t,
-                               stage_of[layer], actor_i=i, target_j=-1 if shared else j, event_idx=e)
+                group=groups.get((i,j,layer)) if joint else None
+                u = rng.choice(list(dist), list(dist.values()), t, stage_of[layer],
+                               actor_i=i if group is None else -1,
+                               target_j=-1 if shared or group is not None else j,
+                               event_idx=e if group is None else group)
                 trace.append(u)
             channel_trace[i, j, e] = tuple(trace)
-            event_observations[(i, j, e)] = u
+            if not joint:
+                event_observations[(i,j,e)]=u
             # Second-order receipt: the sender learns that j discovered it.
             if (i, j, e) in plan.receipts:
-                receipts.setdefault(i, []).append((i, j, e))
+                receipt_candidates.append((i, j, e))
+        if joint:
+            routed[i,j]=indices
+            continue
         got = [event_observations.get((i, j, e), ABSENT) for e in indices]
         observations[(i, j)] = next((x for x in got if x != ABSENT), ABSENT)
         discoveries[(i, j)] = 1 if any(x != ABSENT for x in got) else 0
+
+    if joint:
+        from .joint import decode
+
+        def interpret(key,u):
+            i,j,e=key
+            action=by_idx[i][e].action_id
+            event_actions=actions if actions[i]==action else {**actions,i:action}
+            dist=eff_b.channel(u,H_t,event_actions,shocks[i],i,j,"in",rng.for_event(e))
+            if guard is not None:
+                guard.pre_channel(b,dist,i,j,"in",t)
+            group=groups.get((i,j,"in"))
+            coords=(i,j,e) if group is None else (-1,-1,group)
+            return rng.choice(list(dist),list(dist.values()),t,STAGE_IN,*coords)
+
+        candidates={key:interpret(key,trace[2]) for key,trace in channel_trace.items()}
+        event_observations.update(decode(channel_trace,candidates,rates,rng,t))
+        # Public order may depend on delivered symbols, never on hidden action IDs.
+        event_observations=dict(sorted(event_observations.items(),
+            key=lambda item:(item[0][:2],str(item[1]))))
+        for (i,j),indices in routed.items():
+            got=(event_observations[i,j,e] for e in indices)
+            observations[i,j]=min((x for x in got if x!=ABSENT),default=ABSENT,key=str)
+            discoveries[i,j]=int(observations[i,j]!=ABSENT)
+
+    # A passed detection gate can still carry no emission. Preserve the
+    # legacy trace and receipt order, but acknowledge only actual observations.
+    receipts: Dict[int, List[Tuple[int, int, int]]] = {}
+    for key in receipt_candidates:
+        if event_observations[key] != ABSENT:
+            receipts.setdefault(key[0], []).append(key)
 
     # ---- PHASE 5: immutable commit -----------------------------------------
     ws = ws.at_turn(t + 1)
@@ -343,7 +386,7 @@ def step(b: Bindings, H_t: History, budgets: Mapping[int, ResourceVec],
         observations=observations, budgets=dict(budgets),
         costs=dict(costs), gains=gains, shocks=dict(shocks),
         info_sets=dict(info_sets), events={i: submissions[i] for i in b.actors},
-        event_observations=dict(event_observations), relays=relays, channel_trace=channel_trace,
+        event_observations=dict(event_observations), relays=relays, channel_trace=channel_trace, joint_candidates=candidates,
         world_state=ws, effects=effects,
         receipts={i: tuple(v) for i, v in receipts.items()},
         active_actors=active_actors, fired=tuple(fired),

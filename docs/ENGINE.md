@@ -1,5 +1,7 @@
 # SDK contracts
 
+For explicit step-by-step decisions from an external host, see [HostSession](HOST.md) and [static duty assignments](ORGANIZATION.md) (dev1 adapter). For changes during play, see [WorldKit bindings](BINDINGS.md) (dev7 candidate) and the [audience example](../examples/organization/audience.json).
+
 ## World input
 
 `World.load(path)` takes an explicit YAML file, world directory or data archive. `World.from_yaml(text, world_id=...)` accepts a data document. Actor order, seeds, physical rules and interventions matter for replay. Resolve world IDs in the host. Never use an untrusted replay ID as a path.

@@ -256,6 +256,16 @@ def test_delay_queue_and_fork_isolation():
 # ---------------------------------------------------------------------------
 # 5. Second-order receipt counterfactual (adversarial class 5)
 # ---------------------------------------------------------------------------
+def test_receipt_requires_observable_event():
+    model = ActionModel(simultaneous=True, max_bundle=1, default_scope="broadcast",
+                        receipt_visible=True,
+                        bundle_policy=FixedBundles(lambda t, i: ("idle" if t == 0 else "a",)))
+    record, sent = run(_base(rounds=2, model=model), seed=99, guard=RuntimeGuard())
+    assert record.event_observations and not any(record.discoveries.values())
+    assert not record.receipts
+    assert sent.receipts and all(sent.discoveries.values())
+
+
 def test_receipt_visible_changes_info_set_but_never_observations():
     def build(receipt):
         return _base(rounds=3, initial_budget=(8, 8),

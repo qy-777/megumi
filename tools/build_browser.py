@@ -1,5 +1,6 @@
 """Build a deterministic Pyodide overlay and wire contracts from a matching wheel."""
 import argparse
+import tomllib
 from hashlib import sha256
 import json
 from importlib.metadata import version
@@ -30,8 +31,21 @@ def build(update=False):
     wheel = DIST / f"megumi_engine-{release}-py3-none-any.whl"
     runtime = DIST / "megumi_browser_runtime.zip"
     installed = Path(megumi.__file__).parent
+    with (ROOT / "pyproject.toml").open("rb") as config:
+        if tomllib.load(config)["project"]["version"] != release:
+            raise SystemExit("source and installed SDK versions differ")
     with ZipFile(wheel) as whl:
-        entries = {p: whl.read(p) for p in whl.namelist() if p.startswith("megumi/")}
+        packaged = {p: whl.read(p) for p in whl.namelist() if p.endswith((".py", ".js"))}
+    source = {p.relative_to(ROOT / "src").as_posix(): p.read_bytes()
+              for package in ("megumi", "megumi_run_tools")
+              for p in (ROOT / "src" / package).rglob("*") if p.suffix in (".py", ".js")}
+    for folder in ("core", "graph", "batch", "dynamic"):
+        for module in (ROOT / "methods" / folder).glob("megumi_*.py"):
+            source[module.name] = module.read_bytes()
+    if source != packaged:
+        drift = sorted(k for k in source.keys() | packaged.keys() if source.get(k) != packaged.get(k))
+        raise SystemExit(f"source and wheel differ: {', '.join(drift)}")
+    entries = {p: data for p, data in packaged.items() if p.startswith("megumi/")}
     if 'megumi/schemas/ui_schema.py' in entries:
         raise SystemExit('unexpected product schema in wheel; rebuild from clean sources')
     if entries != {p.relative_to(installed.parent).as_posix(): p.read_bytes()

@@ -98,6 +98,13 @@ class World:
             raise ValueError("world id or configuration mismatch")
         return bundle
 
+    def joint_audit(self, wire, *, authorized=False):
+        """Host-only. Caller must enforce access to the entire private replay."""
+        if authorized is not True:
+            raise PermissionError("full replay authorization required")
+        from .runtime.joint import audit
+        return audit(self, wire)
+
     def replay(self, data):
         return replay_bundle(self._bundle(data), self.bindings, config_hash=self.config_hash,
                              interventions=self.interventions)

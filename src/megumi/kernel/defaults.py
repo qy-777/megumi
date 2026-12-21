@@ -234,6 +234,9 @@ class SymmetricChannelLayer:
     disclosure: float = 1.0
 
     def distribution(self, u: Hashable, layer: LayerKind) -> Dict[Hashable, float]:
+        # No emission is outside the channel alphabet, even for an empty table.
+        if u == ABSENT:
+            return {ABSENT: 1.0}
         values = list(self.values)
         k = len(values)
         if k == 0:
@@ -241,7 +244,7 @@ class SymmetricChannelLayer:
         q = self.disclosure if layer == "in" else 1.0
         q = float(np.clip(q, 0.0, 1.0))
         rho = float(np.clip(self.accuracy, 0.0, 1.0))
-        if u == CONTACT or u == ABSENT:
+        if u == CONTACT:
             return {CONTACT: 1.0}
         if u not in values:
             raise ValueError(f"unknown value symbol {u!r}")

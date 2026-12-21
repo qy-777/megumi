@@ -1,0 +1,12 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "megumi-graph"
+version = "0.1.1"
+requires-python = ">=3.12,!=3.14.1"
+dependencies = ["networkx==3.7"]
+
+[tool.setuptools]
+py-modules = ["megumi_graph"]

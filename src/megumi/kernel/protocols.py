@@ -420,6 +420,7 @@ class StepRecord:
     next_info_sets: Mapping[int, InfoSet] = field(default_factory=dict)
     active_actors: Tuple[int, ...] = ()
     fired: Tuple[Effect, ...] = ()
+    joint_candidates: Mapping = field(default_factory=dict, compare=False, repr=False)
 
 
 History: TypeAlias = Tuple[StepRecord, ...]              # immutable snapshot

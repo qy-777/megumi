@@ -15,7 +15,9 @@ ALLOWED = {
     "runtime": {"_sources", "runtime", "kernel", "schemas", "policies", "replay", "interventions"},
     "browser": set(),
     "_sources": set(),
-    "worldkit": {"schemas", "_sources", "worldkit", "World", "HumanSeat", "PlanSpace", "SeatPolicy"},
+    "worldkit": {"schemas", "_sources", "worldkit", "World", "HumanSeat", "PlanSpace", "SeatPolicy", "history_fingerprint"},
+    "organization": {"schemas", "World"},
+    "host": {"kernel", "sdk", "policies", "replay"},
     "sdk": {"runtime", "kernel", "schemas", "policies", "replay"},
     "__init__": set(),
 }

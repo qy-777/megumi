@@ -257,6 +257,16 @@ def compile_world(d):
         )
     # A shared follow-up can explicitly read the initiator's own prior flag
     # even when that initiator cannot set it. Keep just these read dependencies.
+    organization = d.get("organization", {})
+    for binding in organization.get("bindings", []):
+        field = f"binding{binding['id']}"
+        initial[field] = int(binding["active"])
+        for reader in (binding["person"], binding["writer"]):
+            fields = visible[f"r{reader}"]
+            if field not in fields:
+                fields.append(field)
+    rules = {row["action"]: row for row in organization.get("rules", [])}
+
     required = {
         (owner, a["requires"])
         for a in d["actions"]
@@ -396,6 +406,10 @@ def compile_world(d):
                 continue
             if a.get("every", 1) > 1:
                 gate.setdefault("below", {})["cycle" + str(a["every"])] = 2
+            rule = rules.get(a.get("id", i), {})
+            for op, limit in (("require", "at_least"), ("forbid", "below")):
+                for ref in rule.get(op, []):
+                    gate.setdefault(limit, {})[f"binding{ref}"] = 1
             clauses = a.get("checks", [])
 
             def received_clause(c, n=n, r=r):
@@ -477,6 +491,9 @@ def compile_world(d):
                         needed[field] = max(needed.get(field, 0), 1 if kind == "done" else value)
                 variants.append((gate, present))
             success = {"add": {"score" + n: a["gain"]}, "set_state": {done: 1}}
+            for op, value in (("grant", 1), ("revoke", 0)):
+                for ref in rule.get(op, []):
+                    success["set_state"][f"binding{ref}"] = value
             private = not a["public"]
             if a["kind"] == "task":
                 if a.get("process"):

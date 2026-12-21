@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "megumi-methods"
+version = "0.4.0"
+requires-python = ">=3.11"
+dependencies = ["megumi-engine==2.0.0rc24.dev5"]
+
+[tool.setuptools]
+py-modules = ["megumi_methods", "megumi_budget"]
+
+[project.optional-dependencies]
+monitor = ["psutil>=6,<8"]

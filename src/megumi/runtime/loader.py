@@ -117,6 +117,14 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
     if scenario.runtime and not scenario.runtime.social:
         physical['runtime'].pop('social', None)
     if scenario.runtime:
+        if not scenario.runtime.joint:
+            physical['runtime'].pop('joint')
+        else:
+            joint=physical['runtime']['joint']
+            joint['draws'].sort(key=lambda r:(r['source'],r['target'],r['layer']))
+            joint['decoders']={n:r for n,r in joint['decoders'].items() if r['conflict_erasure']}
+            if not any(joint.values()):
+                physical['runtime'].pop('joint')
         if not scenario.runtime.visible_equal:
             physical['runtime'].pop('visible_equal')
         if scenario.runtime.cycle_renewable:
@@ -160,6 +168,10 @@ def compile_docs(docs, *, settings=None, overrides=None, sandbox=None, data_only
         scenario.runtime = opts.model_copy(update={'parser':'passthrough'})
         folder = None
     b, seq = build_runtime(scenario, manifest, folder, sandbox=True if data_only else sandbox)
+    # A folder can opt into simultaneous actions outside the scenario. Hosts
+    # that bound eager menus from scenario data must be able to detect this.
+    if manifest.get("events") is not None:
+        b = b.replace_meta(manifest_events=True)
     b = b.replace_meta(overrides=overrides,
                        physics_hash=physics, config_hash=digest, semantics=SEMANTICS,
                        hook_sha256=manifest.get('hook_sha256'))

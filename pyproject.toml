@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "megumi-engine"
-version = "2.0.0rc23"
+version = "2.0.0"
 requires-python = ">=3.11"
 readme = "README.md"
 license = "MIT"
 dependencies = ["numpy>=1.24", "PyYAML>=6", "pydantic>=2.10,<3"]
 
 [project.optional-dependencies]
+research = ["networkx>=3.2,<4"]
 llm = ["httpx>=0.27,<1"]
 author = ["networkx>=3.2,<4"]
 test = ["hypothesis>=6", "networkx>=3.2,<4", "pytest>=8", "pydantic==2.14.4", "httpx>=0.27,<1", "build>=1.2", "setuptools>=77", "wheel>=0.45"]

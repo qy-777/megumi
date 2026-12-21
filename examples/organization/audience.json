@@ -1,0 +1,221 @@
+{
+  "rounds": 6,
+  "travel": 1,
+  "places": [
+    {
+      "id": 2
+    }
+  ],
+  "people": [
+    {
+      "id": 4,
+      "start": 2,
+      "mode": "wait",
+      "chance": 0,
+      "goal": 0,
+      "energy": 8,
+      "strict": false,
+      "rules": []
+    },
+    {
+      "id": 7,
+      "start": 2,
+      "mode": "wait",
+      "chance": 0,
+      "goal": 0,
+      "energy": 8,
+      "strict": true,
+      "rules": []
+    },
+    {
+      "id": 9,
+      "start": 2,
+      "mode": "wait",
+      "chance": 0,
+      "goal": 0,
+      "energy": 8,
+      "strict": true,
+      "rules": []
+    }
+  ],
+  "actions": [
+    {
+      "id": 0,
+      "kind": "task",
+      "place": -1,
+      "owners": [
+        4
+      ],
+      "targets": [
+        7
+      ],
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false,
+      "cost": 1,
+      "gain": 0,
+      "price": 0,
+      "reward": 0,
+      "directed": true
+    },
+    {
+      "id": 1,
+      "kind": "task",
+      "place": -1,
+      "owners": [
+        7
+      ],
+      "targets": [
+        4
+      ],
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false,
+      "cost": 1,
+      "gain": 0,
+      "price": 0,
+      "reward": 0,
+      "directed": true,
+      "condition": {
+        "kind": "inbox",
+        "ref": 0,
+        "sender": 4,
+        "value": 1
+      }
+    },
+    {
+      "id": 2,
+      "kind": "task",
+      "place": -1,
+      "owners": [
+        4
+      ],
+      "targets": [
+        7
+      ],
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false,
+      "cost": 1,
+      "gain": 0,
+      "price": 0,
+      "reward": 0,
+      "directed": true,
+      "condition": {
+        "all": [
+          {
+            "kind": "inbox",
+            "ref": 1,
+            "sender": 7,
+            "value": 1
+          },
+          {
+            "kind": "inbox",
+            "ref": 5,
+            "sender": 9,
+            "value": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "kind": "task",
+      "place": -1,
+      "owners": [
+        7
+      ],
+      "targets": [
+        4
+      ],
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false,
+      "cost": 1,
+      "gain": 0,
+      "price": 0,
+      "reward": 0,
+      "directed": true
+    },
+    {
+      "id": 4,
+      "kind": "task",
+      "place": -1,
+      "owners": [
+        4
+      ],
+      "targets": [
+        7
+      ],
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false,
+      "cost": 1,
+      "gain": 0,
+      "price": 0,
+      "reward": 0,
+      "directed": true
+    },
+    {
+      "id": 5,
+      "kind": "task",
+      "place": -1,
+      "owners": [
+        9
+      ],
+      "targets": [
+        4
+      ],
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false,
+      "cost": 1,
+      "gain": 0,
+      "price": 0,
+      "reward": 0,
+      "directed": true
+    }
+  ],
+  "organization": {
+    "bindings": [
+      {
+        "id": 1,
+        "person": 7,
+        "writer": 4,
+        "active": false
+      }
+    ],
+    "rules": [
+      {
+        "action": 2,
+        "forbid": [
+          1
+        ],
+        "grant": [
+          1
+        ]
+      },
+      {
+        "action": 3,
+        "require": [
+          1
+        ]
+      },
+      {
+        "action": 4,
+        "require": [
+          1
+        ],
+        "revoke": [
+          1
+        ]
+      }
+    ]
+  }
+}

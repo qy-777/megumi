@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "megumi-dynamic"
+version = "0.1.0"
+requires-python = ">=3.11"
+readme = "README.md"
+dependencies = ["megumi-engine==2.0.0rc24.dev5"]
+
+[tool.setuptools]
+py-modules = ["megumi_dynamic"]

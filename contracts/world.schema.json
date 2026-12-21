@@ -965,6 +965,59 @@
       "title": "Controls",
       "type": "object"
     },
+    "Decoder": {
+      "additionalProperties": false,
+      "properties": {
+        "conflict_erasure": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Conflict Erasure",
+          "type": "number"
+        }
+      },
+      "required": [
+        "conflict_erasure"
+      ],
+      "title": "Decoder",
+      "type": "object"
+    },
+    "Draw": {
+      "additionalProperties": false,
+      "properties": {
+        "group": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Group",
+          "type": "string"
+        },
+        "layer": {
+          "enum": [
+            "out",
+            "base",
+            "in"
+          ],
+          "title": "Layer",
+          "type": "string"
+        },
+        "source": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target",
+        "layer",
+        "group"
+      ],
+      "title": "Draw",
+      "type": "object"
+    },
     "Edge": {
       "additionalProperties": false,
       "properties": {
@@ -1445,6 +1498,42 @@
         "prompt"
       ],
       "title": "Goal",
+      "type": "object"
+    },
+    "Joint": {
+      "additionalProperties": false,
+      "properties": {
+        "decoders": {
+          "maxProperties": 128,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "$ref": "#/$defs/Decoder"
+            }
+          },
+          "title": "Decoders",
+          "type": "object"
+        },
+        "draws": {
+          "items": {
+            "$ref": "#/$defs/Draw"
+          },
+          "maxItems": 256,
+          "title": "Draws",
+          "type": "array"
+        },
+        "sources": {
+          "maxProperties": 768,
+          "patternProperties": {
+            "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
+              "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,31}$",
+              "type": "string"
+            }
+          },
+          "title": "Sources",
+          "type": "object"
+        }
+      },
+      "title": "Joint",
       "type": "object"
     },
     "Leg": {
@@ -2330,6 +2419,17 @@
           "title": "Initial State",
           "type": "object",
           "x-compact-json-bytes": 7681
+        },
+        "joint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Joint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "links": {
           "items": {

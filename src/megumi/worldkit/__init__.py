@@ -2,6 +2,8 @@
 
 from ._arbitration import arbitration_for
 from ._channels import evidence_for
+from ._forest import Forest
+from ._network import run_network
 from ._compile import compile_world
 from ._planning import plan_route
 from ._policy import Local, mission_id, objectives, policies_for, streams_for
@@ -19,6 +21,7 @@ from ._utility import estimates_for, utility_for
 from ._validation import Problem, check, resolve, validate
 
 __all__ = [
+    "Forest", "run_network",
     "Local",
     "Problem",
     "ProjectProblem",

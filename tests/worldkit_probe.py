@@ -3,7 +3,7 @@
 import json
 
 from megumi import history_fingerprint
-from megumi.worldkit import compile_world, policies_for, streams_for
+from megumi.worldkit import Forest, compile_world, policies_for, streams_for
 
 
 def document():
@@ -65,10 +65,18 @@ async def verify():
     streams = streams_for(d, 42)
     assert streams == {"initial": 42, "policy": 42, "channel": 17}
     session = w.session(17, seats=seats, streams=streams)
+    # A visiting conservator asks a curator to supervise one restoration.
+    bindings = {"ask8_r4_r7": "apply", "yes8_r7_r4": "accept", "finish8_r4_r7": "leave"}
+    initial = Forest((-1, -1, -1), 2)
+    live = [initial]
     turns = []
     for t in range(4):
         rows = [r async for r in session.stream(auto=True, max_steps=1)]
         turns.extend(row["turn"] for row in rows if row["event"] == "step_settled")
+        f, _ = live[-1].settle(names, menu, session.line.history[-1], bindings)
+        live.append(f)
+        assert f.permits(1, 0) == (t == 1)
+        assert f.view(2) == initial.view(2)
         if t == 0:
             recipient = w.observe(session, "r7")
             outsider = w.observe(session, "r9")
@@ -83,6 +91,10 @@ async def verify():
     assert policies_for(d, names, menu, signals)["r7"].trace == {}
     wire = w.export(session).to_dict()
     assert wire["version"] == 4 and history_fingerprint(w.replay(wire)) == wire["fingerprint"]
+    replay = initial
+    for record in w.replay(wire):
+        replay, _ = replay.settle(names, menu, record, bindings)
+        assert replay == live[record.t + 1]
     return wire["fingerprint"]
 
 

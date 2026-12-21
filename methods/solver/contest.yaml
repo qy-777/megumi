@@ -1,0 +1,12 @@
+rounds: 2
+actors:
+  a: {budget: {slot: 2}, actions: [idle, push]}
+  b: {budget: {slot: 1}, actions: [idle, push]}
+  c: {budget: {slot: 1}, actions: [idle, push]}
+actions:
+  - {id: push, signal: 1, cost: {slot: 1}}
+  - {id: idle, idle: true, cost: {slot: 0}}
+edges:
+  - {source: c, target: a, detection: 1}
+noise: [1, 1, 1]
+controls: {visibility: 1, verification: 0, audit: 0}

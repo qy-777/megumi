@@ -13,8 +13,11 @@ sections = ("people", "places", "actions", "meters", "stock", "relations", "rout
 _FIELDS = {
     "world": (
         "people places actions rounds travel",
-        "format title intro seat curtain resource unit slots detection completionLayout moveSpend cycle meters stock relations routes channels environment reveal",
+        "format title intro seat curtain resource unit slots detection completionLayout moveSpend cycle meters stock relations routes channels environment reveal organization",
     ),
+    "organization": ("bindings rules", ""),
+    "bindings": ("id person writer active", ""),
+    "bindingRules": ("action", "require forbid grant revoke"),
     "channels": ("source target", "detection disclosure shifts"),
     "shifts": ("from to", "out base in"),
     "routes": ("id source target cost", "duration travelers firstStep lastStep"),
@@ -54,6 +57,7 @@ _FIELDS = {
     "pledge": ("from to asset amount wait reply term priority claim", ""),
 }
 _ARRAYS = {
+    "organization": {"bindings": "bindings", "rules": "bindingRules"},
     "world": {k: k for k in (*sections, "channels")},
     "reveal": {"messages": "messages"},
     "channels": {"shifts": "shifts"},
@@ -65,11 +69,13 @@ _ARRAYS = {
     "forecasts": {"changes": "prediction", "history": "history"},
 }
 _OBJECTS = {
-    "world": {"cycle": "cycle", "reveal": "reveal"},
+    "world": {"cycle": "cycle", "reveal": "reveal", "organization": "organization"},
     "rules": {"rank": "rank"},
     "actions": {"process": "process", "offer": "offer", "pledge": "pledge"},
 }
 _REFS = {
+    "bindings": {"writer": "people", "person": "people"},
+    "bindingRules": {"action": "actions"},
     "reveal": {"activity": "people"},
     "messages": {"from": "people", "to": "people", "action": "actions"},
     "history": {"action": "actions", "source": "people"},
@@ -195,9 +201,17 @@ def spec():
                 "routes": True,
                 "diagnostics": True,
                 "relations": True,
+                "organization": True,
                 "utility": True,
                 "planning": True,
                 "branchRotation": True,
+            },
+            "organization": {
+                "slots": 1,
+                "maxBindings": 64,
+                "readers": ["person", "writer"],
+                "bindingReferences": ["require", "forbid", "grant", "revoke"],
+                "settlement": "immediate task, visible next step",
             },
             "planning": {
                 "strategy": "plan",

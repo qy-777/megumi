@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "megumi-solve"
+version = "0.5.2"
+requires-python = ">=3.11"
+dependencies = ["megumi-engine==2.0.0rc24.dev6"]
+
+[project.optional-dependencies]
+dynamic = ["scipy>=1.11,<2"]
+plans = ["nashpy==0.0.43", "scipy>=1.11,<2"]
+sequence = ["pygambit==16.7.0", "scipy>=1.11,<2"]
+test = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["megumi_solve"]

@@ -417,6 +417,8 @@ def _validate(d):
 
     reveal(d, by_id, people)
     validate_rules(d, by_id)
+    if "organization" in d:
+        _organization(d, by_id, people)
     from ._utility import validate_preferences
 
     validate_preferences(d, by_id, {axis["id"] for axis in d.get("relations", [])})
@@ -768,3 +770,53 @@ def _rank(r, by_id, known, valid, owner):
         "关系筛选需要有效整数区间",
     )
     valid(r["peer"] == -1 and _has_peer(r, by_id, owner), "关系排序须选择可变对象，普通行动须定向")
+
+
+def _organization(d, actions, people):
+    """Prove every gate is locally visible and every update has a single writer."""
+    def valid(ok, message):
+        check(ok, "organization", message)
+
+    org = d["organization"]
+    valid(type(org) is dict and set(org) == {"bindings", "rules"}, "expected bindings and rules")
+    valid(d.get("slots", 1) == 1, "organization requires one slot")
+    bindings, rules = org["bindings"], org["rules"]
+    valid(type(bindings) is list and 1 <= len(bindings) <= 64, "expected 1..64 bindings")
+    valid(type(rules) is list and 1 <= len(rules) <= len(actions), "invalid rule count")
+    readers, writers = {}, {}
+    for row in bindings:
+        valid(type(row) is dict and set(row) == {"id", "person", "writer", "active"},
+              "invalid binding")
+        key = row["id"]
+        valid(type(key) is int and 0 <= key < 1000000 and key not in readers, "invalid binding id")
+        valid(type(row["active"]) is bool, "expected boolean active")
+        valid(all(type(row[k]) is int and row[k] in people for k in ("person", "writer")),
+              "unknown binding participant")
+        readers[key] = {row["person"], row["writer"]}
+        writers[key] = row["writer"]
+
+    seen = set()
+    ops = ("require", "forbid", "grant", "revoke")
+    for row in rules:
+        valid(type(row) is dict and {"action"} < row.keys() <= {"action", *ops}, "invalid rule")
+        key = row["action"]
+        valid(type(key) is int and key in actions and key not in seen, "unknown or duplicate action")
+        seen.add(key)
+        action = actions[key]
+        valid(action["kind"] == "task" and len(action["owners"]) == 1
+              and not action.get("process") and "hiddenEnv" not in action
+              and action.get("hiddenBy", -1) == -1, "expected single-owner immediate task")
+        owner = action["owners"][0]
+        for op in ops:
+            refs = row.get(op, [])
+            valid(type(refs) is list and len(refs) <= len(bindings)
+                  and all(type(r) is int and r in readers for r in refs)
+                  and len(set(refs)) == len(refs), "invalid binding references")
+            for ref in refs:
+                if op in ("require", "forbid"):
+                    valid(owner in readers[ref], "hidden binding gate")
+                else:
+                    valid(owner == writers[ref], "unauthorized writer")
+        valid(any(row.get(op) for op in ops), "empty rule")
+        for left, right in (("require", "forbid"), ("grant", "revoke")):
+            valid(not set(row.get(left, [])).intersection(row.get(right, [])), "conflicting rule")

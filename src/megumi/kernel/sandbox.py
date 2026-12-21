@@ -445,13 +445,14 @@ def _session_work(s,pool,steps,standard,*,verified_channels):
         bound('scheduled_work',sum(bool(r.delay) for r in rt.effects)*steps**2,2097152)
 
 
-def enforce_shape(s, *, standard=True):
+def enforce_shape(s, *, standard=True, trusted_local=False):
     # Keep the original envelope for small graphs. Bound dense worlds by
     # physical edge-steps and matrix cells as well as absolute fan-out.
     edges=len(s.edges)
     steps=s.rounds*max(1,len(s.runtime.phases) if s.runtime else 1)
     pool = s.action_pool()
-    if len(s.actors)>12:
+    # Local hosts still check graph shape and the complete session workload.
+    if len(s.actors)>12 and effective(trusted_local is not True):
         raise SandboxLimitError('sandbox_limit_exceeded','sandbox world size exceeded',status=400)
     factored = standard and (len(pool)>64 or edges>32 or s.signal_count>32 or
                               _shared_channel_work(s,steps)) and _factored(s,pool,steps)

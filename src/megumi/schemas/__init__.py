@@ -211,7 +211,11 @@ from megumi.schemas.structures import Systems, expand
 from .initial import INITIAL_BYTES, Factor, validate_factors
 
 
+from .joint import Joint
+
+
 class RuntimeOptions(Model):
+    joint: Joint | None = None
     initial_distribution: dict[Key, Factor] = Field(default_factory=dict)
     systems: Systems | None = None
     compact_plans: bool = False
@@ -522,4 +526,10 @@ class ScenarioTemplate(Model):
             a == b or {a,b} - self.actors.keys() for a,b in pairs
         ):
             raise ValueError('edges must be unique directed actor pairs')
+        if self.runtime and self.runtime.joint:
+            joint = self.runtime.joint
+            joint.check(self,pairs)
+            if joint.draws or any(r.conflict_erasure for r in joint.decoders.values()):
+                # Edge insertion order also feeds private event target tuples in V4.
+                self.edges.sort(key=lambda edge: (edge.source,edge.target))
         return self

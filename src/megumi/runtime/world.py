@@ -250,6 +250,17 @@ class WorldCompiler:
         options=s.runtime
         meta=dict(scenario=s,declared_slots=tuple(decl),actor_spaces=self.spaces,compiler=self,options=options,
                   personas={i:a.persona for i,a in enumerate(s.actors.values())})
+        if options and options.joint:
+            from megumi.kernel.rng import stable_id
+            joint=options.joint
+            groups={(self.names.index(r.source),self.names.index(r.target),r.layer):
+                    stable_id("joint:"+r.group) for r in joint.draws}
+            rates={self.names.index(n):r.conflict_erasure for n,r in joint.decoders.items()
+                   if r.conflict_erasure}
+            if groups or rates:
+                if 'channel' in decl:
+                    raise ValueError("joint decoding requires native channel")
+                meta['joint']=(groups,rates)
         if 'initial_budget' not in decl:
             meta['actor_budgets']=self.budgets
         else:

@@ -160,9 +160,21 @@ else:
   const relations = await py.runPythonAsync("await runpy.run_path('relations_probe.py')['verify']()");
   assert.equal(relations, "9f8e4f411ebb10b0c4ea97116a0d2f4d");
   console.log("PASS Pyodide private directional records, selection and restore", relations);
+  py.FS.writeFile("binding_probe.py", read("tests/binding_probe.py"));
+  py.FS.writeFile("audience.json", read("examples/organization/audience.json"));
+  const binding = await py.runPythonAsync("await runpy.run_path('binding_probe.py')['verify']('audience.json')");
+  assert.equal(binding, "e4e7016d229122e6ee09a3afe15f4c0d");
+  console.log("PASS Pyodide binding gates and report replay", binding);
   py.FS.writeFile("worldkit_probe.py", read("tests/worldkit_probe.py"));
   const kit = await py.runPythonAsync("await runpy.run_path('worldkit_probe.py')['verify']()");
   assert.equal(kit, "cf7248217da0ce6036b029086346cad8");
+  py.FS.writeFile("network_probe.py", read("tests/network_probe.py"));
+  py.FS.writeFile("network.json", read("examples/network.json"));
+  const network = await py.runPythonAsync(
+    "await runpy.run_path('network_probe.py')['verify'](json.loads(open('network.json').read()))"
+  );
+  assert.equal(network, "20ff41b92dadcd78e371a1929b2b33cf8eeda8011102cb269cafc301c3b0551a");
+  console.log("PASS Pyodide network projections, consent and replay", network);
   console.log("PASS Pyodide worldkit private request, conditional policy and replay", kit);
   py.FS.writeFile("long_session_probe.py", read("tests/long_session_probe.py"));
   const longSession = await py.runPythonAsync("await runpy.run_path('long_session_probe.py')['verify']()");
@@ -193,6 +205,25 @@ json.dumps(await cases['${name}']())
     assert.deepEqual(JSON.parse(actual), initial[name]);
     console.log("PASS Pyodide sampler", name);
   }
+  py.FS.writeFile("organization_probe.py", read("tests/organization_probe.py"));
+  const org = await py.runPythonAsync("import json, runpy\njson.dumps(await runpy.run_path('organization_probe.py')['verify']())");
+  assert.deepEqual(JSON.parse(org), ["8687b2482414dcd38dee46bc6708ec37","8d383c93b0c5d68d122429edb9546cab","11a99dc67e14019bfd59134611ecac95","61653db595c4a2a88e11c492f8857f30"]);
+  console.log("PASS Pyodide organization", org);
+  py.FS.writeFile("host_probe.py", read("tests/host_probe.py"));
+  const host = await py.runPythonAsync("await runpy.run_path('host_probe.py')['verify'](runpy.run_path('organization_probe.py')['example'])");
+  assert.equal(host, JSON.parse(org)[0]);
+  console.log("PASS Pyodide host decision batch and replay", host);
+  py.FS.writeFile("joint_probe.py",read("tests/joint_probe.py"));
+  const joint = await py.runPythonAsync("await runpy.run_path('joint_probe.py')['verify']()");
+  assert.equal(joint,"fc4a2c8fe25b5c6a3258d2d175ca9ac7");
+  console.log("PASS Pyodide joint inbox",joint);
+  py.FS.writeFile("n29_probe.py",read("tests/n29_probe.py"));
+  const events29 = await py.runPythonAsync("await runpy.run_path('n29_probe.py')['verify']()");
+  assert.equal(events29,"2077cb9b45a9ae033df0b8499bce814b02ad63332ef55661c6efe4b52f9ea433");
+  console.log("PASS Pyodide event evidence",events29);
+  py.FS.writeFile("contract_vectors.py", read("tools/contract_vectors.py"));
+  await py.runPythonAsync("await runpy.run_path('contract_vectors.py')['verify'](); None");
+  console.log("PASS Pyodide external contract samples");
   const vectors = JSON.parse(read("tests/fixtures/physical.json"));
   for (const [name, expected] of Object.entries(vectors)) {
     py.globals.set("source", read("examples/" + name).toString());
