@@ -156,7 +156,8 @@ def legal_bundles(b, budget: ResourceVec, actor: int, t: int,
             raise ContractViolation('invalid_cost',str(a),actor=actor,t=t)
         else:
             paid.append((a,cost))
-    limits = {a:n for a,n in b.meta.get('action_limits', {}).items() if a in legal}
+    registry = b.meta.get('action_limits', {})
+    limits = {a:registry[a] for a in legal if a in registry}
     if getattr(b.meta.get('options'), 'compact_plans', False):
         from .plans import PlanSpace
         groups=[tuple(x for x in g if x in legal) for g in model.mutex]

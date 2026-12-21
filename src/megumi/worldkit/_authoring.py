@@ -299,6 +299,15 @@ def spec():
                 "ruleStates": ["unused", "active", "closed"], "maxAuthorizations": 12,
             },
             "semantics": {"kinds": ["task", "ask"], "maxKeys": 8, "maxValueChars": 64},
+            "bindingMode": {
+                "values": ["bounded"],
+                "maxRegistryIncludingIdle": 768,
+                "maxOwnershipIncludingIdle": 768,
+                "maxPrefix": 8,
+                "query": "query_bindings",
+                "channels": "sparse identity plus ordered shifts",
+                "fieldsPerShift": 4,
+            },
             "extended": {
                 "base": BASE,
                 "kinds": list(KINDS),

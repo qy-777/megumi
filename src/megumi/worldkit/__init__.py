@@ -2,7 +2,7 @@
 
 from ._agreements import memory_for
 from ._arbitration import arbitration_for
-from ._bindings import bindings_for
+from ._bindings import bindings_for, query_bindings
 from ._channels import evidence_for
 from ._forest import Forest
 from ._network import run_network
@@ -32,6 +32,7 @@ __all__ = [
     "audit_events",
     "authoring_spec",
     "bindings_for",
+    "query_bindings",
     "branch_once",
     "check",
     "compile_world",

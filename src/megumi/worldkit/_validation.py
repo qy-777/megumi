@@ -705,7 +705,7 @@ def _validate(d):
         profiles(d)
     # Count pair instances separately from concrete definitions. Pair families
     # already have a native prototype/seat/fanout proof in sandbox.enforce_shape.
-    if any(len(d[k]) > v for k, v in BASE.items()):
+    if d.get("bindingMode") or any(len(d[k]) > v for k, v in BASE.items()):
         work = 0
         for i, a in enumerate(d["actions"]):
             owners = a["owners"] or people
@@ -723,6 +723,13 @@ def _validate(d):
                             reverse = len((targets - {owner}) & set(owners)) if owner in targets else 0
                             work += 2 * peers - reverse
                         work += peers * (count + 2 + int(a["follow"]) + 3 * bool(a.get("hold")))
+                        if "agreement" in a:
+                            # The reverse pair reuses the same cancellation IDs.
+                            work += 2 * sum(
+                                peer != owner and (owner < peer or peer not in owners
+                                                  or owner not in (a["targets"] or people))
+                                for peer in (a["targets"] or people)
+                            )
                     else:
                         work += count * len(a.get("sizes", [1])) * (peers if a.get("directed") else 1)
                         work += bool(a.get("process", {}).get("cancel"))

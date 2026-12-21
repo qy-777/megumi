@@ -103,3 +103,30 @@ def diagnose(game):
             inventory[a]=dict(cost=dict(zip(axes,cost)),blocked=reason)
         rows[name]=inventory
     return rows
+
+
+@request_budget()
+def restricted_menu(game, actor, keys, prefix):
+    """Evaluate a subset-closed plan family without constructing a full projection."""
+    line=game.line
+    b=apply_interventions(line.bindings,game.ops,line.history,line.t)
+    if line.t>=b.rounds or line.world_state.terminated:
+        return ()
+    domain=b.meta['domains'][actor]
+    ids=tuple(sorted(set(keys).union(prefix),key=domain.order.__getitem__))
+    social=b.meta['options'].social
+    groups=(social.meetings,social.requests) if social else ({},{})
+    b=b.replace_meta(
+        query_ids=ids,
+        menu_ids={actor:ids},
+        social_ids={actor:tuple(tuple(k for k in ids if k in group) for group in groups)},
+    )
+    ctx,active,_=prepare_step(b,line.history,line.budgets,line.t,line.rng,world_state=line.world_state)
+    if actor not in active:
+        return ()
+    mask,menu=action_menu(ctx,actor)
+    if hasattr(menu,'canonical'):
+        return tuple(k for k in keys if menu.canonical((*prefix,k)))
+    if prefix:
+        return ()
+    return tuple(k for k in keys if mask.get(k))

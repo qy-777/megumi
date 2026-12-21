@@ -46,6 +46,14 @@ class World:
             raise ValueError("generated world exceeds 256 KiB")
         return cls("world", *compile_docs({"scenario":json.loads(payload)}, generated=True))
 
+    def _with_meanings(self, meanings):
+        """Bind author-visible decoded labels to this generated replay."""
+        from dataclasses import replace
+        from .replay.bundle import hash_config
+
+        digest = hash_config(self.config_hash, {"worldkit_semantics_v1": meanings})
+        return replace(self, config_hash=digest, bindings=self.bindings.replace_meta(config_hash=digest))
+
     def _seats(self, seats):
         seats = {} if seats is None else seats
         if set(seats).difference(self.rules.actors):
@@ -58,6 +66,11 @@ class World:
     def _check(self, session):
         if session.line.bindings.meta.get("config_hash") != self.config_hash:
             raise ValueError("wrong session configuration")
+
+    def _restricted_menu(self, session, actor, ids, prefix):
+        from .runtime.inspection import restricted_menu
+        self._check(session)
+        return restricted_menu(session, actor, ids, prefix)
 
     def observe(self, session, role):
         """Project one seat only. The host must authorize the requested role."""

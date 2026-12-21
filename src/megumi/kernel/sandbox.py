@@ -471,12 +471,17 @@ def bounded_work(s, pool, steps, standard=True):
     bound('symbol_scans',width*max(1,edges)*steps,524288)
     deliveries=_session_work(s,pool,steps,standard,verified_channels=True)
     if s.sparse_eligible():
-        # Three layers per edge. Each changed row holds four integers.
-        cells=3*edges+4*sum(len(e.shifts) for e in s.edges)
+        # Charge every input record and reference. Identical compiled layers
+        # share their lookup table, never their random draw.
+        entries=sum(len(e.shifts) for e in s.edges)
+        bound('shift_cells',4*entries,32768)
+        profiles={e.channel_key(s.actors):e for e in s.edges}
+        rows=sum(len(e.shifts) for e in profiles.values())
+        cells=3*edges+4*rows
         bound('matrix_cells',cells,32768)
-        # At most three nonzero columns at each sampled layer, including contact.
-        # The session proof independently bounds delivery records by 8192.
-        work=cells*(1+steps)+3*3*deliveries
+        # Three passes to split by layer, sort once, then check protected
+        # cues on every edge. At most three columns per sampled layer.
+        work=4*entries+rows*max(1,rows.bit_length())+cells+3*3*deliveries
     else:
         variants=len({e.channel_key(s.actors) for e in s.edges})
         cells=3*variants*width**2

@@ -34,3 +34,43 @@ async def verify():
             await step((0,'task',0 if i<3 else count//2-1))
         traces.append(replay()[0])
     return ' '.join(traces)
+
+
+async def verify_grant():
+    from megumi import HumanSeat, history_fingerprint
+    from megumi.worldkit import memory_for, query_bindings
+
+    d = source['base']()
+    d.update(bindingMode='bounded',actions=[
+        dict(source['task'](7,'request'),owners=[1,3],kind='ask',directed=False,
+             agreement=dict(cancelCost=1),price=1,reward=0,semantics=dict(topic='review'))])
+    w,n,m,s = compile_world(d)
+    game=w.session(17,seats={k:HumanSeat() for k in n})
+
+    def query(i,kind,j):
+        return query_bindings(w,game,n[i],kind=kind,action=7,peer=n[j])
+
+    async def step(*picks):
+        actions={i:['idle'] for i in range(3)}
+        for i,kind,j in picks:
+            actions[i]=list(query(i,kind,j))
+            assert len(actions[i])==1
+        async for _ in game.stream(actions=actions):
+            pass
+
+    def records():
+        return memory_for(d,n,s,w.observe(game,n[1]).info)
+
+    assert not query(1,'yes',0)
+    await step((0,'ask',1),(2,'ask',1))
+    assert [r['semantics']['topic'] for r in records()['events']]==['review','review']
+    await step((1,'yes',0))
+    assert records()['agreements']==[dict(action=7,peer='r1',active=True)]
+    assert not query(1,'dissolve',2)
+    await step((1,'dissolve',0),(0,'dissolve',1))
+    assert not records()['agreements'][0]['active']
+    assert not query(1,'dissolve',0)
+    await step()
+    wire=w.export(game).to_dict()
+    assert history_fingerprint(w.replay(wire))==wire['fingerprint']
+    return wire['fingerprint']

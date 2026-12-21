@@ -69,6 +69,8 @@ def wiring(s, manifest=None):
                    rule.matches(e.source,e.target) and not actors[e.target].bypasses(rule.layer)
                    and not (rule.layer=='out' and actors[e.source].emission=='identity') for e in s.edges))
     if s.runtime:
+        if s.runtime.bounded:
+            record('runtime.bounded','indexed action domains and channel budget',True)
         if s.runtime.initial_distribution:
             record('runtime.initial_distribution','session initialization',True)
         if s.runtime.cycle_renewable:

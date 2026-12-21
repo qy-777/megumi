@@ -1,4 +1,6 @@
 """Compiled stochastic layers with an absorbing contact symbol."""
+from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import NamedTuple
 
 
@@ -81,11 +83,6 @@ def attenuate(row, symbol, scale, weights=None):
 def audit_outcome(active, verified, distortion, audit, draw, inspect):
     violation = active & (verified == False) & (draw < distortion * (1 - .65*audit))
     return violation, violation & (inspect < audit)
-
-
-from dataclasses import dataclass, field
-from types import MappingProxyType
-
 
 @dataclass(frozen=True)
 class SparseLayer:

@@ -146,6 +146,9 @@ else:
   console.log("PASS Pyodide sparse menus, time gates, replay, stable priority draws", workTrace);
   py.FS.writeFile("channels_probe.py", read("tests/channels_probe.py"));
   py.FS.writeFile("bounded_probe.py", read("tests/bounded_probe.py"));
+  const grantTrace = await py.runPythonAsync("await runpy.run_path('bounded_probe.py')['verify_grant']()");
+  assert.equal(grantTrace, "69e1e8543eadee08441fc26da029f604");
+  console.log("PASS Pyodide bilateral grant, direct query and revocation", grantTrace);
   const boundedTrace = await py.runPythonAsync("await runpy.run_path('bounded_probe.py')['verify']()");
   assert.equal(boundedTrace, "fd8d7c5eee6989de9137fa448e9f2ef7 191d15060eb771f8bd29fc0ed73ac05a");
   console.log("PASS Pyodide bounded domains and sparse channels", boundedTrace);

@@ -114,6 +114,14 @@ class Actor(Model):
         return rules
 
 
+Shift = tuple[
+    Annotated[int, Field(ge=0, le=2, strict=True)],
+    Annotated[int, Field(ge=0, strict=True)],
+    Annotated[int, Field(ge=0, strict=True)],
+    Annotated[int, Field(ge=1, le=100, strict=True)],
+]
+
+
 class Edge(Model):
     source: Key
     target: Key
@@ -123,7 +131,7 @@ class Edge(Model):
     matrices: tuple[Matrix | None, Matrix | None, Matrix | None] | None = None
 
     # Layer, source, destination and an integer percentage. Unlisted rows are identity.
-    shifts: tuple[tuple[Annotated[int, Field(strict=True)], ...], ...] = Field(
+    shifts: tuple[Shift, ...] = Field(
         default=(), max_length=32768, exclude_if=lambda x: not x)
 
     def channel_key(self, actors):
@@ -373,12 +381,8 @@ class ScenarioTemplate(Model):
                 raise ValueError('edge shifts require bounded runtime without edge noise or matrices')
             seen = set()
             for row in edge.shifts:
-                if len(row)!=4:
-                    raise ValueError('expected [layer, source, destination, percent]')
-                layer, source, dest, percent = row
-                if (layer not in range(3) or not 0<=source<self.signal_count
-                        or not 0<=dest<self.signal_count or source==dest or not 1<=percent<=100
-                        or (layer,source) in seen):
+                layer, source, dest, _ = row
+                if (max(source,dest)>=self.signal_count or source==dest or (layer,source) in seen):
                     raise ValueError('invalid or duplicate edge shift')
                 seen.add((layer,source))
         prior=self.theory.noise_prior

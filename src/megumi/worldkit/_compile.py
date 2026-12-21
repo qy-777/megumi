@@ -811,8 +811,9 @@ def compile_world(d):
                     if desc["kind"] == "move":
                         families.setdefault(f"move{desc['index']}", []).append(aid)
         check(len(edges) <= 64, "actions", f"{len(edges)} possible delivery edges exceed 64")
-        for who, choices in (() if d.get("bindingMode") else menu.items()):
-            check(len(choices) < 64, "actions", f"{who} actions plus idle exceed 64")
+        if not d.get("bindingMode"):
+            for who, choices in menu.items():
+                check(len(choices) < 64, "actions", f"{who} actions plus idle exceed 64")
     if len(acts) > 64 and not pairs and "routes" not in d:
         families = runtime.setdefault("systems", {}).setdefault("families", {})
         bound = {key for ids in families.values() for key in ids}
@@ -863,14 +864,13 @@ def compile_world(d):
     meanings = [(i, a.get("id", i), a["semantics"]) for i, a in enumerate(d["actions"])
                 if "semantics" in a]
     if meanings:
-        from dataclasses import replace
-        from megumi.replay.bundle import hash_config
-
-        digest = hash_config(w.config_hash, {"worldkit_semantics_v1": meanings})
-        w = replace(w, config_hash=digest, bindings=w.bindings.replace_meta(config_hash=digest))
+        w = w._with_meanings(meanings)
     count = tuple(i for i, p in enumerate(roles) if any("attempts" in f for f in p.get("forecasts", [])))
     if count:
         from dataclasses import replace
 
         w = replace(w, bindings=w.bindings.replace_meta(count_own_actions=count))
+    if d.get("bindingMode"):
+        from ._bindings import index_bindings
+        w = index_bindings(w, d, menu)
     return w, names, menu, signals
