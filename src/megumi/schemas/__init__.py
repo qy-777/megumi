@@ -122,11 +122,15 @@ class Edge(Model):
     noise: tuple[Prob | None, Prob | None, Prob | None] | None = None
     matrices: tuple[Matrix | None, Matrix | None, Matrix | None] | None = None
 
+    # Layer, source, destination and an integer percentage. Unlisted rows are identity.
+    shifts: tuple[tuple[Annotated[int, Field(strict=True)], ...], ...] = Field(
+        default=(), max_length=32768, exclude_if=lambda x: not x)
+
     def channel_key(self, actors):
         """Within one world and controls snapshot, these determine all three layers."""
         source, target = actors[self.source], actors[self.target]
         return (source.expression, source.emission, source.variable_noise, target.decoding, target.reception, target.contact_only,
-                self.disclosure, self.noise, self.matrices)
+                self.disclosure, self.noise, self.matrices, self.shifts)
 
 
 class Controls(Model):
@@ -219,6 +223,7 @@ class RuntimeOptions(Model):
     initial_distribution: dict[Key, Factor] = Field(default_factory=dict)
     systems: Systems | None = None
     compact_plans: bool = False
+    bounded: bool = Field(default=False, strict=True, exclude_if=lambda x: not x)
     social: SocialRules | None = None
     channel_modifiers: list[ChannelModifier] = Field(default_factory=list,max_length=64)
     observed_routes: dict[Key,Key] = Field(default_factory=dict)
@@ -274,13 +279,17 @@ class ScenarioTemplate(Model):
     runtime: RuntimeOptions | None = None
     actions: list[Action] = Field(default_factory=list)
 
+    def sparse_eligible(self, controls=None):
+        from .channels import sparse_eligible
+        return sparse_eligible(self,controls)
+
     def shared_identity(self, controls=None):
         """Sufficient proof before matrix allocation. Discovery stays independent."""
         c = controls or self.controls
         return bool(self.edges and c.visibility==1 and self.noise==(1,1,1)
                     and not self.theory.matrices and not self.theory.noise_prior
                     and not (self.runtime and self.runtime.channel_modifiers)
-                    and all(e.disclosure==1 and not e.noise and not e.matrices for e in self.edges)
+                    and all(e.disclosure==1 and not e.noise and not e.matrices and not e.shifts for e in self.edges)
                     and all(a.expression in (None,1) and a.decoding in (None,1)
                             and not a.contact_only and not a.distortion
                             and not (a.variable_noise and c.friction)
@@ -357,6 +366,21 @@ class ScenarioTemplate(Model):
                 raise ValueError('runtime.rules requires rules parser')
         if any(a.signal is not None and a.signal >= self.signal_count for a in pool):
             raise ValueError('action signal outside signal_count')
+        for edge in self.edges:
+            if not edge.shifts:
+                continue
+            if not (self.runtime and self.runtime.bounded) or edge.matrices or edge.noise:
+                raise ValueError('edge shifts require bounded runtime without edge noise or matrices')
+            seen = set()
+            for row in edge.shifts:
+                if len(row)!=4:
+                    raise ValueError('expected [layer, source, destination, percent]')
+                layer, source, dest, percent = row
+                if (layer not in range(3) or not 0<=source<self.signal_count
+                        or not 0<=dest<self.signal_count or source==dest or not 1<=percent<=100
+                        or (layer,source) in seen):
+                    raise ValueError('invalid or duplicate edge shift')
+                seen.add((layer,source))
         prior=self.theory.noise_prior
         if prior is not None and (self.theory.matrices or len(prior)!=self.signal_count or abs(sum(prior)-1)>1e-9):
             raise ValueError('noise_prior needs a distribution over signal_count symbols without theory.matrices')

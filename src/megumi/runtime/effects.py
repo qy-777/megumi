@@ -43,8 +43,10 @@ class AvailabilityMask:
     social: object = None
 
     def __call__(self,ctx,i):
-        mask=dict(self.base(ctx,i))
         b=ctx.bindings
+        domain=b.meta.get('domains',{}).get(i)
+        indexed=domain is not None and b.cost is domain.cost
+        mask=domain.candidates(ctx,i) if indexed else dict(self.base(ctx,i))
         phases=b.meta['options'].phases
         deferred=phases[ctx.t%len(phases)].defer if phases else {}
         for action in mask:
@@ -52,7 +54,7 @@ class AvailabilityMask:
                 mask[action]=False
                 continue
             gate = self.gates.get(action)
-            if not gate or not mask[action]:
+            if indexed or not gate or not mask[action]:
                 continue
             if not accepts(gate,ctx,i):
                 mask[action]=False

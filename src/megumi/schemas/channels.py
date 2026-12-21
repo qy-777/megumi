@@ -41,6 +41,12 @@ def raw_matrices(s,e,c):
         matrices=[layer(q) if q is not None else m for m,q in zip(matrices,e.noise)]
     if e.matrices is not None:
         matrices=[q if q is not None else m for m,q in zip(matrices,e.matrices)]
+    if e.shifts:
+        for i in range(3):
+            shifts=tuple((a,b,p) for k,a,b,p in e.shifts if k==i)
+            if shifts:
+                layer_rows=SparseLayer(s.signal_count,shifts)
+                matrices[i]=tuple(layer_rows[k][:-1] for k in range(s.signal_count))
     # Receiver policy is the last content override. Contact/erasure is
     # applied afterwards by channel(), independently of that policy.
     if receiver.reception!='standard' or sender.emission=='identity':
@@ -75,3 +81,77 @@ def attenuate(row, symbol, scale, weights=None):
 def audit_outcome(active, verified, distortion, audit, draw, inspect):
     violation = active & (verified == False) & (draw < distortion * (1 - .65*audit))
     return violation, violation & (inspect < audit)
+
+
+from dataclasses import dataclass, field
+from types import MappingProxyType
+
+
+@dataclass(frozen=True)
+class SparseLayer:
+    """Identity by default. Preserve symbol order for inverse-CDF sampling."""
+    size: int
+    shifts: tuple = ()
+    disclosure: float = 1.
+    _lookup: object = field(init=False, compare=False, repr=False)
+
+    def __post_init__(self):
+        object.__setattr__(self, '_lookup', MappingProxyType(
+            {src:(dst,p) for src,dst,p in self.shifts}))
+
+    def __len__(self):
+        return self.size+1
+
+    def entries(self, k):
+        if not 0<=k<=self.size:
+            raise IndexError(k)
+        if k==self.size or not self.disclosure:
+            return ((self.size,1.),)
+        q=self.disclosure
+        if k in self._lookup:
+            dst,p=self._lookup[k]
+            row=tuple(sorted(((k,q*((100-p)/100)),(dst,q*(p/100)))))
+        else:
+            row=((k,q),)
+        return row if q==1 else (*row,(self.size,1-q))
+
+    def __getitem__(self, k):
+        row=[0.]*len(self)
+        for j,p in self.entries(k if k>=0 else len(self)+k):
+            row[j]=p
+        return tuple(row)
+
+
+def sparse_eligible(s, controls=None):
+    c=controls or s.controls
+    return bool(s.runtime and s.runtime.bounded and not s.runtime.channel_modifiers
+                and 'channel' not in s.runtime.observation and s.noise==(1,1,1)
+                and not s.theory.matrices and not s.theory.noise_prior
+                and all(not e.matrices and not e.noise for e in s.edges)
+                and all(a.expression in (None,1) and a.decoding in (None,1)
+                        and not (a.variable_noise and c.friction) for a in s.actors.values()))
+
+
+def sparse_channel(s,e,c,cache):
+    receiver=s.actors[e.target]
+    layers=[]
+    for i,name in enumerate(('out','base','in')):
+        bypass=receiver.bypasses(name) or (i==0 and s.actors[e.source].emission=='identity')
+        changes=() if bypass else tuple(sorted((src,dst,p) for k,src,dst,p in e.shifts if k==i))
+        q=(0 if receiver.contact_only else e.disclosure*c.visibility) if i==2 else 1.
+        key=changes,q
+        if key not in cache:
+            cache[key]=SparseLayer(s.signal_count,changes,q)
+        layers.append(cache[key])
+    return Kernels(*layers)
+
+
+def interferes(layers, cues):
+    for matrix in layers:
+        if isinstance(matrix,SparseLayer):
+            if matrix.disclosure and any(a in cues or b in cues for a,b,_ in matrix.shifts):
+                return True
+        elif any(p for k,row in enumerate(matrix) for col,p in enumerate(row[:-1])
+                 if k!=col and (k in cues or col in cues)):
+            return True
+    return False

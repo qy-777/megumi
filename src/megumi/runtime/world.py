@@ -131,7 +131,7 @@ class WorldCompiler:
 
     @classmethod
     def compile(cls,s,controls=None):
-        from megumi.schemas.channels import channel
+        from megumi.schemas.channels import channel, sparse_channel, sparse_eligible, interferes
         names=tuple(s.actors)
         pairs=[(names.index(e.source),names.index(e.target)) for e in s.edges]
         rules = s.runtime.channel_modifiers if s.runtime else ()
@@ -143,7 +143,9 @@ class WorldCompiler:
                 if rule.matches(names[i],names[j]) and not s.actors[names[j]].bypasses(rule.layer):
                     modifiers.setdefault((i,j,rule.layer),[]).append(rule)
         identity = s.signal_count>32 and s.shared_identity(controls)
-        if identity:
+        sparse = sparse_eligible(s,controls)
+        cache = {}
+        if identity and not sparse:
             # Keep the dense inspection contract but share every immutable
             # layer, including absorbing contact. The proof also covers all
             # reverse-pair receipt checks below, without rescanning per edge.
@@ -157,7 +159,8 @@ class WorldCompiler:
             for pair, edge in zip(pairs, s.edges):
                 key = edge.channel_key(s.actors)
                 if key not in shared:
-                    shared[key] = channel(s, edge, controls or s.controls)
+                    shared[key] = (sparse_channel(s,edge,controls or s.controls,cache)
+                                   if sparse else channel(s,edge,controls or s.controls))
                 matrices[pair] = shared[key]
             # A family reference promises unambiguous delivery. Discovery and
             # erasure are safe, substitution could enable the wrong reverse ID.
@@ -178,8 +181,7 @@ class WorldCompiler:
                 if ((s.actors[sender].distortion and not s.actors[receiver].bypasses("out")) or
                         any(rule.fidelity_scale<1 for layer in ('out','base','in')
                             for rule in modifiers.get((i,j,layer),())) or
-                        any(p for matrix in matrices[i,j] for k,row in enumerate(matrix)
-                            for col,p in enumerate(row[:-1]) if k!=col and (k in cues or col in cues))):
+                        interferes(matrices[i,j], cues)):
                     if (sender,receiver) not in s._pair_receivers:
                         raise ValueError(f'commitment requests require substitution-free channel {sender}->{receiver}')
                     raise ValueError('pair receipts require substitution-free channels')
@@ -218,6 +220,11 @@ class WorldCompiler:
             return {int(u):1.}
         if layer=='out' and not self.scenario.actors[self.names[j]].bypasses(layer) and self.audit(actions[i],i,len(H),rng)[0]:
             u=0
+        from megumi.schemas.channels import SparseLayer
+        matrix=matrices[('out','base','in').index(layer)]
+        if isinstance(matrix,SparseLayer):
+            size=self.scenario.signal_count
+            return {k if k!=size else CONTACT:p for k,p in matrix.entries(int(u))}
         row=self.channel_row((i,j),layer,int(u),H)
         return dict(zip((*range(self.scenario.signal_count),CONTACT),row))
 
@@ -405,6 +412,13 @@ class WorldCompiler:
             order = {a:j for j,a in enumerate(b.actions)}
             meta['menu_ids'] = {i:tuple(sorted(set(space), key=order.__getitem__))
                                 for i,space in self.spaces.items()}
+            if options and options.bounded:
+                from megumi.kernel.defaults import StaticCost
+                from .domains import Domains
+                if isinstance(b.cost,StaticCost):
+                    meta['domains']={i:Domains.compile(ids,b.cost,options.availability,self.names)
+                                     for i,ids in meta['menu_ids'].items()}
+                    meta['actor_spaces']={i:frozenset(ids) for i,ids in self.spaces.items()}
             if options and options.social:
                 social = options.social
                 meta['social_ids'] = {
@@ -438,6 +452,23 @@ def local_value(b,i,bundle):
             v=a.signal
             if compiler.identity:
                 scores.append(compiler.detection[pair]*s.controls.reach*points(v,v,s.false_cost,s.signal_count))
+                continue
+            from megumi.schemas.channels import SparseLayer
+            if isinstance(layers.out,SparseLayer):
+                mass={v:1.}
+                if not a.verify and not s.actors[compiler.names[pair[1]]].bypasses('out'):
+                    q=s.actors[compiler.names[i]].distortion*(1-.65*s.controls.audit)
+                    mass[v]-=q
+                    mass[0]=mass.get(0,0.)+q
+                for layer in layers:
+                    updated={}
+                    for k,x in sorted(mass.items()):
+                        for j,p in layer.entries(k):
+                            updated[j]=updated.get(j,0.)+x*p
+                    mass=updated
+                scores.append(compiler.detection[pair]*s.controls.reach*sum(
+                    x*points(k,v,s.false_cost,s.signal_count)
+                    for k,x in sorted(mass.items()) if k<s.signal_count))
                 continue
             p=[float(k==v) for k in range(len(layers[0]))]
             if not a.verify and not s.actors[compiler.names[pair[1]]].bypasses('out'):

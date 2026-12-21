@@ -128,6 +128,11 @@ def configure(d, edges, signals):
             for layer, p in enumerate(rates):
                 if not p:
                     continue
+                if d.get("bindingMode"):
+                    cells += 4
+                    check(cells <= MAX_CELLS, path + ".shifts", "sparse shifts exceed 32768 cells")
+                    edge.setdefault("shifts", []).append([layer, k, dest, p])
+                    continue
                 if matrices[layer] is None:
                     cells += size**2
                     check(
@@ -138,7 +143,8 @@ def configure(d, edges, signals):
                     matrices[layer] = [[int(i == j) for j in range(size)] for i in range(size)]
                 row = matrices[layer][k]
                 row[k], row[dest] = (100 - p) / 100, p / 100
-        edge["matrices"] = matrices
+        if not d.get("bindingMode"):
+            edge["matrices"] = matrices
     present = {(e["source"], e["target"]) for e in edges}
     for i, row in enumerate(d["channels"]):
         if not any(

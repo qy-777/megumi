@@ -13,7 +13,7 @@ sections = ("people", "places", "actions", "meters", "stock", "relations", "rout
 _FIELDS = {
     "world": (
         "people places actions rounds travel",
-        "format title intro seat curtain resource unit slots detection completionLayout moveSpend cycle meters stock relations routes channels environment reveal organization",
+        "format title intro seat curtain resource unit slots detection completionLayout moveSpend cycle meters stock relations routes channels bindingMode environment reveal organization",
     ),
     "organization": ("bindings rules", ""),
     "bindings": ("id person writer active", ""),

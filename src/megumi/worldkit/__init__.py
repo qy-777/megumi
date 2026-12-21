@@ -1,6 +1,7 @@
 """Optional, data-only authoring compiler and local policies for v2 worlds."""
 
 from ._arbitration import arbitration_for
+from ._bindings import bindings_for
 from ._channels import evidence_for
 from ._forest import Forest
 from ._network import run_network
@@ -29,6 +30,7 @@ __all__ = [
     "assemble_project",
     "audit_events",
     "authoring_spec",
+    "bindings_for",
     "branch_once",
     "check",
     "compile_world",

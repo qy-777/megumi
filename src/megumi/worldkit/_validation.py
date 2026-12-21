@@ -661,6 +661,8 @@ def _validate(d):
                     at + "targets",
                     "每位发起人至少需要一位不同的对象",
                 )
+    if "bindingMode" in d:
+        check(d["bindingMode"] == "bounded", "bindingMode", "expected bounded")
     if "channels" in d:
         from ._channels import profiles
 

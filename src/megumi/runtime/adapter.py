@@ -155,7 +155,7 @@ def build_runtime(scenario, manifest: Mapping[str, Any] | None = None,
     if unknown:
         raise ValueError('unsupported engine field '+str(sorted(unknown)))
     sb = _sandbox.effective(sandbox)
-    if sb:
+    if sb or (scenario.runtime and scenario.runtime.bounded):
         _sandbox.enforce_shape(scenario, standard=not decl and not manifest.get('events'))
     _sandbox.assert_no_external_code(folder, sandbox_mode=sb)
     opts=getattr(scenario,'runtime',None)

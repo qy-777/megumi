@@ -145,6 +145,10 @@ else:
   assert.equal(workTrace, "939e0ab54298b05410df879e1b41ad01 51d6048f075e0b8daddb7fb25960579e 9cf3d737fa44eae8b8d831845d7d0edc 27631bea7625c791343fdb6ba0c6322d 9880259a02ad3bb23db4d826be6eb88c");
   console.log("PASS Pyodide sparse menus, time gates, replay, stable priority draws", workTrace);
   py.FS.writeFile("channels_probe.py", read("tests/channels_probe.py"));
+  py.FS.writeFile("bounded_probe.py", read("tests/bounded_probe.py"));
+  const boundedTrace = await py.runPythonAsync("await runpy.run_path('bounded_probe.py')['verify']()");
+  assert.equal(boundedTrace, "fd8d7c5eee6989de9137fa448e9f2ef7 191d15060eb771f8bd29fc0ed73ac05a");
+  console.log("PASS Pyodide bounded domains and sparse channels", boundedTrace);
   const channelTrace = await py.runPythonAsync("await runpy.run_path('channels_probe.py')['verify']()");
   assert.equal(channelTrace, "f0f5c7c02fdb5793a00cd3ef1f968c38 69fb8cde9b14a2bd8f837ad696e4842f");
   console.log("PASS Pyodide channel evidence, receipts and replay", channelTrace);

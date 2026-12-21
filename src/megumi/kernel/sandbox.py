@@ -421,7 +421,12 @@ def _session_work(s,pool,steps,standard,*,verified_channels):
             copies=1
         bound('bundle_width',copies,512)
         n=len(own)
-        if not (rt and rt.compact_plans):
+        if rt and rt.bounded and copies<=1 and any(
+                all(2*Fraction(str(c.get(k,0)))>Fraction(str(v)) for c in costs)
+                for k,v in budget.items()):
+            # legal_bundles proves the same saturated axis before any search.
+            scans+=active[name]*n
+        elif not (rt and rt.compact_plans):
             # With a single option, enumerating prefixes also copies tuples.
             scans+=active[name]*comb(n+copies,copies)*max(1,n,copies)
         count=max(1,copies)*active[name]
@@ -444,6 +449,46 @@ def _session_work(s,pool,steps,standard,*,verified_channels):
         bound('evidence_scans',cues*steps*max(1,deliveries),8388608)
         bound('scheduled_work',sum(bool(r.delay) for r in rt.effects)*steps**2,2097152)
 
+    return deliveries
+
+
+def bounded_work(s, pool, steps, standard=True):
+    """Count resident IDs, rows, per-seat scans and maximum event fanout."""
+
+    def bound(key,value,cap):
+        if value>cap:
+            raise SandboxLimitError('sandbox_limit_exceeded',
+                f'bounded {key} exceeds {cap}',field_path='runtime.'+key,
+                requested=value,limit=cap)
+
+    edges=len(s.edges)
+    bound('edges',edges,64)
+    bound('registry',len(pool),64*12)
+    owned=sum(len(s.actor_actions(n)) for n in s.actors)
+    bound('ownership',owned,64*12)
+    bound('menu_scans',owned*steps,131072)
+    width=s.signal_count+1
+    bound('symbol_scans',width*max(1,edges)*steps,524288)
+    deliveries=_session_work(s,pool,steps,standard,verified_channels=True)
+    if s.sparse_eligible():
+        # Three layers per edge. Each changed row holds four integers.
+        cells=3*edges+4*sum(len(e.shifts) for e in s.edges)
+        bound('matrix_cells',cells,32768)
+        # At most three nonzero columns at each sampled layer, including contact.
+        # The session proof independently bounds delivery records by 8192.
+        work=cells*(1+steps)+3*3*deliveries
+    else:
+        variants=len({e.channel_key(s.actors) for e in s.edges})
+        cells=3*variants*width**2
+        bound('matrix_cells',cells,32768)
+        work=3*max(1,edges)*width**2*steps+3*width*deliveries
+        if 'channel' in s.runtime.observation:
+            bound('projection_cells',2*edges*width**2,32768)
+            work*=3
+    bound('channel_work',work,524288)
+    return dict(deliveries=deliveries,registry=len(pool),ownership=owned,menu_scans=owned*steps,
+                matrix_cells=cells,channel_work=work)
+
 
 def enforce_shape(s, *, standard=True, trusted_local=False):
     # Keep the original envelope for small graphs. Bound dense worlds by
@@ -454,6 +499,9 @@ def enforce_shape(s, *, standard=True, trusted_local=False):
     # Local hosts still check graph shape and the complete session workload.
     if len(s.actors)>12 and effective(trusted_local is not True):
         raise SandboxLimitError('sandbox_limit_exceeded','sandbox world size exceeded',status=400)
+    if s.runtime and s.runtime.bounded:
+        bounded_work(s,pool,steps,standard)
+        return
     factored = standard and (len(pool)>64 or edges>32 or s.signal_count>32 or
                               _shared_channel_work(s,steps)) and _factored(s,pool,steps)
     if steps>LIMITS.max_turns:

@@ -26,8 +26,9 @@ class HostSession:
         # This bounds eager menus before the first projection or seat decision.
         try:
             enforce_shape(rules, trusted_local=trusted_local)
-            _session_work(rules, rules.action_pool(), world.bindings.rounds,
-                          standard=True, verified_channels=False)
+            if not (opts and opts.bounded):
+                _session_work(rules, rules.action_pool(), world.bindings.rounds,
+                              standard=True, verified_channels=False)
         except SandboxLimitError as error:
             raise ValueError("world exceeds host workload limits") from error
         self._world = world

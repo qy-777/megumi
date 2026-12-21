@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "megumi-engine"
-version = "2.0.0"
+version = "2.1.0rc1"
 requires-python = ">=3.11"
 readme = "README.md"
 license = "MIT"
-dependencies = ["numpy>=1.24", "PyYAML>=6", "pydantic>=2.10,<3"]
+dependencies = ["numpy>=1.24", "PyYAML>=6", "pydantic>=2.12,<3"]
 
 [project.optional-dependencies]
 research = ["networkx>=3.2,<4"]

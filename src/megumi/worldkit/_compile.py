@@ -732,6 +732,8 @@ def compile_world(d):
         ]
     if traces:
         runtime["contact_traces"] = traces
+    if d.get("bindingMode"):
+        runtime["bounded"] = True
     if slots > 1:
         runtime["compact_plans"] = True
         for a in acts:
@@ -775,7 +777,7 @@ def compile_world(d):
                     if desc["kind"] == "move":
                         families.setdefault(f"move{desc['index']}", []).append(aid)
         check(len(edges) <= 64, "actions", f"{len(edges)} possible delivery edges exceed 64")
-        for who, choices in menu.items():
+        for who, choices in (() if d.get("bindingMode") else menu.items()):
             check(len(choices) < 64, "actions", f"{who} actions plus idle exceed 64")
     if len(acts) > 64 and not pairs and "routes" not in d:
         families = runtime.setdefault("systems", {}).setdefault("families", {})

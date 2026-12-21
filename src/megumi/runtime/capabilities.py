@@ -38,9 +38,10 @@ def wiring(s, manifest=None):
         record(f'edges.{n}.disclosure','contact kernel',not b.contact_only,'channel' in decl)
         for k in range(3):
             bypass = b.bypasses(('out','base','in')[k]) or (k==0 and a.emission=='identity')
-            fixed=bool(e.matrices and e.matrices[k] is not None)
+            fixed=bool(e.matrices and e.matrices[k] is not None) or any(r[0]==k for r in e.shifts)
             if fixed:
-                record(f'edges.{n}.matrices.{k}','channel',True,bypass or 'channel' in decl)
+                record(f'edges.{n}.shifts' if e.shifts else f'edges.{n}.matrices.{k}',
+                       'channel',True,bypass or 'channel' in decl)
             edge_noise=bool(e.noise and e.noise[k] is not None)
             if edge_noise:
                 record(f'edges.{n}.noise.{k}','channel',True,bypass or fixed or 'channel' in decl)
