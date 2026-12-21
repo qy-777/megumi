@@ -67,6 +67,11 @@ def scenario(mutual=False, mask=None, grants=False, explicit=False, selected=0):
             checks=[dict(kind="agreement", ref=7, peer=1, value=1)],
         )
     ]
+    from megumi.worldkit import validate_project
+
+    files = runpy.run_path("tests/channels_probe.py")["files"]
+    result = validate_project(files({"channels": [], **d}))
+    assert result["ok"], result
     w, names, menu, signals = compile_world(d)
     s = w.session(17, seats={k: HumanSeat() for k in names}, streams=streams_for(d, 42))
 

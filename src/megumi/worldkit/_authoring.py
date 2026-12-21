@@ -28,7 +28,7 @@ _FIELDS = {
     ),
     "actions": (
         "id kind owners targets cost gain place public near follow",
-        "name ownersTeam targetsTeam directed once price reward yes no say finish fees deadline every requires needs sellerNeeds sizes changes process hiddenBy hiddenEnv interrupt trace hold holdSteps spend checks condition anyCheck offer pledge",
+        "name ownersTeam targetsTeam directed once price reward yes no say finish fees deadline every requires needs sellerNeeds sizes changes process hiddenBy hiddenEnv interrupt trace hold holdSteps spend checks condition anyCheck offer pledge agreement authorizations semantics",
     ),
     "reveal": ("", "activity messages"),
     "messages": ("from to action", ""),
@@ -45,7 +45,9 @@ _FIELDS = {
         "kind when action peer event source place priority weight value",
         "motive phase checks anyCheck stock rank history",
     ),
-    "checks": ("kind ref value", "sender"),
+    "checks": ("kind ref value", "sender peer"),
+    "agreement": ("cancelCost", ""),
+    "authorizations": ("action peer", ""),
     "rank": ("relation order", "at_least below"),
     "utility": ("kind weight", "ref peer"),
     "forecasts": ("action kind changes", "peer meetAt attempts history"),
@@ -63,7 +65,7 @@ _ARRAYS = {
     "channels": {"shifts": "shifts"},
     "cycle": {"phases": "phases"},
     "people": {"motives": "motives", "rules": "rules", "utility": "utility", "forecasts": "forecasts"},
-    "actions": {"checks": "checks", "needs": "needs", "sellerNeeds": "needs", "changes": "changes"},
+    "actions": {"authorizations": "authorizations", "checks": "checks", "needs": "needs", "sellerNeeds": "needs", "changes": "changes"},
     "rules": {"checks": "checks", "history": "history"},
     "relations": {"events": "events"},
     "forecasts": {"changes": "prediction", "history": "history"},
@@ -71,9 +73,10 @@ _ARRAYS = {
 _OBJECTS = {
     "world": {"cycle": "cycle", "reveal": "reveal", "organization": "organization"},
     "rules": {"rank": "rank"},
-    "actions": {"process": "process", "offer": "offer", "pledge": "pledge"},
+    "actions": {"agreement": "agreement", "process": "process", "offer": "offer", "pledge": "pledge"},
 }
 _REFS = {
+    "authorizations": {"action": "actions", "peer": "people"},
     "bindings": {"writer": "people", "person": "people"},
     "bindingRules": {"action": "actions"},
     "reveal": {"activity": "people"},
@@ -156,6 +159,7 @@ _DYNAMIC = {
     "done": "actions",
     "goods": "stock",
     "inbox": "actions",
+    "agreement": "actions",
     "ack": "actions",
     "supply": "stock",
     "relation": "relations",
@@ -290,6 +294,11 @@ def spec():
                 "same": ["owners", "targets", "public", "trace"],
                 "receiverBypass": {"identity": ["in"], "faithful": list(LAYERS)},
             },
+            "agreement": {
+                "kind": "ask", "cancel": "dissolve", "scope": "private unordered pair per id",
+                "ruleStates": ["unused", "active", "closed"], "maxAuthorizations": 12,
+            },
+            "semantics": {"kinds": ["task", "ask"], "maxKeys": 8, "maxValueChars": 64},
             "extended": {
                 "base": BASE,
                 "kinds": list(KINDS),
@@ -418,6 +427,8 @@ def validate_structure(d):
             check(type(tag) is str, loc("kind"), "expected kind")
             if tag in _DYNAMIC:
                 ref(row.get("ref"), _DYNAMIC[tag], loc("ref"))
+            if tag == "agreement":
+                ref(row.get("peer"), "people", loc("peer"))
             if tag == "inbox":
                 ref(row.get("sender"), "people", loc("sender"))
         if kind == "stock":
