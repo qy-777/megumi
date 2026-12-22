@@ -5,7 +5,7 @@
 
 MEGUMI is a Python SDK for discrete-time interactions under limited resources and partial observation. It compiles a supplied world, runs seat policies, projects private observations and replays recorded decisions.
 
-[Play in Lab](https://qy-777.github.io/megumi-lab/) · [Lab source](https://github.com/qy-777/megumi-lab) · [Studio](https://github.com/qy-777/megumi-studio) · [Benchmark](https://github.com/qy-777/megumi-benchmark) · [Read-only archive](https://github.com/qy-777/megumi-archive)
+[Play in Lab](https://qy-777.github.io/megumi-lab/) · [Lab source](https://github.com/qy-777/megumi-lab) · [Studio](https://github.com/qy-777/megumi-studio) · [Benchmark](https://github.com/qy-777/megumi-benchmark) · [Research](https://github.com/qy-777/megumi-research) · [Read-only archive](https://github.com/qy-777/megumi-archive)
 
 ## Install
 
