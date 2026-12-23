@@ -1,35 +1,38 @@
 cff-version: 1.2.0
 title: "MEGUMI: Modeling Encounters as Games Under Multilayer Interference"
-message: "If this repository, its methods, implementation, or findings contribute to your work, please cite it."
+message: "If this repository, its formal specification, implementation, or findings contribute to your work, please cite the v6 formal theory paper."
 type: software
 authors:
-  - family-names: Wu
-    given-names: Sun
-    email: sbyes5892@gmail.com
-    affiliation: "Independent research project"
+  - family-names: Sun
+    given-names: Wu
+    affiliation: "Shanghai Jiao Tong University"
     orcid: "https://orcid.org/0009-0001-3304-3088"
-version: "2026.12.16"
-date-released: 2026-12-16
+version: "2026.12.20"
+date-released: 2026-12-20
 repository-code: "https://github.com/qy-777/megumi"
-url: "https://doi.org/10.5281/zenodo.25439575"
+url: "https://doi.org/10.5281/zenodo.25444116"
 license: MIT
 keywords:
-  - multi-agent systems
-  - game theory
-  - imperfect information
-  - noisy channels
-  - resource constraints
+  - multi-agent-systems
+  - game-theory
+  - agent-orchestration
+  - optimal-stopping
+  - llm-agents
+  - imperfect-information
+  - noisy-channels
+  - resource-constraints
   - reproducibility
 preferred-citation:
   type: article
   authors:
-    - family-names: Wu
-      given-names: Sun
+    - family-names: Sun
+      given-names: Wu
+      affiliation: "Shanghai Jiao Tong University"
       orcid: "https://orcid.org/0009-0001-3304-3088"
   title: "MEGUMI: Modeling Encounters as Games Under Multilayer Interference"
-  version: "v5"
+  version: "v6"
   date-published: 2026-12-20
   year: 2026
   publisher:
     name: Zenodo
-  doi: "10.5281/zenodo.25439575"
+  doi: "10.5281/zenodo.25444116"
