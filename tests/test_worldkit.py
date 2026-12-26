@@ -91,3 +91,10 @@ def test_hidden_result_does_not_gate_attempt():
     assert picks and picks == other
     assert denied.info == granted.info and denied.legal == granted.legal
     assert not failed and success
+
+
+def test_capacity_vectors():
+    import json
+    from pathlib import Path
+    expected = json.loads(Path("tests/capacity_vectors.json").read_text())
+    assert asyncio.run(runpy.run_path("tests/capacity_probe.py")["capacity"]()) == expected

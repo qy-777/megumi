@@ -22,7 +22,12 @@ from ._review import audit_events, branch_once, views_for
 from ._utility import estimates_for, utility_for
 from ._validation import Problem, check, resolve, validate
 
+from megumi import EvidenceHost
+from ._resources import compile_resources
+from ._institutions import compile_institutions
+
 __all__ = [
+    "EvidenceHost", "compile_resources", "compile_institutions",
     "Forest", "run_network",
     "Local",
     "Problem",

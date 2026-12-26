@@ -19,7 +19,7 @@ def _checked(fn):
 
 
 BASE = {"places": 8, "people": 10, "actions": 16}
-BOUNDS = {"places": (1, 15), "people": (2, 12), "actions": (1, 64)}
+BOUNDS = {"places": (1, 15), "people": (2, 12), "actions": (1, 256)}
 KINDS = ("ask", "task", "deal", "pledge")
 PLEDGE = ("loan", "agree", "deny", "withdraw", "revoke", "pay", "claim")
 

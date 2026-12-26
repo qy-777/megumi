@@ -17,6 +17,12 @@ def costs_for(d, tag, idx):
 
 def compile_world(d):
     """Return (World, ordered seat names, per-seat action descriptors, signal table)."""
+    return _compile_world(d, {})
+
+
+def _compile_world(d, asset_fees, institution=None):
+    if isinstance(d,dict) and {"institutions","controls","claims"}.intersection(d):
+        raise Problem("format","institution declarations require compile_institutions")
     d = resolve(d)
     _validate(d)
     from ._arbitration import tickets
@@ -792,6 +798,9 @@ def compile_world(d):
                 conflicts.setdefault(group, []).append(key)
             mutex.extend(keys for keys in conflicts.values() if len(keys) > 1)
         runtime["mutex"] = mutex
+    if asset_fees:
+        from ._resources import lower_fees
+        lower_fees(asset_fees, menu, accounts, exchanges, gates)
     if accounts:
         runtime["systems"] = {"accounts": accounts, "exchanges": exchanges}
     if processes:
@@ -847,6 +856,9 @@ def compile_world(d):
     from ._history import rule_work
 
     rule_work(d, menu)
+    if institution is not None:
+        from ._institutions import lower
+        lower(raw, menu, d, institution)
     try:
         w = World._from_generated(raw)
     except ValueError as exc:

@@ -1,0 +1,257 @@
+{
+  "seed": 17,
+  "batches": [
+    {
+      "step": 0,
+      "plans": {
+        "r0": [
+          "idle"
+        ],
+        "r1": [
+          "a13"
+        ],
+        "r2": [
+          "idle"
+        ],
+        "r3": [
+          "idle"
+        ],
+        "r4": [
+          "idle"
+        ],
+        "r5": [
+          "idle"
+        ],
+        "r6": [
+          "a8"
+        ]
+      },
+      "references": {},
+      "claims": {}
+    },
+    {
+      "step": 1,
+      "plans": {
+        "r0": [
+          "idle"
+        ],
+        "r1": [
+          "idle"
+        ],
+        "r2": [
+          "idle"
+        ],
+        "r3": [
+          "idle"
+        ],
+        "r4": [
+          "idle"
+        ],
+        "r5": [
+          "idle"
+        ],
+        "r6": [
+          "idle"
+        ]
+      },
+      "references": {},
+      "claims": {}
+    },
+    {
+      "step": 2,
+      "plans": {
+        "r0": [
+          "idle"
+        ],
+        "r1": [
+          "idle"
+        ],
+        "r2": [
+          "a19"
+        ],
+        "r3": [
+          "idle"
+        ],
+        "r4": [
+          "idle"
+        ],
+        "r5": [
+          "idle"
+        ],
+        "r6": [
+          "idle"
+        ]
+      },
+      "references": {},
+      "claims": {}
+    },
+    {
+      "step": 3,
+      "plans": {
+        "r0": [
+          "a16"
+        ],
+        "r1": [
+          "@auto"
+        ],
+        "r2": [
+          "a19"
+        ],
+        "r3": [
+          "idle"
+        ],
+        "r4": [
+          "a21"
+        ],
+        "r5": [
+          "idle"
+        ],
+        "r6": [
+          "idle"
+        ]
+      },
+      "references": {},
+      "claims": {}
+    },
+    {
+      "step": 4,
+      "plans": {
+        "r0": [
+          "idle"
+        ],
+        "r1": [
+          "a18"
+        ],
+        "r2": [
+          "idle"
+        ],
+        "r3": [
+          "idle"
+        ],
+        "r4": [
+          "a21"
+        ],
+        "r5": [
+          "idle"
+        ],
+        "r6": [
+          "idle"
+        ]
+      },
+      "references": {},
+      "claims": {}
+    },
+    {
+      "step": 5,
+      "plans": {
+        "r0": [
+          "idle"
+        ],
+        "r1": [
+          "idle"
+        ],
+        "r2": [
+          "idle"
+        ],
+        "r3": [
+          "a20"
+        ],
+        "r4": [
+          "a21"
+        ],
+        "r5": [
+          "idle"
+        ],
+        "r6": [
+          "idle"
+        ]
+      },
+      "references": {},
+      "claims": {}
+    },
+    {
+      "step": 6,
+      "plans": {
+        "r0": [
+          "a17"
+        ],
+        "r1": [
+          "idle"
+        ],
+        "r2": [
+          "idle"
+        ],
+        "r3": [
+          "idle"
+        ],
+        "r4": [
+          "idle"
+        ],
+        "r5": [
+          "idle"
+        ],
+        "r6": [
+          "idle"
+        ]
+      },
+      "references": {},
+      "claims": {}
+    },
+    {
+      "step": 7,
+      "plans": {
+        "r0": [
+          "idle"
+        ],
+        "r1": [
+          "idle"
+        ],
+        "r2": [
+          "idle"
+        ],
+        "r3": [
+          "idle"
+        ],
+        "r4": [
+          "idle"
+        ],
+        "r5": [
+          "a22"
+        ],
+        "r6": [
+          "idle"
+        ]
+      },
+      "references": {},
+      "claims": {}
+    },
+    {
+      "step": 8,
+      "plans": {
+        "r0": [
+          "idle"
+        ],
+        "r1": [
+          "idle"
+        ],
+        "r2": [
+          "idle"
+        ],
+        "r3": [
+          "idle"
+        ],
+        "r4": [
+          "idle"
+        ],
+        "r5": [
+          "a22"
+        ],
+        "r6": [
+          "idle"
+        ]
+      },
+      "references": {},
+      "claims": {}
+    }
+  ]
+}

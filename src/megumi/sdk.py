@@ -5,6 +5,7 @@ import re
 from .kernel import Bindings
 from .policies import ScriptSeat
 from .replay import ReplayBundle, import_bundle, replay_bundle
+from .runtime import controlled
 from .runtime.files import single_document, world_name
 from .runtime.inspection import projection
 from .runtime.loader import compile_docs, folder_for, load

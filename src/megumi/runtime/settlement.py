@@ -78,6 +78,9 @@ def settle_exchanges(sys, ctx, events, before, updates, rows, names):
             updates[rule.completed] = 1.
         rows.append(('exchange',name,'settled',tuple(
             (leg.source,leg.target,leg.amount) for leg in rule.legs)))
+    if sys.institutions:
+        from .institutions import settle as settle_institutions
+        settle_institutions(sys,ctx,events,names,available,balances,rows,apply_legs,updates)
     if sys.commitments:
         from .commitments import settle
         settle(sys,ctx,events,names,available,balances,rows,apply_legs)
@@ -92,7 +95,7 @@ def resolve_systems(sys,ctx,events,updates,assignments):
     claims=defaultdict(list)
     changes=defaultdict(Fraction)
     rows=[]
-    if sys.exchanges or sys.commitments:
+    if sys.exchanges or sys.commitments or sys.institutions:
         settle_exchanges(sys,ctx,events,before,updates,rows,names)
     for rule in sys.transfers:
         for ev in events:

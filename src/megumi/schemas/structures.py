@@ -132,7 +132,12 @@ class Estimate(Spec):
     gain: float=Field(gt=0,le=1)
 
 
+from .institutions import Institutions
+
+
 class Systems(Spec):
+    institutions: Institutions | None = Field(default=None, exclude_if=lambda v: v is None)
+    institution_digest: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$", exclude_if=lambda v: v is None)
     _auto_draws: dict = PrivateAttr(default_factory=dict)
 
     def prepare_draws(self,s):
@@ -177,7 +182,7 @@ class Systems(Spec):
     transit: dict[Name,float]=Field(default_factory=dict)
 
     def protected_fields(self):
-        return (self.accounts.keys() | {r.completed for r in self.exchanges.values() if r.completed}
+        return ((set(self.institutions.initial()) if self.institutions else set()) | self.accounts.keys() | {r.completed for r in self.exchanges.values() if r.completed}
                 | {p.timer for p in self.processes})
 
     def check_account(self, key, value):
@@ -196,6 +201,34 @@ class Systems(Spec):
         rt=s.runtime
         state=rt.initial_state
         actors=set(s.actors)
+        if bool(self.institutions) != bool(self.institution_digest):
+            raise ValueError("incomplete institution declaration")
+        if self.institutions:
+            if (self.exchanges or self.transfers or self.commitments or self.processes
+                    or rt.effects or rt.initial_distribution.keys() & self.protected_fields()):
+                raise ValueError("institution accounts require an exclusive settlement path")
+            inst = self.institutions
+            if any(state.get(k) != v for k,v in inst.initial().items()):
+                raise ValueError("invalid institution opening state")
+            owned = {}
+            for role in actors:
+                for aid in s.actor_actions(role):
+                    owned.setdefault(aid,set()).add(role)
+            inst.validate_world(actors,owned,s.rounds*len(rt.phases),state)
+            if any(k.startswith('s') and k[1:].partition('r')[0].isdigit()
+                   and k.partition('r')[2].isdigit() and k not in self.accounts for k in state):
+                raise ValueError("unregistered institution asset")
+            for k,account in self.accounts.items():
+                if k.startswith("escrow_"):
+                    if k[7:] not in inst.obligations:
+                        raise ValueError("undeclared escrow")
+                    item = inst.obligations[k[7:]]
+                    if (item.source,item.asset)!=(account.owner,account.asset):
+                        raise ValueError("invalid escrow owner")
+                elif k != account.asset + account.owner:
+                    raise ValueError("noncanonical asset account")
+            if not set(k for k in inst.initial() if k.startswith("escrow_")) <= self.accounts.keys():
+                raise ValueError("missing escrow")
         nodes=actors|self.entities.keys()
         actions={a.id for a in s.action_pool() if not a.silent}
         if set(self.shared_expression)-actors:

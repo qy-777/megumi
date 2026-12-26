@@ -351,6 +351,56 @@
       "title": "Actor",
       "type": "object"
     },
+    "Appointment": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 128,
+          "minItems": 1,
+          "title": "Action",
+          "type": "array"
+        },
+        "op": {
+          "const": "appoint",
+          "title": "Op",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z][A-Za-z0-9]{0,7}$",
+          "title": "Org",
+          "type": "string"
+        },
+        "post": {
+          "pattern": "^[A-Za-z][A-Za-z0-9]{0,7}$",
+          "title": "Post",
+          "type": "string"
+        },
+        "priority": {
+          "default": 0,
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "target": {
+          "pattern": "^r(0|[1-9][0-9]{0,2})$",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "op",
+        "org",
+        "post",
+        "target"
+      ],
+      "title": "Appointment",
+      "type": "object"
+    },
     "Arc": {
       "additionalProperties": false,
       "properties": {
@@ -393,6 +443,99 @@
         "target"
       ],
       "title": "Arc",
+      "type": "object"
+    },
+    "AssetLeg": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Amount",
+          "type": "integer"
+        },
+        "asset": {
+          "pattern": "^s(0|[1-9][0-9]{0,7})$",
+          "title": "Asset",
+          "type": "string"
+        },
+        "source": {
+          "pattern": "^r(0|[1-9][0-9]{0,2})$",
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^r(0|[1-9][0-9]{0,2})$",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset",
+        "source",
+        "target",
+        "amount"
+      ],
+      "title": "AssetLeg",
+      "type": "object"
+    },
+    "AssetTransfer": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 128,
+          "minItems": 1,
+          "title": "Action",
+          "type": "array"
+        },
+        "legs": {
+          "items": {
+            "$ref": "#/$defs/AssetLeg"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Legs",
+          "type": "array"
+        },
+        "op": {
+          "const": "transfer",
+          "title": "Op",
+          "type": "string"
+        },
+        "priority": {
+          "default": 0,
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "requires": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Person"
+              },
+              {
+                "$ref": "#/$defs/Office"
+              }
+            ]
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Requires",
+          "type": "array"
+        }
+      },
+      "required": [
+        "action",
+        "requires",
+        "op",
+        "legs"
+      ],
+      "title": "AssetTransfer",
       "type": "object"
     },
     "Attribute": {
@@ -856,6 +999,74 @@
       "title": "Condition",
       "type": "object"
     },
+    "Consumption": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 128,
+          "minItems": 1,
+          "title": "Action",
+          "type": "array"
+        },
+        "amount": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Amount",
+          "type": "integer"
+        },
+        "asset": {
+          "pattern": "^s(0|[1-9][0-9]{0,7})$",
+          "title": "Asset",
+          "type": "string"
+        },
+        "op": {
+          "const": "consume",
+          "title": "Op",
+          "type": "string"
+        },
+        "priority": {
+          "default": 0,
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "requires": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Person"
+              },
+              {
+                "$ref": "#/$defs/Office"
+              }
+            ]
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Requires",
+          "type": "array"
+        },
+        "source": {
+          "pattern": "^r(0|[1-9][0-9]{0,2})$",
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "requires",
+        "op",
+        "asset",
+        "source",
+        "amount"
+      ],
+      "title": "Consumption",
+      "type": "object"
+    },
     "ContinuationLink": {
       "additionalProperties": false,
       "properties": {
@@ -979,6 +1190,109 @@
         "conflict_erasure"
       ],
       "title": "Decoder",
+      "type": "object"
+    },
+    "Delegation": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 128,
+          "minItems": 1,
+          "title": "Action",
+          "type": "array"
+        },
+        "op": {
+          "enum": [
+            "delegate",
+            "revoke"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z][A-Za-z0-9]{0,7}$",
+          "title": "Org",
+          "type": "string"
+        },
+        "permission": {
+          "pattern": "^[A-Za-z][A-Za-z0-9]{0,7}$",
+          "title": "Permission",
+          "type": "string"
+        },
+        "post": {
+          "pattern": "^[A-Za-z][A-Za-z0-9]{0,7}$",
+          "title": "Post",
+          "type": "string"
+        },
+        "priority": {
+          "default": 0,
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "target": {
+          "pattern": "^r(0|[1-9][0-9]{0,2})$",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "op",
+        "org",
+        "post",
+        "target",
+        "permission"
+      ],
+      "title": "Delegation",
+      "type": "object"
+    },
+    "Dismissal": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 128,
+          "minItems": 1,
+          "title": "Action",
+          "type": "array"
+        },
+        "op": {
+          "const": "dismiss",
+          "title": "Op",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z][A-Za-z0-9]{0,7}$",
+          "title": "Org",
+          "type": "string"
+        },
+        "post": {
+          "pattern": "^[A-Za-z][A-Za-z0-9]{0,7}$",
+          "title": "Post",
+          "type": "string"
+        },
+        "priority": {
+          "default": 0,
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "title": "Priority",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action",
+        "op",
+        "org",
+        "post"
+      ],
+      "title": "Dismissal",
       "type": "object"
     },
     "Draw": {
@@ -1531,6 +1845,85 @@
       "title": "Goal",
       "type": "object"
     },
+    "Institutions": {
+      "additionalProperties": false,
+      "properties": {
+        "obligations": {
+          "maxProperties": 64,
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9]{0,7}$": {
+              "$ref": "#/$defs/Obligation"
+            }
+          },
+          "title": "Obligations",
+          "type": "object"
+        },
+        "organizations": {
+          "maxProperties": 12,
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9]{0,7}$": {
+              "$ref": "#/$defs/Organization"
+            }
+          },
+          "title": "Organizations",
+          "type": "object"
+        },
+        "rules": {
+          "maxProperties": 128,
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9]{0,7}$": {
+              "discriminator": {
+                "mapping": {
+                  "appoint": "#/$defs/Appointment",
+                  "approve": "#/$defs/Transition",
+                  "cancel": "#/$defs/Transition",
+                  "consume": "#/$defs/Consumption",
+                  "delegate": "#/$defs/Delegation",
+                  "dismiss": "#/$defs/Dismissal",
+                  "join": "#/$defs/Membership",
+                  "leave": "#/$defs/Membership",
+                  "produce": "#/$defs/Production",
+                  "reserve": "#/$defs/Transition",
+                  "revoke": "#/$defs/Delegation",
+                  "transfer": "#/$defs/AssetTransfer"
+                },
+                "propertyName": "op"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Membership"
+                },
+                {
+                  "$ref": "#/$defs/Appointment"
+                },
+                {
+                  "$ref": "#/$defs/Dismissal"
+                },
+                {
+                  "$ref": "#/$defs/Delegation"
+                },
+                {
+                  "$ref": "#/$defs/Transition"
+                },
+                {
+                  "$ref": "#/$defs/AssetTransfer"
+                },
+                {
+                  "$ref": "#/$defs/Production"
+                },
+                {
+                  "$ref": "#/$defs/Consumption"
+                }
+              ]
+            }
+          },
+          "title": "Rules",
+          "type": "object"
+        }
+      },
+      "title": "Institutions",
+      "type": "object"
+    },
     "Joint": {
       "additionalProperties": false,
       "properties": {
@@ -1620,6 +2013,94 @@
       "title": "MappingRule",
       "type": "object"
     },
+    "Membership": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 128,
+          "minItems": 1,
+          "title": "Action",
+          "type": "array"
+        },
+        "op": {
+          "enum": [
+            "join",
+            "leave"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "org": {
+          "pattern": "^[A-Za-z][A-Za-z0-9]{0,7}$",
+          "title": "Org",
+          "type": "string"
+        },
+        "priority": {
+          "default": 0,
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "target": {
+          "pattern": "^r(0|[1-9][0-9]{0,2})$",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "op",
+        "org",
+        "target"
+      ],
+      "title": "Membership",
+      "type": "object"
+    },
+    "Obligation": {
+      "additionalProperties": false,
+      "properties": {
+        "amount": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Amount",
+          "type": "integer"
+        },
+        "asset": {
+          "pattern": "^s(0|[1-9][0-9]{0,7})$",
+          "title": "Asset",
+          "type": "string"
+        },
+        "due": {
+          "maximum": 9007199254740991,
+          "minimum": 2,
+          "title": "Due",
+          "type": "integer"
+        },
+        "source": {
+          "pattern": "^r(0|[1-9][0-9]{0,2})$",
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "pattern": "^r(0|[1-9][0-9]{0,2})$",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset",
+        "source",
+        "target",
+        "amount",
+        "due"
+      ],
+      "title": "Obligation",
+      "type": "object"
+    },
     "Observed": {
       "additionalProperties": false,
       "properties": {
@@ -1649,6 +2130,76 @@
         "within"
       ],
       "title": "Observed",
+      "type": "object"
+    },
+    "Office": {
+      "additionalProperties": false,
+      "properties": {
+        "delegable": {
+          "default": false,
+          "title": "Delegable",
+          "type": "boolean"
+        },
+        "org": {
+          "pattern": "^[A-Za-z][A-Za-z0-9]{0,7}$",
+          "title": "Org",
+          "type": "string"
+        },
+        "post": {
+          "pattern": "^[A-Za-z][A-Za-z0-9]{0,7}$",
+          "title": "Post",
+          "type": "string"
+        }
+      },
+      "required": [
+        "org",
+        "post"
+      ],
+      "title": "Office",
+      "type": "object"
+    },
+    "Organization": {
+      "additionalProperties": false,
+      "properties": {
+        "admin": {
+          "pattern": "^r(0|[1-9][0-9]{0,2})$",
+          "title": "Admin",
+          "type": "string"
+        },
+        "members": {
+          "items": {
+            "pattern": "^r(0|[1-9][0-9]{0,2})$",
+            "type": "string"
+          },
+          "maxItems": 12,
+          "title": "Members",
+          "type": "array"
+        },
+        "posts": {
+          "maxProperties": 12,
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9]{0,7}$": {
+              "anyOf": [
+                {
+                  "pattern": "^r(0|[1-9][0-9]{0,2})$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "title": "Posts",
+          "type": "object"
+        }
+      },
+      "required": [
+        "admin",
+        "members",
+        "posts"
+      ],
+      "title": "Organization",
       "type": "object"
     },
     "Outcome": {
@@ -2019,6 +2570,21 @@
       "title": "Path",
       "type": "object"
     },
+    "Person": {
+      "additionalProperties": false,
+      "properties": {
+        "person": {
+          "pattern": "^r(0|[1-9][0-9]{0,2})$",
+          "title": "Person",
+          "type": "string"
+        }
+      },
+      "required": [
+        "person"
+      ],
+      "title": "Person",
+      "type": "object"
+    },
     "Phase": {
       "additionalProperties": false,
       "properties": {
@@ -2196,6 +2762,74 @@
         "duration"
       ],
       "title": "Process",
+      "type": "object"
+    },
+    "Production": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 128,
+          "minItems": 1,
+          "title": "Action",
+          "type": "array"
+        },
+        "amount": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "title": "Amount",
+          "type": "integer"
+        },
+        "asset": {
+          "pattern": "^s(0|[1-9][0-9]{0,7})$",
+          "title": "Asset",
+          "type": "string"
+        },
+        "op": {
+          "const": "produce",
+          "title": "Op",
+          "type": "string"
+        },
+        "priority": {
+          "default": 0,
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "requires": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Person"
+              },
+              {
+                "$ref": "#/$defs/Office"
+              }
+            ]
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Requires",
+          "type": "array"
+        },
+        "target": {
+          "pattern": "^r(0|[1-9][0-9]{0,2})$",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "requires",
+        "op",
+        "asset",
+        "target",
+        "amount"
+      ],
+      "title": "Production",
       "type": "object"
     },
     "Reaction": {
@@ -2827,6 +3461,30 @@
           "title": "Fields",
           "type": "object"
         },
+        "institution_digest": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Institution Digest"
+        },
+        "institutions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Institutions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "networks": {
           "patternProperties": {
             "^[a-zA-Z][a-zA-Z0-9_]{0,31}$": {
@@ -3082,6 +3740,65 @@
         "amount"
       ],
       "title": "Transfer",
+      "type": "object"
+    },
+    "Transition": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 128,
+          "minItems": 1,
+          "title": "Action",
+          "type": "array"
+        },
+        "obligation": {
+          "pattern": "^[A-Za-z][A-Za-z0-9]{0,7}$",
+          "title": "Obligation",
+          "type": "string"
+        },
+        "op": {
+          "enum": [
+            "reserve",
+            "approve",
+            "cancel"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "priority": {
+          "default": 0,
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "requires": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Person"
+              },
+              {
+                "$ref": "#/$defs/Office"
+              }
+            ]
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Requires",
+          "type": "array"
+        }
+      },
+      "required": [
+        "action",
+        "requires",
+        "op",
+        "obligation"
+      ],
+      "title": "Transition",
       "type": "object"
     },
     "Variant": {

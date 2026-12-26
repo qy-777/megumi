@@ -9,7 +9,7 @@ if sys.platform == "emscripten":
 _exports = {
     "interventions": ("parse_interventions",),
     "kernel.plans": ("PlanSpace",),
-    "host": ("HostSession",),
+    "host": ("HostSession", "EvidenceHost"),
     "sdk": ("World", "PlayerView", "Session"),
     "runtime.session": ("SessionCheckpoint",),
     "runtime.chain": ("Chain",),

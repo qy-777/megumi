@@ -9,6 +9,10 @@ MEGUMI is a Python SDK for discrete-time interactions under limited resources an
 
 [Static duty assignments](docs/ORGANIZATION.md) (dev1 adapter) · [Dynamic WorldKit memberships and private reports](docs/BINDINGS.md) (dev7 candidate) · [Audience example](examples/organization/audience.json)
 
+## WorldKit 2.3.0
+
+[Start modeling](docs/WORLDKIT.md) · [Run the seven-seat example](examples/institutions/run.py) · [Check authority before execution](examples/institutions/preflight.py)
+
 ## Install
 
 Use Python 3.11 or later in a fresh virtual environment. Remote model calls require the optional `llm` extra.

@@ -1,0 +1,181 @@
+{
+  "seed": 17,
+  "document": {
+    "format": "megumi-resources/1",
+    "rounds": 3,
+    "travel": 1,
+    "places": [
+      {
+        "id": 0
+      }
+    ],
+    "people": [
+      {
+        "id": 0,
+        "start": 0,
+        "energy": 8,
+        "goal": 0,
+        "chance": 0,
+        "mode": "wait"
+      },
+      {
+        "id": 1,
+        "start": 0,
+        "energy": 8,
+        "goal": 0,
+        "chance": 0,
+        "mode": "wait"
+      },
+      {
+        "id": 2,
+        "start": 0,
+        "energy": 8,
+        "goal": 0,
+        "chance": 0,
+        "mode": "wait"
+      },
+      {
+        "id": 3,
+        "start": 0,
+        "energy": 8,
+        "goal": 0,
+        "chance": 0,
+        "mode": "wait"
+      }
+    ],
+    "actions": [
+      {
+        "id": 1,
+        "kind": "task",
+        "owners": [
+          0
+        ],
+        "targets": [
+          1
+        ],
+        "place": 0,
+        "cost": 1,
+        "gain": 0,
+        "public": false,
+        "near": true,
+        "follow": false,
+        "once": true,
+        "directed": true
+      },
+      {
+        "id": 2,
+        "kind": "task",
+        "owners": [
+          1
+        ],
+        "targets": [
+          2
+        ],
+        "place": 0,
+        "cost": 1,
+        "gain": 0,
+        "public": false,
+        "near": true,
+        "follow": false,
+        "once": true,
+        "directed": true
+      },
+      {
+        "id": 3,
+        "kind": "task",
+        "owners": [
+          2
+        ],
+        "targets": [
+          3
+        ],
+        "place": 0,
+        "cost": 1,
+        "gain": 0,
+        "public": false,
+        "near": true,
+        "follow": false,
+        "once": true,
+        "directed": true
+      },
+      {
+        "id": 4,
+        "kind": "task",
+        "owners": [
+          3
+        ],
+        "targets": [
+          1
+        ],
+        "place": 0,
+        "cost": 1,
+        "gain": 0,
+        "public": false,
+        "near": true,
+        "follow": false,
+        "once": true,
+        "directed": true
+      }
+    ],
+    "relayActions": [
+      2,
+      3
+    ]
+  },
+  "batches": [
+    {
+      "plans": {
+        "r0": [
+          "a4"
+        ],
+        "r1": [
+          "idle"
+        ],
+        "r2": [
+          "idle"
+        ],
+        "r3": [
+          "idle"
+        ]
+      }
+    },
+    {
+      "plans": {
+        "r0": [
+          "idle"
+        ],
+        "r1": [
+          "a5"
+        ],
+        "r2": [
+          "idle"
+        ],
+        "r3": [
+          "idle"
+        ]
+      },
+      "references": {
+        "r1": "0/r0/0"
+      }
+    },
+    {
+      "plans": {
+        "r0": [
+          "idle"
+        ],
+        "r1": [
+          "idle"
+        ],
+        "r2": [
+          "a6"
+        ],
+        "r3": [
+          "idle"
+        ]
+      },
+      "references": {
+        "r2": "1/r1/0"
+      }
+    }
+  ]
+}

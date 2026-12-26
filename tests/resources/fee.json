@@ -1,0 +1,177 @@
+{
+  "seed": 17,
+  "document": {
+    "format": "megumi-resources/1",
+    "rounds": 4,
+    "travel": 1,
+    "places": [
+      {
+        "id": 0
+      }
+    ],
+    "people": [
+      {
+        "id": 0,
+        "start": 0,
+        "energy": 8,
+        "goal": 0,
+        "chance": 0,
+        "mode": "wait"
+      },
+      {
+        "id": 1,
+        "start": 0,
+        "energy": 8,
+        "goal": 0,
+        "chance": 0,
+        "mode": "wait"
+      },
+      {
+        "id": 2,
+        "start": 0,
+        "energy": 8,
+        "goal": 0,
+        "chance": 0,
+        "mode": "wait"
+      }
+    ],
+    "actions": [
+      {
+        "id": 1,
+        "kind": "deal",
+        "owners": [
+          0
+        ],
+        "targets": [],
+        "place": 0,
+        "cost": 1,
+        "gain": 0,
+        "public": false,
+        "near": true,
+        "follow": false,
+        "once": true,
+        "price": 1,
+        "offer": {
+          "seller": 1,
+          "give": 1,
+          "get": 0,
+          "preferred": -1,
+          "amount": 1,
+          "price": 1,
+          "acceptPlace": 0
+        }
+      },
+      {
+        "id": 3,
+        "kind": "task",
+        "owners": [
+          1
+        ],
+        "targets": [],
+        "place": 0,
+        "cost": 1,
+        "gain": 2,
+        "public": false,
+        "near": false,
+        "follow": false,
+        "once": true,
+        "spend": {
+          "s3": 1
+        },
+        "assetFee": {
+          "asset": 0,
+          "amount": 1,
+          "to": 2
+        }
+      }
+    ],
+    "resources": [
+      {
+        "id": 0,
+        "usage": "asset",
+        "start": {
+          "r0": 1
+        },
+        "target": {}
+      },
+      {
+        "id": 1,
+        "usage": "asset",
+        "start": {
+          "r1": 1
+        },
+        "target": {}
+      },
+      {
+        "id": 2,
+        "usage": "asset",
+        "start": {
+          "r2": 1
+        },
+        "target": {}
+      },
+      {
+        "id": 3,
+        "usage": "budget",
+        "start": {
+          "r1": 2
+        },
+        "target": {}
+      }
+    ]
+  },
+  "batches": [
+    {
+      "plans": {
+        "r0": [
+          "idle"
+        ],
+        "r1": [
+          "a3"
+        ],
+        "r2": [
+          "idle"
+        ]
+      }
+    },
+    {
+      "plans": {
+        "r0": [
+          "a4"
+        ],
+        "r1": [
+          "idle"
+        ],
+        "r2": [
+          "idle"
+        ]
+      }
+    },
+    {
+      "plans": {
+        "r0": [
+          "idle"
+        ],
+        "r1": [
+          "a6"
+        ],
+        "r2": [
+          "idle"
+        ]
+      }
+    },
+    {
+      "plans": {
+        "r0": [
+          "idle"
+        ],
+        "r1": [
+          "idle"
+        ],
+        "r2": [
+          "idle"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,586 @@
+{
+  "format": "megumi-institutions/1",
+  "rounds": 9,
+  "travel": 1,
+  "places": [
+    {
+      "id": 0
+    }
+  ],
+  "people": [
+    {
+      "id": 0,
+      "start": 0,
+      "energy": 8,
+      "goal": 0,
+      "chance": 0,
+      "mode": "wait"
+    },
+    {
+      "id": 1,
+      "start": 0,
+      "energy": 8,
+      "goal": 0,
+      "chance": 0,
+      "mode": "wait"
+    },
+    {
+      "id": 2,
+      "start": 0,
+      "energy": 8,
+      "goal": 0,
+      "chance": 0,
+      "mode": "wait"
+    },
+    {
+      "id": 3,
+      "start": 0,
+      "energy": 8,
+      "goal": 0,
+      "chance": 0,
+      "mode": "wait"
+    },
+    {
+      "id": 4,
+      "start": 0,
+      "energy": 8,
+      "goal": 0,
+      "chance": 0,
+      "mode": "wait"
+    },
+    {
+      "id": 5,
+      "start": 0,
+      "energy": 8,
+      "goal": 0,
+      "chance": 0,
+      "mode": "wait"
+    },
+    {
+      "id": 6,
+      "start": 0,
+      "energy": 8,
+      "goal": 0,
+      "chance": 0,
+      "mode": "wait"
+    }
+  ],
+  "actions": [
+    {
+      "id": 1,
+      "kind": "task",
+      "owners": [
+        6,
+        5
+      ],
+      "targets": [
+        1
+      ],
+      "directed": true,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 2,
+      "kind": "task",
+      "owners": [
+        6
+      ],
+      "targets": [
+        1
+      ],
+      "directed": true,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 3,
+      "kind": "task",
+      "owners": [
+        1
+      ],
+      "targets": [
+        5
+      ],
+      "directed": true,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 4,
+      "kind": "task",
+      "owners": [
+        1
+      ],
+      "targets": [
+        5
+      ],
+      "directed": true,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 5,
+      "kind": "task",
+      "owners": [
+        3
+      ],
+      "targets": [
+        5
+      ],
+      "directed": true,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 6,
+      "kind": "task",
+      "owners": [
+        1
+      ],
+      "targets": [],
+      "directed": false,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 7,
+      "kind": "task",
+      "owners": [
+        1
+      ],
+      "targets": [],
+      "directed": false,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 8,
+      "kind": "task",
+      "owners": [
+        1
+      ],
+      "targets": [],
+      "directed": false,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 9,
+      "kind": "task",
+      "owners": [
+        0
+      ],
+      "targets": [],
+      "directed": false,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 10,
+      "kind": "task",
+      "owners": [
+        0
+      ],
+      "targets": [],
+      "directed": false,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 11,
+      "kind": "task",
+      "owners": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "targets": [],
+      "directed": false,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 12,
+      "kind": "task",
+      "owners": [
+        5
+      ],
+      "targets": [],
+      "directed": false,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 13,
+      "kind": "task",
+      "owners": [
+        0
+      ],
+      "targets": [],
+      "directed": false,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 14,
+      "kind": "task",
+      "owners": [
+        0
+      ],
+      "targets": [],
+      "directed": false,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 15,
+      "kind": "task",
+      "owners": [
+        0
+      ],
+      "targets": [],
+      "directed": false,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 16,
+      "kind": "task",
+      "owners": [
+        0
+      ],
+      "targets": [],
+      "directed": false,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 17,
+      "kind": "task",
+      "owners": [
+        6
+      ],
+      "targets": [],
+      "directed": false,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 18,
+      "kind": "task",
+      "owners": [
+        2
+      ],
+      "targets": [],
+      "directed": false,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    },
+    {
+      "id": 19,
+      "kind": "task",
+      "owners": [
+        3
+      ],
+      "targets": [],
+      "directed": false,
+      "place": 0,
+      "cost": 0,
+      "gain": 0,
+      "public": false,
+      "near": true,
+      "follow": false,
+      "once": false
+    }
+  ],
+  "resources": [
+    {
+      "id": 0,
+      "usage": "asset",
+      "start": {
+        "r1": 1
+      },
+      "target": {}
+    }
+  ],
+  "institutions": {
+    "organizations": {
+      "team": {
+        "admin": "r0",
+        "members": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "posts": {
+          "lead": "r1"
+        }
+      }
+    },
+    "obligations": {
+      "job": {
+        "asset": "s0",
+        "source": "r1",
+        "target": "r5",
+        "amount": 1,
+        "due": 7
+      }
+    },
+    "rules": {
+      "hold": {
+        "op": "reserve",
+        "action": 6,
+        "obligation": "job",
+        "requires": [
+          {
+            "org": "team",
+            "post": "lead"
+          }
+        ]
+      },
+      "give": {
+        "op": "delegate",
+        "action": 7,
+        "org": "team",
+        "post": "lead",
+        "target": "r2",
+        "permission": "sign"
+      },
+      "take": {
+        "op": "revoke",
+        "action": 8,
+        "org": "team",
+        "post": "lead",
+        "target": "r2",
+        "permission": "sign"
+      },
+      "replace": {
+        "op": "appoint",
+        "action": 9,
+        "org": "team",
+        "post": "lead",
+        "target": "r3"
+      },
+      "restore": {
+        "op": "appoint",
+        "action": 10,
+        "org": "team",
+        "post": "lead",
+        "target": "r1"
+      },
+      "sign": {
+        "op": "approve",
+        "action": 11,
+        "obligation": "job",
+        "requires": [
+          {
+            "org": "team",
+            "post": "lead",
+            "delegable": true
+          },
+          {
+            "person": "r4"
+          }
+        ]
+      },
+      "spend": {
+        "op": "consume",
+        "action": 12,
+        "asset": "s0",
+        "source": "r5",
+        "amount": 1,
+        "requires": [
+          {
+            "person": "r5"
+          }
+        ]
+      },
+      "cancel": {
+        "op": "cancel",
+        "action": 13,
+        "obligation": "job",
+        "requires": [
+          {
+            "person": "r0"
+          }
+        ]
+      },
+      "vacate": {
+        "op": "dismiss",
+        "action": 14,
+        "org": "team",
+        "post": "lead"
+      },
+      "leave": {
+        "op": "leave",
+        "action": 15,
+        "org": "team",
+        "target": "r2"
+      },
+      "join": {
+        "op": "join",
+        "action": 16,
+        "org": "team",
+        "target": "r2"
+      },
+      "make": {
+        "op": "produce",
+        "action": 17,
+        "asset": "s0",
+        "target": "r5",
+        "amount": 1,
+        "requires": [
+          {
+            "person": "r6"
+          }
+        ]
+      },
+      "first": {
+        "op": "transfer",
+        "action": 18,
+        "legs": [
+          {
+            "asset": "s0",
+            "source": "r1",
+            "target": "r2",
+            "amount": 1
+          }
+        ],
+        "requires": [
+          {
+            "person": "r2"
+          }
+        ]
+      },
+      "second": {
+        "op": "transfer",
+        "action": 19,
+        "legs": [
+          {
+            "asset": "s0",
+            "source": "r1",
+            "target": "r3",
+            "amount": 1
+          }
+        ],
+        "requires": [
+          {
+            "person": "r3"
+          }
+        ]
+      }
+    }
+  },
+  "relayActions": [
+    3,
+    4,
+    5
+  ],
+  "controls": [
+    {
+      "step": 3,
+      "actor": "r1",
+      "sender": "r6",
+      "mapping": {
+        "0": 3,
+        "*": 4
+      }
+    }
+  ],
+  "claims": [
+    "reported",
+    "unconfirmed"
+  ]
+}

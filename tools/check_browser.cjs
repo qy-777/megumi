@@ -25,6 +25,18 @@ json.dumps(await runpy.run_path("pure_world_probe.py")["pure_world"]())
   assert.deepEqual(JSON.parse(pure), ["6c6c1ddfb93062214917ff76b58d0989", "d7974df75e803f8ec2aaf63e72577dd3"]);
   console.log("PASS Pyodide pure world without presentation imports");
   py.runPython(read("tests/vector_check.py").toString());
+  py.FS.writeFile("capacity_probe.py", read("tests/capacity_probe.py"));
+  const capacityVectors = await py.runPythonAsync('json.dumps(await runpy.run_path("capacity_probe.py")["capacity"]())');
+  assert.deepEqual(JSON.parse(capacityVectors), JSON.parse(read("tests/capacity_vectors.json")));
+  console.log("PASS capacity vectors");
+  py.FS.writeFile("resources_probe.py", read("tests/resources_probe.py"));
+  const cases12 = Object.fromEntries(fs.readdirSync(path.join(root, "tests/resources"))
+    .filter(f => f.endsWith(".json")).map(f => [f.slice(0, -5), JSON.parse(read("tests/resources/" + f))]));
+  py.globals.set("cases12", JSON.stringify(cases12));
+  const v12 = await py.runPythonAsync('json.dumps(await runpy.run_path("resources_probe.py")["verify_portable"](json.loads(cases12)))');
+  assert.deepEqual(JSON.parse(v12), JSON.parse(read("tests/resources-vectors.json")));
+  console.log("PASS WorldKit resources and evidence");
+
   py.runPython("from megumi.kernel.sandbox import effective\nassert effective(False)");
   py.runPython("from megumi import parse_interventions\nassert parse_interventions([dict(op='clamp_budget',actor=0,amount=1)]).ops[0].active(0)")
   const menu = await import('data:text/javascript;base64,' + read('dist/action_menu.js').toString('base64'));
